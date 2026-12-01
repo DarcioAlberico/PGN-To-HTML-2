@@ -163,9 +163,12 @@ def variation_text(line):
     """
     tokens = []
     needs_number = True
-    for position, move in enumerate(line):
-        if position == 0:
-            tokens.extend(_comment_tokens(move.starting_comment))
+    for move in line:
+        # Comentario antes do lance: inicio de variante ou, quando o python-chess
+        # o guarda assim, texto de uma variante so com comentario (B14).
+        starting = _comment_tokens(move.starting_comment)
+        tokens.extend(starting)
+        needs_number = needs_number or bool(starting)
         tokens.append(_move_token(move, needs_number) + "".join(get_nag_symbol(nag) for nag in move.nags))
         comment = _comment_tokens(move.comment)
         tokens.extend(comment)
@@ -234,6 +237,9 @@ class GameRenderer:
     def _render_mainline(self, moves):
         buffer = []
         for position, move in enumerate(moves):
+            if move.starting_comment:  # B14: comentario guardado antes do lance
+                self._flush(buffer)
+                self._parts.append(f'<p class="comment">{_escape_html(move.starting_comment)}</p>')
             buffer.append(self._mainline_token(move, needs_number=not buffer))
             if move.raw_comment:
                 self._flush(buffer)
