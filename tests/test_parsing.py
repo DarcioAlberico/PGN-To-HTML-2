@@ -8,7 +8,6 @@ diagramas e exercicios e o aviso de texto fora de partida.
 """
 import dataclasses
 import glob
-import io
 import logging
 import os
 import unittest

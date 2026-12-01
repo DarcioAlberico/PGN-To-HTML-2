@@ -10,7 +10,6 @@ import threading
 import webbrowser
 import tempfile
 import queue
-import html
 import io
 import json
 from datetime import datetime
@@ -27,7 +26,32 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     from . import chess_diagrams
     from .engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
-    from .nags import NAG_MAP, get_nag_symbol
+    from .nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
+    from .game_html import (  # noqa: F401 (reexportados para compatibilidade)
+        GameRenderer,
+        RenderedGame,
+        _build_header_html,
+        _clean_header_value,
+        _escape_html,
+        _generate_analysis_links,
+        _render_move_analysis_badge,
+        _render_notice,
+        render_invalid_game,
+        variation_text,
+    )
+    from .pgn_parsing import (  # noqa: F401 (reexportados para compatibilidade)
+        DIAGRAM_COMMENT_PATTERN,
+        ENGINE_COMMAND_PATTERN,
+        EXERCISE_COMMENT_PATTERN,
+        clean_control_markers,
+        comment_requests_diagram,
+        comment_requests_exercise,
+        parse_book,
+        parse_exercise_marker,
+        strip_diagram_marker,
+        strip_engine_commands,
+        strip_exercise_marker,
+    )
     from .html_export import (
         CSS,
         build_css,
@@ -45,7 +69,32 @@ except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     import chess_diagrams
     from engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
-    from nags import NAG_MAP, get_nag_symbol
+    from nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
+    from game_html import (  # noqa: F401 (reexportados para compatibilidade)
+        GameRenderer,
+        RenderedGame,
+        _build_header_html,
+        _clean_header_value,
+        _escape_html,
+        _generate_analysis_links,
+        _render_move_analysis_badge,
+        _render_notice,
+        render_invalid_game,
+        variation_text,
+    )
+    from pgn_parsing import (  # noqa: F401 (reexportados para compatibilidade)
+        DIAGRAM_COMMENT_PATTERN,
+        ENGINE_COMMAND_PATTERN,
+        EXERCISE_COMMENT_PATTERN,
+        clean_control_markers,
+        comment_requests_diagram,
+        comment_requests_exercise,
+        parse_book,
+        parse_exercise_marker,
+        strip_diagram_marker,
+        strip_engine_commands,
+        strip_exercise_marker,
+    )
     from html_export import (
         CSS,
         build_css,
@@ -114,44 +163,9 @@ except ImportError:
 
 # ====================== FUNÇÕES AUXILIARES ======================
 
-def _escape_html(s):
-    """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
-    return html.escape(s or "")
-
-def _generate_analysis_links(fen):
-    """Gera HTML dos botões de análise para uma FEN."""
-    if not fen: return ""
-    
-    # Encode fen for URL (spaces to %20)
-    import urllib.parse
-    encoded_fen = urllib.parse.quote(fen)
-    
-    lichess_url = f"https://lichess.org/analysis/standard/{fen.replace(' ', '_')}"
-    chesscom_url = f"https://www.chess.com/analysis?fen={encoded_fen}"
-    
-    return f'''
-    <div class="analysis-links">
-        <a href="{lichess_url}" target="_blank" class="lichess-btn">Lichess</a>
-        <a href="{chesscom_url}" target="_blank" class="chesscom-btn">Chess.com</a>
-    </div>
-    '''
 
 
-def _render_move_analysis_badge(analysis):
-    if not analysis:
-        return ""
-    score = analysis.display_score
-    if not score and not analysis.best_move:
-        return ""
-    title_parts = []
-    if score:
-        title_parts.append(f"Avaliacao: {score}")
-    if analysis.best_move:
-        title_parts.append(f"Melhor lance: {analysis.best_move}")
-    title = _escape_html(" | ".join(title_parts))
-    label = _escape_html(score or analysis.best_move)
-    best_attr = f' data-best="{_escape_html(analysis.best_move)}"' if analysis.best_move else ""
-    return f' <span class="engine-eval" title="{title}"{best_attr}>{label}</span>'
+
 
 
 def _strip_html_for_move_text(html_text):
@@ -224,60 +238,10 @@ def infer_fen_from_html_cursor(pgn_text, html_text, cursor_offset):
     return board.fen()
 
 
-def _render_notice(message, tone="warning"):
-    color_map = {
-        "warning": ("#8a6d3b", "#fcf8e3", "#d6b656"),
-        "error": ("#a94442", "#f2dede", "#d9534f"),
-        "info": ("#31708f", "#d9edf7", "#5bc0de"),
-    }
-    text_color, background, border = color_map.get(tone, color_map["warning"])
-    return (
-        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
-        f'background:{background}; color:{text_color}; border-left:4px solid {border};'
-        ' font-size:0.92em;">'
-        f'{_escape_html(message)}</div>'
-    )
 
 
-def _clean_header_value(value):
-    cleaned = (value or "").strip()
-    if not cleaned:
-        return ""
-    if cleaned.lower() in {"unknown", "n/a", "na", "none", "null"}:
-        return ""
-    if re.fullmatch(r"[\?\.\-/:* ]+", cleaned):
-        return ""
-    return cleaned
 
 
-def _build_header_html(idx, white, black, event, site, date, eco=""):
-    clean_white = _clean_header_value(white)
-    clean_black = _clean_header_value(black)
-    clean_event = _clean_header_value(event)
-    clean_site = _clean_header_value(site)
-    clean_date = _clean_header_value(date)
-    clean_eco = _clean_header_value(eco)
-
-    if clean_white and clean_black:
-        title_text = f"({idx}) {clean_white} – {clean_black}"
-    elif clean_white:
-        title_text = f"({idx}) {clean_white}"
-    elif clean_black:
-        title_text = f"({idx}) {clean_black}"
-    else:
-        title_text = f"({idx})"
-
-    if clean_eco:
-        title_text += f" [{clean_eco}]"
-
-    info_parts = [part for part in (clean_event, clean_site, clean_date) if part]
-    info_html = (
-        f'<div class="info">{" • ".join(_escape_html(part) for part in info_parts)}</div>'
-        if info_parts
-        else ""
-    )
-
-    return f'<div class="headers"><div>{_escape_html(title_text)}</div>{info_html}</div>'
 
 
 def build_game_summary(game, idx):
@@ -306,58 +270,22 @@ def _is_parse_failure(exc):
     return isinstance(exc, parse_error_types)
 
 
-DIAGRAM_COMMENT_PATTERN = re.compile(r"(?:#diagram\b|\[%\s*diagram\s*\]|\[#\])", re.IGNORECASE)
-EXERCISE_COMMENT_PATTERN = re.compile(
-    r"(?:#exercise\b(?P<hash_text>.*)|\[%\s*exercise(?:\s+\"(?P<bracket_quoted>[^\"]*)\"|\s+(?P<bracket_text>[^\]]*))?\])",
-    re.IGNORECASE | re.DOTALL,
-)
 
 
-def comment_requests_diagram(comment):
-    return bool(comment and DIAGRAM_COMMENT_PATTERN.search(comment))
 
 
-def strip_diagram_marker(comment):
-    cleaned = DIAGRAM_COMMENT_PATTERN.sub("", comment or "")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    return cleaned.strip(" \t\r\n,;:-")
 
 
-def parse_exercise_marker(comment):
-    match = EXERCISE_COMMENT_PATTERN.search(comment or "")
-    if not match:
-        return None
-    question = (
-        match.group("hash_text")
-        or match.group("bracket_quoted")
-        or match.group("bracket_text")
-        or ""
-    )
-    return re.sub(r"\s+", " ", question).strip(" \t\r\n,;:-\"")
 
 
-def comment_requests_exercise(comment):
-    return parse_exercise_marker(comment) is not None
 
 
-def strip_exercise_marker(comment):
-    cleaned = EXERCISE_COMMENT_PATTERN.sub("", comment or "")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    return cleaned.strip(" \t\r\n,;:-")
 
 
-# Comandos que programas de xadrez gravam dentro do comentário. São dados para
-# máquina, não texto para o leitor.
-ENGINE_COMMAND_PATTERN = re.compile(r"\[%\s*(?:clk|emt|eval|csl|cal|mdl)\b[^\]]*\]", re.IGNORECASE)
 
 
-def strip_engine_commands(comment):
-    cleaned = ENGINE_COMMAND_PATTERN.sub("", comment or "")
-    return re.sub(r"\s{2,}", " ", cleaned).strip()
 
 
-def clean_control_markers(comment):
-    return strip_exercise_marker(strip_diagram_marker(strip_engine_commands(comment)))
 
 def _comment_tokens(raw_comment):
     """Comentário pronto para a linha de variante: [] se não sobrar texto visível."""
@@ -769,26 +697,6 @@ def iter_pgn_entries(pgn_text):
         yield game, text[start:pgn_io.tell()].strip()
 
 
-def render_invalid_game(game, idx, source):
-    """Partida com erro de PGN: cabe\u00e7alho, aviso e o texto original intacto."""
-    headers = game.headers
-    header_html = _build_header_html(
-        idx,
-        white=headers.get("White", ""),
-        black=headers.get("Black", ""),
-        event=headers.get("Event", ""),
-        site=headers.get("Site", ""),
-        date=headers.get("Date", ""),
-        eco=headers.get("ECO", ""),
-    )
-    notice = _render_notice(
-        "Esta partida tem erro de PGN. O texto original foi preservado abaixo.",
-        tone="error",
-    )
-    return (
-        f'<section id="game-{idx}" class="game">\n{header_html}\n{notice}\n'
-        f'<pre class="pgn-source">{_escape_html(source)}</pre>\n</section>'
-    )
 
 
 def read_pgn_file(path):
