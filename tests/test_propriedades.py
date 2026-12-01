@@ -113,6 +113,20 @@ class FidelityProperties(unittest.TestCase):
             self.assertGreaterEqual(found, 0, f"comentario ausente ou fora de ordem: {comment!r}")
             position = found
 
+    @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
+    @PROPERTY_SETTINGS
+    @given(games())
+    def test_docx_has_the_same_moves_as_html(self, game):
+        # Invariante 5: os formatos saem do mesmo modelo e mostram os mesmos lances.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(str(game), output_dir=directory)
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result, timestamp=False)
+            docx_text = " ".join(p.text for p in app.Document(path).paragraphs)
+        self.assertEqual(SAN_RE.findall(docx_text), SAN_RE.findall(visible_text(result.blocks[0])))
+
     @PROPERTY_SETTINGS
     @given(games())
     def test_comment_html_is_never_rendered_as_markup(self, game):

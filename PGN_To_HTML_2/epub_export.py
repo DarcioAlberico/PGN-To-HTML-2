@@ -1,0 +1,111 @@
+# -*- coding: utf-8 -*-
+"""Exportação EPUB a partir do ConversionResult (blocos HTML e ativos)."""
+import hashlib
+import os
+
+try:
+    from . import chess_diagrams
+    from .html_export import build_css, finalize_css
+    from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
+except ImportError:
+    import chess_diagrams
+    from html_export import build_css, finalize_css
+    from reproducible import FIXED_DATETIME, freeze_zip_timestamps
+
+try:
+    from ebooklib import epub
+
+    HAS_EPUB = True
+except ImportError:
+    HAS_EPUB = False
+
+
+def content_identifier(title, css_text, blocks):
+    """urn:sha1 do titulo, do CSS e dos blocos: mesmo livro, mesmo identificador."""
+    digest = hashlib.sha1()
+    for part in (title, css_text, *blocks):
+        digest.update(part.encode("utf-8"))
+        digest.update(b"\0")
+    return "urn:sha1:" + digest.hexdigest()
+
+
+def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN", timestamp=True):
+    """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
+
+    Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
+    <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
+    Merida, os diagramas viravam letras soltas).
+
+    O identificador vem do conteudo: o mesmo livro mantem o mesmo id nos
+    leitores. timestamp=False fixa a data de modificacao e as datas do zip
+    (RNF-05).
+    """
+    if not HAS_EPUB:
+        raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
+
+    diagram_style = conversion_result.diagram_style
+    if css_text is None:
+        css_text = build_css(diagram_style=diagram_style)
+
+    final_css = finalize_css(css_text, diagram_style)
+    book = epub.EpubBook()
+    book.set_identifier(content_identifier(title, final_css, conversion_result.blocks))
+    book.set_title(title)
+    book.set_language("pt")
+    book.add_item(
+        epub.EpubItem(
+            uid="style",
+            file_name="style/style.css",
+            media_type="text/css",
+            content=final_css.encode("utf-8"),
+        )
+    )
+    _add_epub_font_items(book, diagram_style)
+
+    chapters = []
+    for index, content in enumerate(conversion_result.blocks, 1):
+        summaries = conversion_result.summaries
+        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
+        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang="pt")
+        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
+        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
+        book.add_item(chapter)
+        chapters.append(chapter)
+
+    _add_epub_diagram_items(book, conversion_result.diagram_assets)
+
+    book.toc = chapters
+    book.spine = ["nav"] + chapters
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
+    if not timestamp:
+        freeze_zip_timestamps(epub_path)
+
+
+def _add_epub_font_items(book, diagram_style):
+    if not chess_diagrams.uses_merida_style(diagram_style):
+        return
+    for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
+        book.add_item(
+            epub.EpubItem(
+                uid=f"style_{file_name}",
+                file_name=f"style/Fonts/{file_name}",
+                media_type=chess_diagrams.get_support_file_media_type(file_name),
+                content=file_bytes,
+            )
+        )
+
+
+def _add_epub_diagram_items(book, diagram_assets):
+    added = set()
+    for asset in diagram_assets:
+        for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
+            file_name = "Diagrams/" + os.path.basename(asset_path)
+            if file_name in added or not os.path.isfile(asset_path):
+                continue
+            added.add(file_name)
+            with open(asset_path, "rb") as file_obj:
+                book.add_item(
+                    epub.EpubItem(uid=file_name, file_name=file_name, media_type=media_type, content=file_obj.read())
+                )

@@ -33,6 +33,19 @@ python -m playwright install chromium
 python PGN_To_HTML_2\PGN_para_Livro_PERFEITO8.py
 ```
 
+## Linha de comando
+
+Converte sem abrir a interface. O formato vem da extensão do arquivo de saída: `.html`, `.epub`, `.docx` ou `.pdf`.
+
+```powershell
+python PGN_To_HTML_2\cli.py partidas.pgn -o livro.html --title "Meu livro" --style merida
+python PGN_To_HTML_2\cli.py partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
+```
+
+- `--no-timestamp` tira a data de geração. A mesma entrada gera os mesmos bytes, útil para versionar livros.
+- Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
+- Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
+
 ## Marcadores de diagrama
 
 Para inserir um diagrama no meio da partida, adicione um marcador no comentário do lance:
@@ -218,13 +231,16 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 
 ## Estrutura atual
 
-- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: backend principal e ponto de entrada atual.
-- `PGN_To_HTML_2/converter.py`: API preferida para novas integrações de conversão.
+- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada da interface (abre a janela Qt); preview Qt e interface Tk legada. Reexporta a API de `converter.py`.
+- `PGN_To_HTML_2/converter.py`: API de conversão (entrada preferida para integrações): `convert_pgn`, `export_book`, leitura de PGN, sumário e filtros.
 - `PGN_To_HTML_2/models.py`: modelos de resultado e assets.
 - `PGN_To_HTML_2/domain.py`: modelo de domínio imutável do livro (partida, lance, variante).
 - `PGN_To_HTML_2/pgn_parsing.py`: leitura do PGN para o modelo, numa única passada, e marcadores de comentário.
 - `PGN_To_HTML_2/game_html.py`: HTML de cada partida a partir do modelo (`GameRenderer`).
 - `PGN_To_HTML_2/nags.py`: símbolos dos NAGs.
+- `PGN_To_HTML_2/page.py`: elementos de página (cabeçalho, diagrama, lances, variante...) e sua forma HTML.
+- `PGN_To_HTML_2/docx_export.py`, `epub_export.py`: exportadores DOCX e EPUB a partir do resultado da conversão.
+- `PGN_To_HTML_2/cli.py`: linha de comando.
 - `PGN_To_HTML_2/html_export.py`: CSS, HTML final e gravação do bundle HTML.
 - `PGN_To_HTML_2/pdf_export.py`: exportação PDF via Playwright/Chromium.
 - `PGN_To_HTML_2/engine_analysis.py`: análise opcional com Stockfish.

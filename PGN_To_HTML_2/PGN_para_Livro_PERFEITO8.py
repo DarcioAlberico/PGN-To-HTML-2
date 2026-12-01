@@ -10,27 +10,22 @@ import threading
 import webbrowser
 import tempfile
 import queue
-import io
 import json
-from dataclasses import dataclass
 from datetime import datetime
-from html import unescape as html_unescape
-from html.parser import HTMLParser
-from typing import Callable
 
 # Dependência principal para parsing robusto
-import chess.pgn
-import chess
+import chess.pgn  # noqa: F401 (python-chess carregado antes da interface)
 
 # Gerador dedicado de diagramas
 try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     from . import chess_diagrams
-    from .engine_analysis import AnalysisCancelled, analyze_game
     from .nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
-    from .domain import InvalidGame
     from .game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
+        compatibility_elements,
+        invalid_game_elements,
+        section_html,
         RenderedGame,
         _build_header_html,
         _clean_header_value,
@@ -56,9 +51,7 @@ try:
     )
     from .html_export import (
         CSS,
-        build_css,
         ensure_diagram_font_css,
-        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -70,11 +63,12 @@ try:
 except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     import chess_diagrams
-    from engine_analysis import AnalysisCancelled, analyze_game
     from nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
-    from domain import InvalidGame
     from game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
+        compatibility_elements,
+        invalid_game_elements,
+        section_html,
         RenderedGame,
         _build_header_html,
         _clean_header_value,
@@ -100,9 +94,7 @@ except ImportError:
     )
     from html_export import (
         CSS,
-        build_css,
         ensure_diagram_font_css,
-        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -112,12 +104,70 @@ except ImportError:
     from pdf_export import write_pdf_file
     from pgn_validation import format_validation_report, validate_pgn
 
-# ==================== EPUB (opcional) ====================
+# ==================== CONVERSAO E EXPORTADORES ====================
+# A logica mora em converter.py e epub_export.py; a interface usa os nomes daqui.
 try:
-    from ebooklib import epub
-    HAS_EPUB = True
+    from .converter import (  # noqa: F401 (reexportados para a interface e integracoes)
+        _strip_html_for_move_text,
+        _extract_mainline_text_before_cursor,
+        _count_rendered_mainline_moves,
+        infer_fen_from_html_cursor,
+        build_game_summary,
+        _is_parse_failure,
+        fallback_parse_game,
+        _is_empty_default_game,
+        iter_pgn_games,
+        iter_pgn_entries,
+        read_pgn_file,
+        scan_pgn_headers,
+        filter_game_summaries,
+        _ConvertOptions,
+        convert_pgn,
+        _normalize_exercise_mode,
+        _select_entries,
+        _stray_text_warnings,
+        _convert_without_games,
+        _convert_entry,
+        _add_invalid_game,
+        _analyse_entry,
+        _add_rendered_game,
+        _add_compatibility_fallback,
+        processar_pgn_worker,
+        export_book,
+        EXERCISE_MODES,
+    )
+    from .epub_export import HAS_EPUB, epub, write_epub_file  # noqa: F401
 except ImportError:
-    HAS_EPUB = False
+    from converter import (  # noqa: F401 (reexportados para a interface e integracoes)
+        _strip_html_for_move_text,
+        _extract_mainline_text_before_cursor,
+        _count_rendered_mainline_moves,
+        infer_fen_from_html_cursor,
+        build_game_summary,
+        _is_parse_failure,
+        fallback_parse_game,
+        _is_empty_default_game,
+        iter_pgn_games,
+        iter_pgn_entries,
+        read_pgn_file,
+        scan_pgn_headers,
+        filter_game_summaries,
+        _ConvertOptions,
+        convert_pgn,
+        _normalize_exercise_mode,
+        _select_entries,
+        _stray_text_warnings,
+        _convert_without_games,
+        _convert_entry,
+        _add_invalid_game,
+        _analyse_entry,
+        _add_rendered_game,
+        _add_compatibility_fallback,
+        processar_pgn_worker,
+        export_book,
+        EXERCISE_MODES,
+    )
+    from epub_export import HAS_EPUB, epub, write_epub_file  # noqa: F401
 
 # ==================== HTML VIEWER (opcional) ====================
 try:
@@ -152,17 +202,13 @@ except ImportError:
     HTML_VIEWER_IMPORT_ERROR = "PySide6.QtWebEngineWidgets"
 
 # ==================== DOCX (opcional) ====================
+# O DOCX e gerado em docx_export.py a partir dos elementos de pagina.
 try:
-    from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Inches, Pt
-    from docx.oxml.ns import qn
-
-    HAS_DOCX = True
-    DOCX_IMPORT_ERROR = None
+    from .docx_export import HAS_DOCX, write_docx_file
 except ImportError:
-    HAS_DOCX = False
-    DOCX_IMPORT_ERROR = "python-docx"
+    from docx_export import HAS_DOCX, write_docx_file
+if HAS_DOCX:
+    from docx import Document  # noqa: F401 (reexportado: testes e integracoes leem o DOCX)
 
 # ====================== FUNÇÕES AUXILIARES ======================
 
@@ -171,74 +217,6 @@ except ImportError:
 
 
 
-def _strip_html_for_move_text(html_text):
-    html_text = re.sub(
-        r'<span\b[^>]*class=["\'][^"\']*\bengine-eval\b[^"\']*["\'][^>]*>.*?</span>',
-        "",
-        html_text,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    text = re.sub(r"<[^>]+>", " ", html_text)
-    text = html_unescape(text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def _extract_mainline_text_before_cursor(section_html):
-    pieces = []
-    start_pattern = re.compile(r'<p\b[^>]*class=["\'][^"\']*\bmainline\b[^"\']*["\'][^>]*>', re.IGNORECASE)
-    for match in start_pattern.finditer(section_html):
-        content_start = match.end()
-        close_match = re.search(r"</p>", section_html[content_start:], re.IGNORECASE)
-        content_end = content_start + close_match.start() if close_match else len(section_html)
-        pieces.append(section_html[content_start:content_end])
-    return _strip_html_for_move_text(" ".join(pieces))
-
-
-def _count_rendered_mainline_moves(game, rendered_text):
-    if not rendered_text:
-        return 0
-
-    board = game.board()
-    cursor = 0
-    count = 0
-    for move in game.mainline_moves():
-        san = board.san(move)
-        pattern = re.compile(
-            rf"(?<![A-Za-z0-9+#=]){re.escape(san)}(?![A-Za-z0-9+#=])"
-        )
-        match = pattern.search(rendered_text, cursor)
-        if not match:
-            break
-        cursor = match.end()
-        count += 1
-        board.push(move)
-    return count
-
-
-def infer_fen_from_html_cursor(pgn_text, html_text, cursor_offset):
-    cursor_offset = max(0, min(int(cursor_offset or 0), len(html_text or "")))
-    before_cursor = (html_text or "")[:cursor_offset]
-    section_matches = list(
-        re.finditer(r'<section\b[^>]*\bid=["\']game-(\d+)["\'][^>]*>', before_cursor, re.IGNORECASE)
-    )
-    if not section_matches:
-        raise ValueError("Posicione o cursor dentro de uma partida no HTML.")
-
-    section_match = section_matches[-1]
-    game_index = int(section_match.group(1))
-    games = list(enumerate(iter_pgn_games(pgn_text or ""), start=1))
-    game = next((game for idx, game in games if idx == game_index), None)
-    if game is None:
-        raise ValueError(f"Partida {game_index} nao encontrada no PGN atual.")
-
-    section_html = before_cursor[section_match.start():]
-    mainline_text = _extract_mainline_text_before_cursor(section_html)
-    move_count = _count_rendered_mainline_moves(game, mainline_text)
-
-    board = game.board()
-    for move in list(game.mainline_moves())[:move_count]:
-        board.push(move)
-    return board.fen()
 
 
 
@@ -247,30 +225,14 @@ def infer_fen_from_html_cursor(pgn_text, html_text, cursor_offset):
 
 
 
-def build_game_summary(game, idx):
-    headers = game.headers
-    return GameSummary(
-        index=idx,
-        white=_clean_header_value(headers.get("White", "")),
-        black=_clean_header_value(headers.get("Black", "")),
-        event=_clean_header_value(headers.get("Event", "")),
-        site=_clean_header_value(headers.get("Site", "")),
-        date=_clean_header_value(headers.get("Date", "")),
-        eco=_clean_header_value(headers.get("ECO", "")),
-        result=_clean_header_value(headers.get("Result", "")),
-        anchor=f"game-{idx}",
-    )
 
 
-def _is_parse_failure(exc):
-    parse_error_types = (
-        ValueError,
-        AssertionError,
-        chess.IllegalMoveError,
-        chess.InvalidMoveError,
-        chess.AmbiguousMoveError,
-    )
-    return isinstance(exc, parse_error_types)
+
+
+
+
+
+
 
 
 
@@ -300,398 +262,48 @@ def _is_parse_failure(exc):
 # ====================== FALLBACK PARSER (Regex Simples) ======================
 # Usado quando o python-chess falha (ex: lances ilegais)
 
-def fallback_parse_game(
-    pgn_text,
-    idx,
-    output_dir=".",
-    compatibility_note=None,
-    diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
-):
-    """
-    Parser simplificado baseado em regex para partidas inválidas/ilegais.
-    Não valida lances, apenas formata o texto.
-    """
-    # 1. Extrair tags
-    tags = dict(re.findall(r'\[(\w+)\s+"([^"]*)"\]', pgn_text))
-    white = tags.get("White", "?")
-    black = tags.get("Black", "?")
-    event = tags.get("Event", "?")
-    site = tags.get("Site", "?")
-    date = tags.get("Date", "????")
-    eco = tags.get("ECO", "")
-    fen = tags.get("FEN", "")
-    setup = tags.get("SetUp", "0")
-
-    header_html = _build_header_html(
-        idx,
-        white=white,
-        black=black,
-        event=event,
-        site=site,
-        date=date,
-        eco=eco,
-    )
-
-    if compatibility_note:
-        header_html += _render_notice(compatibility_note, tone="warning")
-
-    # 2. Diagrama (se houver FEN)
-    diag_html = ""
-    if fen and setup == "1":
-        diagram_folder = os.path.join(output_dir, "Diagrams")
-        try:
-            diagram_result = chess_diagrams.render_diagram_html(
-                fen,
-                output_dir=diagram_folder,
-                base_name=f"diagram_partida_{idx}_fallback",
-                idx=1,
-                style=diagram_style,
-                web_root=output_dir,
-            )
-            diag_html = diagram_result["html"]
-            # Links analise
-            diag_html += _generate_analysis_links(fen)
-        except Exception:
-            pass # Se falhar diagrama no fallback, ignora
-
-    # 3. Processar Corpo (Movimentos)
-    body = re.sub(r'\[.*?\]\s*', '', pgn_text, flags=re.S) # Remove headers
-    body = re.sub(r'\{.*?\}', lambda m: f' <span class="cmt">{_escape_html(m.group(0)[1:-1])}</span> ', body, flags=re.S) # Comentários
-    body = re.sub(r'\((.*?)\)', lambda m: f' <p class="variant">({_escape_html(m.group(1))})</p> ', body, flags=re.S) # Variantes (simples)
-    
-    # Formatação básica de mainline
-    lines = []
-    for line in body.split('\n'):
-        line = line.strip()
-        if not line: continue
-        lines.append(f'<p class="mainline">{line}</p>')
-    
-    return header_html + diag_html + "\n".join(lines)
 
 
 
 # ====================== PARSER PRINCIPAL ======================
 
-def _is_empty_default_game(game):
-    if game is None:
-        return True
-    if game.comment:
-        return False
-    if list(game.mainline_moves()):
-        return False
-
-    default_headers = {
-        "Event": "?",
-        "Site": "?",
-        "Date": "????.??.??",
-        "Round": "?",
-        "White": "?",
-        "Black": "?",
-        "Result": "*",
-    }
-    return all(game.headers.get(key) == value for key, value in default_headers.items())
-
-
-def iter_pgn_games(pgn_text):
-    """
-    Itera partidas usando o parser do python-chess.
-
-    Isso evita depender de uma tag [Event] no inicio de cada partida e aceita
-    PGNs com tags em ordem incomum.
-    """
-    for game, _source in iter_pgn_entries(pgn_text):
-        yield game
-
-
-def iter_pgn_entries(pgn_text):
-    """Como iter_pgn_games, mas devolve (partida, texto original da partida)."""
-    text = (pgn_text or "").lstrip("\ufeff")
-    pgn_io = io.StringIO(text)
-    while True:
-        start = pgn_io.tell()
-        game = chess.pgn.read_game(pgn_io)
-        if game is None:
-            break
-        if _is_empty_default_game(game):
-            continue
-        yield game, text[start:pgn_io.tell()].strip()
 
 
 
 
-def read_pgn_file(path):
-    """Lê um arquivo PGN sem descartar caracteres.
-
-    Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
-    codificação comum de exportações antigas (ChessBase, Fritz), e devolve
-    um aviso para o usuário conferir os acentos. Quebras de linha CRLF/CR
-    viram "\\n", como em modo texto: o texto original de uma partida inválida
-    é preservado sem linhas em branco duplicadas. Retorna (texto, aviso|None).
-    """
-    with open(path, "rb") as file_obj:
-        data = file_obj.read()
-    try:
-        text, warning = data.decode("utf-8-sig"), None
-    except UnicodeDecodeError:
-        warning = (
-            f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
-            "Confira os acentos dos nomes e comentários."
-        )
-        text = data.decode("cp1252", errors="replace")
-    return text.replace("\r\n", "\n").replace("\r", "\n"), warning
 
 
-def scan_pgn_headers(pgn_text):
-    summaries = []
-    for idx, game in enumerate(iter_pgn_games(pgn_text), start=1):
-        summaries.append(build_game_summary(game, idx))
-    return summaries
 
 
-def filter_game_summaries(summaries, player="", eco="", result=""):
-    player_filter = (player or "").strip().lower()
-    eco_filter = (eco or "").strip().lower()
-    result_filter = (result or "").strip().lower()
-
-    filtered = []
-    for summary in summaries:
-        if player_filter:
-            player_blob = " ".join([summary.white, summary.black]).lower()
-            if player_filter not in player_blob:
-                continue
-        if eco_filter and eco_filter not in (summary.eco or "").lower():
-            continue
-        if result_filter and result_filter != (summary.result or "").lower():
-            continue
-        filtered.append(summary)
-    return filtered
 
 
-EXERCISE_MODES = {"book", "exercises", "both"}
 
 
-@dataclass(frozen=True)
-class _ConvertOptions:
-    output_dir: str
-    diagram_style: str
-    exercise_mode: str
-    engine_path: object
-    engine_depth: int
-    include_engine_analysis: bool
-    engine_factory: object
-    cancel_event: object
-    progress_callback: object
 
 
-def convert_pgn(
-    pgn_text,
-    output_dir=".",
-    progress_callback: Callable[[str], None] | None = None,
-    diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
-    selected_game_indexes=None,
-    exercise_mode="book",
-    engine_path=None,
-    engine_depth=12,
-    include_engine_analysis=False,
-    engine_factory=None,
-    cancel_event=None,
-):
-    """
-    Converte um texto PGN em HTML e ativos associados.
-
-    Lê o texto uma vez (parse_book) e desenha cada partida a partir do modelo
-    de domínio (GameRenderer).
-    """
-    options = _ConvertOptions(
-        output_dir=output_dir,
-        diagram_style=chess_diagrams.normalize_diagram_style(diagram_style),
-        exercise_mode=_normalize_exercise_mode(exercise_mode),
-        engine_path=engine_path,
-        engine_depth=engine_depth,
-        include_engine_analysis=include_engine_analysis,
-        engine_factory=engine_factory,
-        cancel_event=cancel_event,
-        progress_callback=progress_callback,
-    )
-    result = ConversionResult(diagram_style=options.diagram_style)
-    book = parse_book(pgn_text)
-    entries = _select_entries(book.entries, selected_game_indexes)
-    if not entries:
-        return _convert_without_games(result, pgn_text, selected_game_indexes is not None, options)
-
-    result.warnings.extend(_stray_text_warnings(book.stray_texts))
-    for processed, entry in enumerate(entries, start=1):
-        if cancel_event is not None and cancel_event.is_set():
-            result.warnings.append("Processamento cancelado pelo usuario.")
-            return result
-        if progress_callback:
-            progress_callback(f"Processando partida {processed}/{len(entries)}...")
-        if not _convert_entry(result, entry, options):
-            return result
-    return result
 
 
-def _normalize_exercise_mode(exercise_mode):
-    mode = (exercise_mode or "book").strip().lower()
-    if mode not in EXERCISE_MODES:
-        raise ValueError(f"Modo de exercicio desconhecido: {exercise_mode}")
-    return mode
 
 
-def _select_entries(entries, selected_game_indexes):
-    if selected_game_indexes is None:
-        return list(entries)
-    selected = {int(index) for index in selected_game_indexes}
-    return [entry for entry in entries if entry.index in selected]
 
 
-def _stray_text_warnings(stray_texts):
-    return [f'Texto fora de partida ignorado: "{" ".join(text.split())[:80]}"' for text in stray_texts]
 
 
-def _convert_without_games(result, pgn_text, had_selection, options):
-    if had_selection:
-        result.warnings.append("Nenhuma partida foi selecionada para conversao.")
-        return result
-    if pgn_text and pgn_text.strip():
-        result.warnings.append("Nenhuma partida PGN valida foi encontrada; tentando modo de compatibilidade.")
-        result.blocks.append(
-            fallback_parse_game(
-                pgn_text,
-                1,
-                output_dir=options.output_dir,
-                compatibility_note=(
-                    "O texto nao foi reconhecido como PGN valido e foi "
-                    "processado em modo de compatibilidade."
-                ),
-                diagram_style=options.diagram_style,
-            )
-        )
-    return result
 
 
-def _convert_entry(result, entry, options):
-    """Acrescenta uma partida ao resultado. Devolve False se a análise foi cancelada."""
-    try:
-        if isinstance(entry.game, InvalidGame):
-            _add_invalid_game(result, entry)
-            return True
-        analyses = _analyse_entry(result, entry, options)
-        if analyses is None:
-            result.warnings.append("Analise Stockfish cancelada pelo usuario.")
-            return False
-        rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses).render(
-            entry.game, entry.index, output_dir=options.output_dir
-        )
-        _add_rendered_game(result, entry, rendered, options.exercise_mode)
-    except Exception as exc:
-        _add_compatibility_fallback(result, entry, exc, options)
-    return True
 
 
-def _add_invalid_game(result, entry):
-    # Renderizar só o trecho que o parser aceitou perderia o resto da partida
-    # sem que o leitor percebesse.
-    result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
-    result.summaries.append(build_game_summary(entry.game, entry.index))
-    result.blocks.append(render_invalid_game(entry.game, entry.index, entry.source))
 
 
-def _analyse_entry(result, entry, options):
-    """Análise de engine da linha principal. [] sem engine; None se cancelada."""
-    if not (options.include_engine_analysis and options.engine_path):
-        return []
-    cancel = options.cancel_event.is_set if options.cancel_event is not None else None
-    try:
-        analyses = analyze_game(
-            chess.pgn.read_game(io.StringIO(entry.source)),
-            options.engine_path,
-            depth=options.engine_depth,
-            game_index=entry.index,
-            engine_factory=options.engine_factory,
-            progress_callback=options.progress_callback,
-            cancel_callback=cancel,
-        )
-    except AnalysisCancelled:
-        return None
-    except Exception as engine_exc:
-        result.warnings.append(f"Partida {entry.index}: analise Stockfish ignorada ({engine_exc}).")
-        return []
-    result.analyses.extend(analyses)
-    return analyses
 
 
-def _add_rendered_game(result, entry, rendered, exercise_mode):
-    result.summaries.append(build_game_summary(entry.game, entry.index))
-    result.exercise_blocks.extend(rendered.exercise_parts)
-    result.exercises.extend(rendered.exercises)
-    if exercise_mode != "exercises":
-        result.blocks.append(rendered.html)
-    if exercise_mode != "book":
-        result.blocks.extend(rendered.exercise_parts)
-    result.diagram_assets.extend(rendered.diagram_assets)
-    result.warnings.extend(rendered.warnings)
 
 
-def _add_compatibility_fallback(result, entry, exc, options):
-    if _is_parse_failure(exc):
-        note = "Esta partida contem lances ilegais ou nao padrao e foi processada em modo de compatibilidade."
-    else:
-        note = (
-            "Esta partida foi processada em modo de compatibilidade por "
-            "causa de um erro interno durante o processamento estrito."
-        )
-        result.warnings.append(f"Partida {entry.index}: erro interno no modo estrito ({exc}).")
-    try:
-        result.blocks.append(
-            fallback_parse_game(
-                entry.source,
-                entry.index,
-                output_dir=options.output_dir,
-                compatibility_note=note,
-                diagram_style=options.diagram_style,
-            )
-        )
-    except Exception as fallback_exc:
-        raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
 
 
-def processar_pgn_worker(
-    pgn_text,
-    progress_queue,
-    output_dir=".",
-    diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
-    selected_game_indexes=None,
-    exercise_mode="book",
-    engine_path=None,
-    engine_depth=12,
-    include_engine_analysis=False,
-    cancel_event=None,
-):
-    def _progress(message):
-        progress_queue.put(("status", message))
 
-    try:
-        result = convert_pgn(
-            pgn_text,
-            output_dir=output_dir,
-            progress_callback=_progress,
-            diagram_style=diagram_style,
-            selected_game_indexes=selected_game_indexes,
-            exercise_mode=exercise_mode,
-            engine_path=engine_path,
-            engine_depth=engine_depth,
-            include_engine_analysis=include_engine_analysis,
-            cancel_event=cancel_event,
-        )
-        progress_queue.put(("done", result))
-    except Exception as exc:
-        progress_queue.put(("error", str(exc)))
 
-def _clean_docx_text(text):
-    if not text:
-        return ""
-    return re.sub(r"\s+", " ", text)
+
 
 
 class HtmlPreviewRenderer:
@@ -899,417 +511,14 @@ class _ClickAwareWebEngineView(QWebEngineView):
         super().mousePressEvent(event)
 
 
-class DocxBlockParser(HTMLParser):
-    def __init__(self, document, asset_lookup, temp_dir, diagram_style):
-        super().__init__(convert_charrefs=True)
-        self.document = document
-        self.asset_lookup = asset_lookup
-        self.temp_dir = temp_dir
-        self.diagram_font = chess_diagrams.get_diagram_font_spec(diagram_style)
-        self.tag_stack = []
-        self.current_paragraph = None
-        self.current_kind = None
-        self.current_link_href = None
-        self.current_link_parts = []
-        self.in_comment_span = False
-        self.capture_pre = False
-        self.pre_parts = []
-        self.pre_index = 0
-
-    def handle_starttag(self, tag, attrs):
-        attrs_dict = dict(attrs)
-        classes = set(attrs_dict.get("class", "").split())
-        self.tag_stack.append((tag, classes, attrs_dict))
-
-        if tag == "p":
-            if "mainline" in classes:
-                self._start_paragraph("mainline")
-            elif "comment" in classes:
-                self._start_paragraph("comment")
-            elif "variant" in classes:
-                self._start_paragraph("variant")
-            else:
-                self._start_paragraph("body")
-            return
-
-        if tag == "div" and "headers" in classes:
-            return
-
-        if tag == "div" and self._inside_class("headers"):
-            if "info" in classes:
-                self._start_paragraph("header_info")
-            else:
-                self._start_paragraph("header_title")
-            return
-
-        if tag == "div" and ("analysis-links" in classes or "chess-ocr-links" in classes):
-            self._start_paragraph("links")
-            return
-
-        if tag == "div" and "diagram" in classes:
-            return
-
-        if tag == "div" and classes:
-            self._start_paragraph("notice")
-            return
-
-        if tag == "span" and "cmt" in classes:
-            self.in_comment_span = True
-            return
-
-        if tag == "a":
-            self.current_link_href = attrs_dict.get("href", "")
-            self.current_link_parts = []
-            return
-
-        if tag == "img":
-            self._insert_image_from_src(attrs_dict.get("src", ""))
-            return
-
-        if tag == "pre" and "chess-merida-diagram" in classes:
-            self.capture_pre = True
-            self.pre_parts = []
-            return
-
-        if tag == "pre":
-            self._start_paragraph("source")
-            return
-
-        if tag == "br":
-            if self.capture_pre:
-                self.pre_parts.append("\n")
-            elif self.current_paragraph is not None:
-                self.current_paragraph.add_run("\n")
-
-    def handle_endtag(self, tag):
-        entry = self._pop_tag(tag)
-        classes = entry[1] if entry else set()
-
-        if tag == "a":
-            self._flush_link()
-            return
-
-        if tag == "span" and "cmt" in classes:
-            self.in_comment_span = False
-            return
-
-        if tag == "pre" and "chess-merida-diagram" in classes:
-            self._insert_merida_pre()
-            return
-
-        if tag in {"p", "pre"}:
-            self._end_paragraph()
-            return
-
-        if tag == "div" and (
-            "info" in classes
-            or "analysis-links" in classes
-            or "chess-ocr-links" in classes
-            or self.current_kind in {"header_title", "header_info", "notice"}
-        ):
-            self._end_paragraph()
-
-    def handle_data(self, data):
-        if self.capture_pre:
-            self.pre_parts.append(data)
-            return
-
-        if self.current_link_href is not None:
-            self.current_link_parts.append(data)
-            return
-
-        if self.current_paragraph is None:
-            return
-
-        if self.current_kind == "source":
-            # Texto original de partida invalida: mantem as quebras de linha.
-            self.current_paragraph.add_run(data if self.current_paragraph.text else data.strip("\n"))
-            return
-
-        cleaned = _clean_docx_text(data)
-        if not cleaned.strip():
-            if self.current_paragraph.text and not self.current_paragraph.text.endswith(" "):
-                self.current_paragraph.add_run(" ")
-            return
-
-        if not self.current_paragraph.text:
-            cleaned = cleaned.lstrip()
-
-        run = self.current_paragraph.add_run(cleaned)
-        if self.current_kind in {"comment", "variant"} or self.in_comment_span:
-            run.italic = True
-        if self.current_kind == "header_title":
-            run.bold = True
-
-    def _start_paragraph(self, kind):
-        self.current_paragraph = self.document.add_paragraph()
-        self.current_kind = kind
-        fmt = self.current_paragraph.paragraph_format
-
-        if kind == "header_title":
-            self.current_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            fmt.space_before = Pt(18)
-            fmt.space_after = Pt(2)
-        elif kind == "header_info":
-            self.current_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            fmt.space_after = Pt(10)
-        elif kind == "comment":
-            fmt.left_indent = Inches(0.25)
-            fmt.space_before = Pt(6)
-            fmt.space_after = Pt(6)
-        elif kind == "variant":
-            fmt.left_indent = Inches(0.35)
-            fmt.space_before = Pt(4)
-            fmt.space_after = Pt(4)
-        elif kind == "links":
-            self.current_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            fmt.space_after = Pt(10)
-        elif kind == "notice":
-            fmt.left_indent = Inches(0.15)
-            fmt.space_before = Pt(4)
-            fmt.space_after = Pt(6)
-        else:
-            fmt.space_after = Pt(4)
-
-    def _end_paragraph(self):
-        self.current_paragraph = None
-        self.current_kind = None
-
-    def _inside_class(self, css_class):
-        return any(css_class in classes for _, classes, _ in self.tag_stack)
-
-    def _pop_tag(self, tag):
-        for index in range(len(self.tag_stack) - 1, -1, -1):
-            if self.tag_stack[index][0] == tag:
-                entry = self.tag_stack[index]
-                del self.tag_stack[index:]
-                return entry
-        return None
-
-    def _flush_link(self):
-        if self.current_paragraph is None:
-            self._start_paragraph("links")
-
-        label = _clean_docx_text("".join(self.current_link_parts)).strip()
-        href = (self.current_link_href or "").strip()
-        if self.current_paragraph.text:
-            self.current_paragraph.add_run(" | ")
-
-        if href and label and href != label:
-            text = f"{label}: {href}"
-        else:
-            text = label or href
-
-        run = self.current_paragraph.add_run(text)
-        run.underline = True
-        self.current_link_href = None
-        self.current_link_parts = []
-
-    def _insert_image_from_src(self, src):
-        if not src:
-            return
-
-        normalized_src = src.replace("\\", "/")
-        png_path = self.asset_lookup.get(normalized_src)
-        if png_path is None:
-            png_path = self.asset_lookup.get(os.path.basename(normalized_src))
-
-        if not png_path or not os.path.isfile(png_path):
-            return
-
-        paragraph = self.document.add_paragraph()
-        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run = paragraph.add_run()
-        run.add_picture(png_path, width=Inches(4.6))
-
-    def _insert_merida_pre(self):
-        diagram_text = "".join(self.pre_parts).strip("\n")
-        self.capture_pre = False
-        self.pre_parts = []
-
-        if not diagram_text:
-            return
-
-        font_name = (self.diagram_font or {}).get("font_family") or "Chess Merida"
-        font_path = (self.diagram_font or {}).get("font_path")
-
-        try:
-            paragraph = self.document.add_paragraph()
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            fmt = paragraph.paragraph_format
-            fmt.space_before = Pt(6)
-            fmt.space_after = Pt(6)
-            fmt.line_spacing = 1.0
-
-            run = paragraph.add_run(diagram_text)
-            self._set_run_font(run, font_name, 28)
-        except Exception:
-            try:
-                png_path = os.path.join(self.temp_dir, f"merida_docx_{self.pre_index}.png")
-                self.pre_index += 1
-                chess_diagrams.render_merida_diagram_png(
-                    diagram_text,
-                    png_path,
-                    font_path=font_path,
-                )
-                paragraph = self.document.add_paragraph()
-                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                run = paragraph.add_run()
-                run.add_picture(png_path, width=Inches(4.6))
-            except Exception:
-                paragraph = self.document.add_paragraph()
-                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                run = paragraph.add_run(diagram_text)
-                self._set_run_font(run, "Courier New", 11)
-
-    def _set_run_font(self, run, font_name, size_pt):
-        run.font.name = font_name
-        run.font.size = Pt(size_pt)
-        run.font.bold = False
-        r_pr = run._element.get_or_add_rPr()
-        r_fonts = r_pr.get_or_add_rFonts()
-        for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
-            r_fonts.set(qn(attr), font_name)
-
-
-def write_docx_file(docx_path, conversion_result):
-    if not HAS_DOCX:
-        raise RuntimeError("Exportacao DOCX indisponivel: instale 'python-docx'.")
-
-    document = Document()
-    style = document.styles["Normal"]
-    style.font.name = "Georgia"
-    style.font.size = Pt(11)
-
-    asset_lookup = {}
-    for asset in conversion_result.diagram_assets:
-        asset_lookup[asset.web_path.replace("\\", "/")] = asset.png_path
-        asset_lookup[os.path.basename(asset.web_path)] = asset.png_path
-        asset_lookup[os.path.basename(asset.png_path)] = asset.png_path
-
-    with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
-        if conversion_result.summaries:
-            title = document.add_paragraph()
-            title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            title_run = title.add_run("Sumario")
-            title_run.bold = True
-            title_run.font.size = Pt(14)
-
-            for summary in conversion_result.summaries:
-                line = document.add_paragraph(style=None)
-                parts = [f"{summary.index}. {summary.title}"]
-                meta = " - ".join(
-                    part for part in (summary.event, summary.site, summary.date, summary.result) if part
-                )
-                if meta:
-                    parts.append(meta)
-                line.add_run(" | ".join(parts))
-
-            document.add_paragraph()
-
-        for index, block in enumerate(conversion_result.blocks):
-            parser = DocxBlockParser(document, asset_lookup, temp_dir, conversion_result.diagram_style)
-            parser.feed(block)
-            parser.close()
-
-            if index != len(conversion_result.blocks) - 1:
-                document.add_paragraph()
-
-        footer = document.add_paragraph(
-            f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}"
-        )
-        footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        footer.runs[0].italic = True
-
-        document.save(docx_path)
-
-
 # ====================== APLICATIVO TKINTER ======================
 
-def export_book(pgn_text, path, writer, **convert_options):
-    """Converte em pasta temporaria e grava `path` com writer(path, result).
-
-    Os diagramas so existem durante a escrita: o arquivo final embute o que
-    precisa e a pasta do usuario recebe apenas `path`.
-    """
-    with tempfile.TemporaryDirectory(prefix="pgn_export_") as temp_dir:
-        result = convert_pgn(pgn_text, output_dir=temp_dir, **convert_options)
-        writer(path, result)
-    return result
 
 
-def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN"):
-    """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
-
-    Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
-    <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
-    Merida, os diagramas viravam letras soltas).
-    """
-    if not HAS_EPUB:
-        raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
-
-    diagram_style = conversion_result.diagram_style
-    if css_text is None:
-        css_text = build_css(diagram_style=diagram_style)
-
-    book = epub.EpubBook()
-    book.set_title(title)
-    book.set_language("pt")
-    book.add_item(
-        epub.EpubItem(
-            uid="style",
-            file_name="style/style.css",
-            media_type="text/css",
-            content=finalize_css(css_text, diagram_style).encode("utf-8"),
-        )
-    )
-    _add_epub_font_items(book, diagram_style)
-
-    chapters = []
-    for index, content in enumerate(conversion_result.blocks, 1):
-        summaries = conversion_result.summaries
-        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
-        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang="pt")
-        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
-        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
-        book.add_item(chapter)
-        chapters.append(chapter)
-
-    _add_epub_diagram_items(book, conversion_result.diagram_assets)
-
-    book.toc = chapters
-    book.spine = ["nav"] + chapters
-    book.add_item(epub.EpubNcx())
-    book.add_item(epub.EpubNav())
-    epub.write_epub(epub_path, book)
 
 
-def _add_epub_font_items(book, diagram_style):
-    if not chess_diagrams.uses_merida_style(diagram_style):
-        return
-    for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
-        book.add_item(
-            epub.EpubItem(
-                uid=f"style_{file_name}",
-                file_name=f"style/Fonts/{file_name}",
-                media_type=chess_diagrams.get_support_file_media_type(file_name),
-                content=file_bytes,
-            )
-        )
 
 
-def _add_epub_diagram_items(book, diagram_assets):
-    added = set()
-    for asset in diagram_assets:
-        for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
-            file_name = "Diagrams/" + os.path.basename(asset_path)
-            if file_name in added or not os.path.isfile(asset_path):
-                continue
-            added.add(file_name)
-            with open(asset_path, "rb") as file_obj:
-                book.add_item(
-                    epub.EpubItem(uid=file_name, file_name=file_name, media_type=media_type, content=file_obj.read())
-                )
 
 
 class LegacyTkApp:

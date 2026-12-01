@@ -1,0 +1,233 @@
+# -*- coding: utf-8 -*-
+"""Elementos de página do livro e sua forma HTML.
+
+O GameRenderer decide a estrutura da partida uma vez, em elementos
+(cabeçalho, diagrama, comentário, parágrafo de lances, variante, aviso...).
+Cada formato de saída só traduz elementos: to_html aqui, e o DOCX em
+docx_export.py. Antes, o DOCX relia o HTML com um HTMLParser que dependia
+dos nomes de classes CSS.
+"""
+import html
+import urllib.parse
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+
+# ---------------------------------------------------------------- elementos
+
+@dataclass(frozen=True)
+class Heading:
+    title: str
+    info: str = ""  # partes já unidas por " • "
+
+
+@dataclass(frozen=True)
+class Figure:
+    """Diagrama: HTML pronto e o que o DOCX precisa (PNG ou texto em fonte)."""
+
+    fen: str
+    html: str
+    png_path: Optional[str] = None
+    text: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class AnalysisLinks:
+    fen: str
+
+
+@dataclass(frozen=True)
+class Notice:
+    text: str
+    tone: str = "warning"
+
+
+@dataclass(frozen=True)
+class Comment:
+    text: str
+
+
+@dataclass(frozen=True)
+class MoveToken:
+    text: str
+    analysis: object = None  # MoveAnalysis | None
+
+
+@dataclass(frozen=True)
+class Moves:
+    tokens: Tuple[MoveToken, ...]
+
+
+@dataclass(frozen=True)
+class VarMove:
+    text: str
+
+
+@dataclass(frozen=True)
+class VarComment:
+    text: str
+
+
+@dataclass(frozen=True)
+class VarNested:
+    items: tuple
+
+
+@dataclass(frozen=True)
+class Variation:
+    items: tuple  # VarMove | VarComment | VarNested
+
+
+@dataclass(frozen=True)
+class Result:
+    text: str
+
+
+@dataclass(frozen=True)
+class Source:
+    """Texto original de uma partida que não pôde ser lida."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Exercise:
+    game_index: int
+    number: int
+    figure: object  # Figure | Notice
+    question: str
+    solution: str
+
+
+# ---------------------------------------------------------------- HTML
+
+def _escape_html(s):
+    """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
+    return html.escape(s or "")
+
+
+def analysis_urls(fen):
+    return (
+        f"https://lichess.org/analysis/standard/{fen.replace(' ', '_')}",
+        f"https://www.chess.com/analysis?fen={urllib.parse.quote(fen)}",
+    )
+
+
+def _generate_analysis_links(fen):
+    """Gera HTML dos botões de análise para uma FEN."""
+    if not fen:
+        return ""
+    lichess_url, chesscom_url = analysis_urls(fen)
+    return f'''
+    <div class="analysis-links">
+        <a href="{lichess_url}" target="_blank" class="lichess-btn">Lichess</a>
+        <a href="{chesscom_url}" target="_blank" class="chesscom-btn">Chess.com</a>
+    </div>
+    '''
+
+
+def badge_label(analysis):
+    """Texto do selo da engine ("" se não houver nota nem melhor lance)."""
+    if not analysis:
+        return ""
+    return analysis.display_score or analysis.best_move or ""
+
+
+def _render_move_analysis_badge(analysis):
+    label = badge_label(analysis)
+    if not label:
+        return ""
+    score = analysis.display_score
+    title_parts = []
+    if score:
+        title_parts.append(f"Avaliacao: {score}")
+    if analysis.best_move:
+        title_parts.append(f"Melhor lance: {analysis.best_move}")
+    title = _escape_html(" | ".join(title_parts))
+    best_attr = f' data-best="{_escape_html(analysis.best_move)}"' if analysis.best_move else ""
+    return f' <span class="engine-eval" title="{title}"{best_attr}>{_escape_html(label)}</span>'
+
+
+_NOTICE_COLORS = {
+    "warning": ("#8a6d3b", "#fcf8e3", "#d6b656"),
+    "error": ("#a94442", "#f2dede", "#d9534f"),
+    "info": ("#31708f", "#d9edf7", "#5bc0de"),
+}
+
+
+def _render_notice(message, tone="warning"):
+    text_color, background, border = _NOTICE_COLORS.get(tone, _NOTICE_COLORS["warning"])
+    return (
+        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
+        f'background:{background}; color:{text_color}; border-left:4px solid {border};'
+        ' font-size:0.92em;">'
+        f'{_escape_html(message)}</div>'
+    )
+
+
+def _variation_items_html(items):
+    parts = []
+    for item in items:
+        if isinstance(item, VarComment):
+            parts.append(f'<span class="cmt">{_escape_html(item.text)}</span>')
+        elif isinstance(item, VarNested):
+            parts.append(f"({_variation_items_html(item.items)})")
+        else:
+            parts.append(item.text)
+    return " ".join(parts)
+
+
+def variation_plain_text(items):
+    parts = []
+    for item in items:
+        parts.append(f"({variation_plain_text(item.items)})" if isinstance(item, VarNested) else item.text)
+    return " ".join(parts)
+
+
+def _exercise_html(exercise):
+    return (
+        f'<section class="exercise" id="exercise-{exercise.game_index}-{exercise.number}">'
+        f'<h2>Exercicio {exercise.number}</h2>'
+        f'{to_html(exercise.figure)}'
+        f'<p class="exercise-question">{_escape_html(exercise.question)}</p>'
+        '<details class="exercise-solution">'
+        '<summary>Solucao</summary>'
+        f'<p>{_escape_html(exercise.solution)}</p>'
+        '</details>'
+        '</section>'
+    )
+
+
+def _heading_html(heading):
+    info_html = f'<div class="info">{_escape_html(heading.info)}</div>' if heading.info else ""
+    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{info_html}</div>'
+
+
+def _moves_html(moves):
+    return '<p class="mainline">' + " ".join(
+        token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
+        for token in moves.tokens
+    ) + "</p>"
+
+
+_HTML = {
+    Heading: _heading_html,
+    Figure: lambda e: e.html,
+    AnalysisLinks: lambda e: _generate_analysis_links(e.fen),
+    Notice: lambda e: _render_notice(e.text, tone=e.tone),
+    Comment: lambda e: f'<p class="comment">{_escape_html(e.text)}</p>',
+    Moves: _moves_html,
+    Variation: lambda e: f'<p class="variant">({_variation_items_html(e.items)})</p>',
+    Result: lambda e: f'<p class="mainline" style="font-weight:bold; text-align:right">{_escape_html(e.text)}</p>',
+    Source: lambda e: f'<pre class="pgn-source">{_escape_html(e.text)}</pre>',
+    Exercise: _exercise_html,
+}
+
+
+def to_html(element):
+    return _HTML[type(element)](element)
+
+
+def section_html(idx, elements):
+    """Uma partida: <section> com os elementos, um por linha."""
+    return f'<section id="game-{idx}" class="game">\n' + "\n".join(to_html(e) for e in elements) + "\n</section>"

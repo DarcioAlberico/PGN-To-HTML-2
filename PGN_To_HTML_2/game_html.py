@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""HTML de cada partida a partir do modelo de domínio (domain.py).
+"""Partida do modelo de domínio (domain.py) em elementos de página (page.py).
 
-GameRenderer substitui o antigo GameHtmlBuilder, que percorria a árvore do
-python-chess. Aqui só se lê o modelo: SAN, numeração e comentários já vêm
-prontos do parser. Os auxiliares de apresentação (cabeçalho, avisos, links de
-análise, selo da engine) moram aqui e o módulo principal os reexporta.
+GameRenderer decide a estrutura uma vez: cabeçalho, diagramas, parágrafos de
+lances, comentários, variantes, resultado e exercícios. O HTML sai de
+page.section_html e o DOCX de docx_export.py, ambos a partir dos mesmos
+elementos.
 """
-import html
 import os
 import re
 from dataclasses import dataclass, field
@@ -16,66 +15,56 @@ try:
     from .engine_analysis import analyses_by_ply
     from .models import DiagramAsset, ExerciseItem
     from .nags import get_nag_symbol
+    from .page import (  # noqa: F401 (auxiliares reexportados)
+        AnalysisLinks,
+        Comment,
+        Exercise,
+        Figure,
+        Heading,
+        Moves,
+        MoveToken,
+        Notice,
+        Result,
+        Source,
+        VarComment,
+        Variation,
+        VarMove,
+        VarNested,
+        _escape_html,
+        _generate_analysis_links,
+        _heading_html,
+        _render_move_analysis_badge,
+        _render_notice,
+        section_html,
+        to_html,
+    )
 except ImportError:
     import chess_diagrams
     from engine_analysis import analyses_by_ply
     from models import DiagramAsset, ExerciseItem
     from nags import get_nag_symbol
-
-
-def _escape_html(s):
-    """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
-    return html.escape(s or "")
-
-
-def _generate_analysis_links(fen):
-    """Gera HTML dos botões de análise para uma FEN."""
-    if not fen: return ""
-    
-    # Encode fen for URL (spaces to %20)
-    import urllib.parse
-    encoded_fen = urllib.parse.quote(fen)
-    
-    lichess_url = f"https://lichess.org/analysis/standard/{fen.replace(' ', '_')}"
-    chesscom_url = f"https://www.chess.com/analysis?fen={encoded_fen}"
-    
-    return f'''
-    <div class="analysis-links">
-        <a href="{lichess_url}" target="_blank" class="lichess-btn">Lichess</a>
-        <a href="{chesscom_url}" target="_blank" class="chesscom-btn">Chess.com</a>
-    </div>
-    '''
-
-
-def _render_move_analysis_badge(analysis):
-    if not analysis:
-        return ""
-    score = analysis.display_score
-    if not score and not analysis.best_move:
-        return ""
-    title_parts = []
-    if score:
-        title_parts.append(f"Avaliacao: {score}")
-    if analysis.best_move:
-        title_parts.append(f"Melhor lance: {analysis.best_move}")
-    title = _escape_html(" | ".join(title_parts))
-    label = _escape_html(score or analysis.best_move)
-    best_attr = f' data-best="{_escape_html(analysis.best_move)}"' if analysis.best_move else ""
-    return f' <span class="engine-eval" title="{title}"{best_attr}>{label}</span>'
-
-
-def _render_notice(message, tone="warning"):
-    color_map = {
-        "warning": ("#8a6d3b", "#fcf8e3", "#d6b656"),
-        "error": ("#a94442", "#f2dede", "#d9534f"),
-        "info": ("#31708f", "#d9edf7", "#5bc0de"),
-    }
-    text_color, background, border = color_map.get(tone, color_map["warning"])
-    return (
-        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
-        f'background:{background}; color:{text_color}; border-left:4px solid {border};'
-        ' font-size:0.92em;">'
-        f'{_escape_html(message)}</div>'
+    from page import (  # noqa: F401 (auxiliares reexportados)
+        AnalysisLinks,
+        Comment,
+        Exercise,
+        Figure,
+        Heading,
+        Moves,
+        MoveToken,
+        Notice,
+        Result,
+        Source,
+        VarComment,
+        Variation,
+        VarMove,
+        VarNested,
+        _escape_html,
+        _generate_analysis_links,
+        _heading_html,
+        _render_move_analysis_badge,
+        _render_notice,
+        section_html,
+        to_html,
     )
 
 
@@ -90,93 +79,91 @@ def _clean_header_value(value):
     return cleaned
 
 
-def _build_header_html(idx, white, black, event, site, date, eco=""):
-    clean_white = _clean_header_value(white)
-    clean_black = _clean_header_value(black)
-    clean_event = _clean_header_value(event)
-    clean_site = _clean_header_value(site)
-    clean_date = _clean_header_value(date)
+def heading_for(idx, white, black, event, site, date, eco=""):
+    players = [name for name in (_clean_header_value(white), _clean_header_value(black)) if name]
+    title = f"({idx}) " + " – ".join(players) if players else f"({idx})"
     clean_eco = _clean_header_value(eco)
-
-    if clean_white and clean_black:
-        title_text = f"({idx}) {clean_white} – {clean_black}"
-    elif clean_white:
-        title_text = f"({idx}) {clean_white}"
-    elif clean_black:
-        title_text = f"({idx}) {clean_black}"
-    else:
-        title_text = f"({idx})"
-
     if clean_eco:
-        title_text += f" [{clean_eco}]"
+        title += f" [{clean_eco}]"
+    info = " • ".join(part for part in map(_clean_header_value, (event, site, date)) if part)
+    return Heading(title=title, info=info)
 
-    info_parts = [part for part in (clean_event, clean_site, clean_date) if part]
-    info_html = (
-        f'<div class="info">{" • ".join(_escape_html(part) for part in info_parts)}</div>'
-        if info_parts
-        else ""
+
+def _build_header_html(idx, white, black, event, site, date, eco=""):
+    return _heading_html(heading_for(idx, white, black, event, site, date, eco))
+
+
+def _heading_from_headers(idx, headers, default="?"):
+    return heading_for(
+        idx,
+        white=headers.get("White", default),
+        black=headers.get("Black", default),
+        event=headers.get("Event", default),
+        site=headers.get("Site", default),
+        date=headers.get("Date", "????" if default else ""),
+        eco=headers.get("ECO", ""),
     )
 
-    return f'<div class="headers"><div>{_escape_html(title_text)}</div>{info_html}</div>'
+
+INVALID_GAME_NOTICE = "Esta partida tem erro de PGN. O texto original foi preservado abaixo."
+
+
+def invalid_game_elements(game, idx, source):
+    """Partida com erro de PGN: cabeçalho, aviso e o texto original intacto."""
+    return [
+        _heading_from_headers(idx, game.headers, default=""),
+        Notice(INVALID_GAME_NOTICE, tone="error"),
+        Source(source),
+    ]
+
+
+def compatibility_elements(note, source, idx=None, headers=None):
+    """Partida em modo de compatibilidade (HTML por regex): no DOCX, aviso e texto original."""
+    heading = [_heading_from_headers(idx, headers, default="")] if headers is not None else []
+    return heading + [Notice(note), Source(source)]
 
 
 def render_invalid_game(game, idx, source):
-    """Partida com erro de PGN: cabe\u00e7alho, aviso e o texto original intacto."""
-    headers = game.headers
-    header_html = _build_header_html(
-        idx,
-        white=headers.get("White", ""),
-        black=headers.get("Black", ""),
-        event=headers.get("Event", ""),
-        site=headers.get("Site", ""),
-        date=headers.get("Date", ""),
-        eco=headers.get("ECO", ""),
-    )
-    notice = _render_notice(
-        "Esta partida tem erro de PGN. O texto original foi preservado abaixo.",
-        tone="error",
-    )
-    return (
-        f'<section id="game-{idx}" class="game">\n{header_html}\n{notice}\n'
-        f'<pre class="pgn-source">{_escape_html(source)}</pre>\n</section>'
-    )
-
-
-def _comment_tokens(text):
-    """Comentário (já limpo pelo parser) como token de variante; [] se vazio."""
-    return [f'<span class="cmt">{_escape_html(text)}</span>'] if text else []
+    return section_html(idx, invalid_game_elements(game, idx, source))
 
 
 @dataclass
 class RenderedGame:
     html: str
+    elements: list = field(default_factory=list)
     exercise_parts: list = field(default_factory=list)
+    exercise_elements: list = field(default_factory=list)
     exercises: list = field(default_factory=list)
     diagram_assets: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
 
 
-def variation_text(line):
+def variation_items(line):
     """Variante na ordem do PGN: lance, NAGs, comentário, alternativas a esse lance.
 
     Pretas recebem "N..." no início da linha e depois de comentário ou variante.
     """
-    tokens = []
+    items = []
     needs_number = True
     for move in line:
         # Comentario antes do lance: inicio de variante ou, quando o python-chess
         # o guarda assim, texto de uma variante so com comentario (B14).
-        starting = _comment_tokens(move.starting_comment)
-        tokens.extend(starting)
-        needs_number = needs_number or bool(starting)
-        tokens.append(_move_token(move, needs_number) + "".join(get_nag_symbol(nag) for nag in move.nags))
-        comment = _comment_tokens(move.comment)
-        tokens.extend(comment)
-        needs_number = bool(comment)
-        for alternative in move.variations:
-            tokens.append(f"({variation_text(alternative)})")
+        if move.starting_comment:
+            items.append(VarComment(move.starting_comment))
             needs_number = True
-    return " ".join(tokens)
+        items.append(VarMove(_move_token(move, needs_number) + _nag_symbols(move)))
+        needs_number = bool(move.comment)
+        if move.comment:
+            items.append(VarComment(move.comment))
+        for alternative in move.variations:
+            items.append(VarNested(tuple(variation_items(alternative))))
+            needs_number = True
+    return items
+
+
+def variation_text(line):
+    """HTML interno de uma variante (sem os parênteses externos)."""
+    return to_html(Variation(tuple(variation_items(line))))[len('<p class="variant">('):-len(")</p>")]
 
 
 def _move_token(move, needs_number):
@@ -187,8 +174,12 @@ def _move_token(move, needs_number):
     return move.san
 
 
+def _nag_symbols(move):
+    return "".join(get_nag_symbol(nag) for nag in move.nags)
+
+
 class GameRenderer:
-    """Desenha uma ParsedGame em HTML (um <section> por partida).
+    """Desenha uma ParsedGame em elementos de página e em HTML (um <section>).
 
     Os diagramas são gravados em output_dir/Diagrams; ativos, exercícios e
     avisos voltam em RenderedGame.
@@ -200,36 +191,24 @@ class GameRenderer:
 
     def render(self, game, idx, output_dir="Diagrams"):
         self._out = RenderedGame(html="")
-        self._parts = []
+        self._elements = self._out.elements
         self._idx = idx
         self._output_dir = output_dir
 
         headers = game.headers
-        self._parts.append(
-            _build_header_html(
-                idx,
-                white=headers.get("White", "?"),
-                black=headers.get("Black", "?"),
-                event=headers.get("Event", "?"),
-                site=headers.get("Site", "?"),
-                date=headers.get("Date", "????"),
-                eco=headers.get("ECO", ""),
-            )
-        )
+        self._elements.append(_heading_from_headers(idx, headers))
         fen = headers.get("FEN", "")
         if fen and headers.get("SetUp", "0") == "1":
             self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial")
         if game.intro_comment:
-            self._parts.append(f'<p class="comment">{_escape_html(game.intro_comment)}</p>')
+            self._elements.append(Comment(game.intro_comment))
 
         self._render_mainline(game.moves)
 
         result = headers.get("Result", "*")
         if result != "*":
-            self._parts.append(
-                f'<p class="mainline" style="font-weight:bold; text-align:right">{_escape_html(result)}</p>'
-            )
-        self._out.html = f'<section id="game-{idx}" class="game">\n' + "\n".join(self._parts) + "\n</section>"
+            self._elements.append(Result(result))
+        self._out.html = section_html(idx, self._elements)
         return self._out
 
     # ------------------------------------------------------------ linha principal
@@ -239,7 +218,7 @@ class GameRenderer:
         for position, move in enumerate(moves):
             if move.starting_comment:  # B14: comentario guardado antes do lance
                 self._flush(buffer)
-                self._parts.append(f'<p class="comment">{_escape_html(move.starting_comment)}</p>')
+                self._elements.append(Comment(move.starting_comment))
             buffer.append(self._mainline_token(move, needs_number=not buffer))
             if move.raw_comment:
                 self._flush(buffer)
@@ -247,22 +226,20 @@ class GameRenderer:
             if move.variations:
                 self._flush(buffer)
                 for line in move.variations:
-                    self._parts.append(f'<p class="variant">({variation_text(line)})</p>')
+                    self._elements.append(Variation(tuple(variation_items(line))))
         self._flush(buffer)
 
     def _mainline_token(self, move, needs_number):
-        token = _move_token(move, needs_number) + "".join(get_nag_symbol(nag) for nag in move.nags)
-        analysis = self.move_analyses.get(move.ply)
-        return token + (_render_move_analysis_badge(analysis) if analysis else "")
+        return MoveToken(_move_token(move, needs_number) + _nag_symbols(move), self.move_analyses.get(move.ply))
 
     def _flush(self, buffer):
         if buffer:
-            self._parts.append(f'<p class="mainline">{" ".join(buffer)}</p>')
+            self._elements.append(Moves(tuple(buffer)))
             buffer.clear()
 
     def _render_comment_block(self, move, next_move):
         if move.comment:
-            self._parts.append(f'<p class="comment">{_escape_html(move.comment)}</p>')
+            self._elements.append(Comment(move.comment))
         if move.wants_diagram:
             self._append_diagram(
                 move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama apos o lance {move.move_number}"
@@ -272,7 +249,7 @@ class GameRenderer:
 
     # ------------------------------------------------------------ diagramas e exercícios
 
-    def _diagram_block(self, fen, base_name, warning_label):
+    def _figure(self, fen, base_name, warning_label):
         try:
             result = chess_diagrams.render_diagram_html(
                 fen,
@@ -284,46 +261,42 @@ class GameRenderer:
             )
         except Exception as exc:
             self._out.warnings.append(f"Partida {self._idx}: nao foi possivel gerar {warning_label} ({exc}).")
-            return _render_notice(f"Nao foi possivel gerar {warning_label} desta partida.", tone="warning"), False
+            return Notice(f"Nao foi possivel gerar {warning_label} desta partida."), False
         asset = result.get("asset")
         if asset:
             self._out.diagram_assets.append(
                 DiagramAsset(fen=fen, svg_path=asset["svg_path"], png_path=asset["png_path"], web_path=asset["web_path"])
             )
-        return result["html"], True
+            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"]), True
+        text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style)
+        return Figure(fen=fen, html=result["html"], text=text), True
 
     def _append_diagram(self, fen, base_name, warning_label):
-        html_block, ok = self._diagram_block(fen, base_name, warning_label)
-        self._parts.append(html_block)
+        figure, ok = self._figure(fen, base_name, warning_label)
+        self._elements.append(figure)
         if ok:
-            self._parts.append(_generate_analysis_links(fen))
+            self._elements.append(AnalysisLinks(fen))
 
     def _append_exercise(self, fen, question, solution):
         number = len(self._out.exercises) + 1
-        diagram_html, _ok = self._diagram_block(
-            fen, f"exercise_partida_{self._idx}", f"o diagrama do exercicio {number}"
+        figure, _ok = self._figure(fen, f"exercise_partida_{self._idx}", f"o diagrama do exercicio {number}")
+        exercise = Exercise(
+            game_index=self._idx,
+            number=number,
+            figure=figure,
+            question=question or "Encontre o melhor lance.",
+            solution=solution or "Solucao nao informada.",
         )
-        question_text = question or "Encontre o melhor lance."
-        solution_text = solution or "Solucao nao informada."
-        html_block = (
-            f'<section class="exercise" id="exercise-{self._idx}-{number}">'
-            f'<h2>Exercicio {number}</h2>'
-            f'{diagram_html}'
-            f'<p class="exercise-question">{_escape_html(question_text)}</p>'
-            '<details class="exercise-solution">'
-            '<summary>Solucao</summary>'
-            f'<p>{_escape_html(solution_text)}</p>'
-            '</details>'
-            '</section>'
-        )
+        html_block = to_html(exercise)
         self._out.exercise_parts.append(html_block)
+        self._out.exercise_elements.append(exercise)
         self._out.exercises.append(
             ExerciseItem(
                 game_index=self._idx,
                 exercise_index=number,
                 fen=fen,
-                question=question_text,
-                solution=solution_text,
+                question=exercise.question,
+                solution=exercise.solution,
                 html=html_block,
             )
         )

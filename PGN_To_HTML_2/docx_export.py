@@ -1,0 +1,271 @@
+# -*- coding: utf-8 -*-
+"""DOCX a partir dos elementos de página (page.py).
+
+Substitui o DocxBlockParser, que relia o HTML. Cada elemento vira os mesmos
+parágrafos, com a mesma formatação que o parser antigo aplicava por classe
+CSS (o golden DOCX de F2 prova a equivalência).
+"""
+import os
+import re
+import tempfile
+from datetime import datetime
+
+try:
+    from . import chess_diagrams
+    from .reproducible import freeze_zip_timestamps
+    from .page import (
+        AnalysisLinks,
+        Comment,
+        Exercise,
+        Figure,
+        Heading,
+        Moves,
+        Notice,
+        Result,
+        Source,
+        Variation,
+        analysis_urls,
+        badge_label,
+        variation_plain_text,
+    )
+except ImportError:
+    import chess_diagrams
+    from reproducible import freeze_zip_timestamps
+    from page import (
+        AnalysisLinks,
+        Comment,
+        Exercise,
+        Figure,
+        Heading,
+        Moves,
+        Notice,
+        Result,
+        Source,
+        Variation,
+        analysis_urls,
+        badge_label,
+        variation_plain_text,
+    )
+
+try:
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt
+
+    HAS_DOCX = True
+except ImportError:
+    HAS_DOCX = False
+
+PICTURE_WIDTH_INCHES = 4.6
+
+
+def _flat(text):
+    """Espaços e quebras de linha viram um espaço, como no texto de um parágrafo HTML."""
+    return re.sub(r"\s+", " ", text or "").lstrip()
+
+
+class DocxWriter:
+    """Escreve elementos num python-docx Document."""
+
+    def __init__(self, document, diagram_style, temp_dir):
+        self.document = document
+        self.temp_dir = temp_dir
+        self.diagram_font = chess_diagrams.get_diagram_font_spec(diagram_style)
+        self._png_index = 0
+        self._writers = {
+            Heading: self._write_heading,
+            Figure: self._write_figure,
+            AnalysisLinks: self._write_analysislinks,
+            Notice: self._write_notice,
+            Comment: self._write_comment,
+            Moves: self._write_moves,
+            Variation: self._write_variation,
+            Result: self._write_result,
+            Source: self._write_source,
+            Exercise: self._write_exercise,
+        }
+
+    # ------------------------------------------------------------ parágrafos
+
+    def _paragraph(self, kind="body"):
+        paragraph = self.document.add_paragraph()
+        fmt = paragraph.paragraph_format
+        if kind == "header_title":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.space_before = Pt(18)
+            fmt.space_after = Pt(2)
+        elif kind == "header_info":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.space_after = Pt(10)
+        elif kind == "comment":
+            fmt.left_indent = Inches(0.25)
+            fmt.space_before = Pt(6)
+            fmt.space_after = Pt(6)
+        elif kind == "variant":
+            fmt.left_indent = Inches(0.35)
+            fmt.space_before = Pt(4)
+            fmt.space_after = Pt(4)
+        elif kind == "links":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.space_after = Pt(10)
+        elif kind == "notice":
+            fmt.left_indent = Inches(0.15)
+            fmt.space_before = Pt(4)
+            fmt.space_after = Pt(6)
+        else:
+            fmt.space_after = Pt(4)
+        return paragraph
+
+    def _text(self, kind, text, italic=False, bold=False):
+        paragraph = self._paragraph(kind)
+        flat = _flat(text)
+        if flat:
+            run = paragraph.add_run(flat)
+            if italic:
+                run.italic = True
+            if bold:
+                run.bold = True
+        return paragraph
+
+    def _picture(self, png_path):
+        paragraph = self.document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+
+    @staticmethod
+    def _set_run_font(run, font_name, size_pt):
+        run.font.name = font_name
+        run.font.size = Pt(size_pt)
+        run.font.bold = False
+        r_fonts = run._element.get_or_add_rPr().get_or_add_rFonts()
+        for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+            r_fonts.set(qn(attr), font_name)
+
+    # ------------------------------------------------------------ elementos
+
+    def write(self, element):
+        self._writers[type(element)](element)
+
+    def _write_heading(self, heading):
+        self._text("header_title", heading.title, bold=True)
+        if heading.info:
+            self._text("header_info", heading.info)
+
+    def _write_figure(self, figure):
+        if figure.png_path:
+            if os.path.isfile(figure.png_path):
+                self._picture(figure.png_path)
+            return
+        if figure.text:
+            self._font_diagram(figure.text)
+
+    def _font_diagram(self, diagram_text):
+        # Figura em texto so existe em estilo de fonte, que sempre tem especificacao.
+        font = self.diagram_font
+        try:
+            paragraph = self.document.add_paragraph()
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt = paragraph.paragraph_format
+            fmt.space_before = Pt(6)
+            fmt.space_after = Pt(6)
+            fmt.line_spacing = 1.0
+            self._set_run_font(paragraph.add_run(diagram_text), font["font_family"], 28)
+        except Exception:
+            self._font_diagram_as_picture(diagram_text, font["font_path"])
+
+    def _font_diagram_as_picture(self, diagram_text, font_path):
+        try:
+            png_path = os.path.join(self.temp_dir, f"merida_docx_{self._png_index}.png")
+            self._png_index += 1
+            chess_diagrams.render_merida_diagram_png(diagram_text, png_path, font_path=font_path)
+            self._picture(png_path)
+        except Exception:
+            paragraph = self.document.add_paragraph()
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            self._set_run_font(paragraph.add_run(diagram_text), "Courier New", 11)
+
+    def _write_analysislinks(self, links):
+        paragraph = self._paragraph("links")
+        lichess_url, chesscom_url = analysis_urls(links.fen)
+        paragraph.add_run(f"Lichess: {lichess_url}").underline = True
+        paragraph.add_run(" | ")
+        paragraph.add_run(f"Chess.com: {chesscom_url}").underline = True
+
+    def _write_notice(self, notice):
+        self._text("notice", notice.text)
+
+    def _write_comment(self, comment):
+        self._text("comment", comment.text, italic=True)
+
+    def _write_moves(self, moves):
+        tokens = []
+        for token in moves.tokens:
+            label = badge_label(token.analysis)
+            tokens.append(token.text + (f" {label}" if label else ""))
+        self._text("mainline", " ".join(tokens))
+
+    def _write_variation(self, variation):
+        self._text("variant", f"({variation_plain_text(variation.items)})", italic=True)
+
+    def _write_result(self, result):
+        self._text("mainline", result.text)
+
+    def _write_source(self, source):
+        paragraph = self._paragraph("source")
+        paragraph.add_run(source.text.strip("\n"))
+
+    def _write_exercise(self, exercise):
+        # No HTML a solucao fica num <details> fechado; no papel, vem rotulada.
+        self._text("header_title", f"Exercicio {exercise.number}", bold=True)
+        self.write(exercise.figure)
+        self._text("body", exercise.question)
+        self._text("body", f"Solucao: {exercise.solution}")
+
+
+def _write_table_of_contents(document, summaries):
+    title = document.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title_run = title.add_run("Sumario")
+    title_run.bold = True
+    title_run.font.size = Pt(14)
+    for summary in summaries:
+        parts = [f"{summary.index}. {summary.title}"]
+        meta = " - ".join(part for part in (summary.event, summary.site, summary.date, summary.result) if part)
+        if meta:
+            parts.append(meta)
+        document.add_paragraph().add_run(" | ".join(parts))
+    document.add_paragraph()
+
+
+def write_docx_file(docx_path, conversion_result, timestamp=True):
+    """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
+    if not HAS_DOCX:
+        raise RuntimeError("Exportacao DOCX indisponivel: instale 'python-docx'.")
+    if len(conversion_result.block_elements) != len(conversion_result.blocks):
+        raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
+
+    document = Document()
+    style = document.styles["Normal"]
+    style.font.name = "Georgia"
+    style.font.size = Pt(11)
+
+    with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
+        if conversion_result.summaries:
+            _write_table_of_contents(document, conversion_result.summaries)
+
+        writer = DocxWriter(document, conversion_result.diagram_style, temp_dir)
+        last = len(conversion_result.block_elements) - 1
+        for index, elements in enumerate(conversion_result.block_elements):
+            for element in elements:
+                writer.write(element)
+            if index != last:
+                document.add_paragraph()
+
+        if timestamp:
+            footer = document.add_paragraph(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
+            footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            footer.runs[0].italic = True
+        document.save(docx_path)
+    if not timestamp:
+        freeze_zip_timestamps(docx_path)
