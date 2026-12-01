@@ -186,6 +186,12 @@ Também funciona com `python -m pytest`. A configuração fica em `pyproject.tom
 
 Dependências de desenvolvimento (pytest, hypothesis, coverage, ruff): `python -m pip install -r requirements-dev.txt`.
 
+A suíte tem quatro camadas:
+- **Comportamento:** `tests/test_*.py`.
+- **Golden:** cada PGN de `tests/corpus/` é comparado com `tests/golden/`. Depois de uma mudança intencional, rode com `ATUALIZAR_GOLDEN=1` e revise o diff.
+- **Propriedades:** `hypothesis`, com o número de exemplos em `PGN_PROP_EXEMPLOS`.
+- **Desempenho:** só com `PGN_TESTES_LENTOS=1`.
+
 ## Qualidade (ub-mode)
 
 O projeto segue a disciplina *ub-mode*: TDD, CRAP < 10, duplicação < 0,8 e mutação. As métricas vêm de três ferramentas de Uncle Bob: [crapper](https://github.com/unclebob/crapper), [dryer](https://github.com/unclebob/dryer) e [mutator](https://github.com/unclebob/mutator). Instale-as fora do repositório, num venv próprio:
