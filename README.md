@@ -241,6 +241,8 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 - `PGN_To_HTML_2/page.py`: elementos de página (cabeçalho, diagrama, lances, variante...) e sua forma HTML.
 - `PGN_To_HTML_2/docx_export.py`, `epub_export.py`: exportadores DOCX e EPUB a partir do resultado da conversão.
 - `PGN_To_HTML_2/cli.py`: linha de comando.
+- `PGN_To_HTML_2/worker.py`: execução das tarefas pesadas da janela, uma por vez, em segundo plano.
+- `PGN_To_HTML_2/ui_messages.py`: mensagem de resultado (partidas, erros de PGN e avisos), igual em todos os fluxos.
 - `PGN_To_HTML_2/html_export.py`: CSS, HTML final e gravação do bundle HTML.
 - `PGN_To_HTML_2/pdf_export.py`: exportação PDF via Playwright/Chromium.
 - `PGN_To_HTML_2/engine_analysis.py`: análise opcional com Stockfish.
