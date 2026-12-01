@@ -64,6 +64,16 @@ class NotationOrderTests(unittest.TestCase):
         _, texts = book_text('[Event "V"]\n\n1. e4 (1. d4 d5 2. c4 (2. Nf3 Nf6) 2... e6) e5 *')
         self.assertIn("(2. Nf3 Nf6) 2... e6", texts[0])
 
+    def test_comment_only_variation_is_kept_in_mainline(self):
+        # B14: o python-chess guarda estes comentarios como starting_comment de e5,
+        # que nao abre variante; o renderizador os descartava.
+        _, texts = book_text('[Event "V"]\n\n1. e4 ({so comentario}) {depois} 1... e5 *')
+        self.assertIn("1. e4 so comentario depois 1... e5", texts[0])
+
+    def test_comment_only_subvariation_is_kept_in_variation(self):
+        _, texts = book_text('[Event "V"]\n\n1. e4 (1. d4 d5 ({x}) {y} 2. c4) e5 *')
+        self.assertIn("(1. d4 d5 x y 2. c4)", texts[0])
+
     def test_black_move_after_comment_in_variation_gets_number(self):
         _, texts = book_text('[Event "V"]\n\n1. e4 (1. d4 {ideia} d5) e5 *')
         self.assertIn("(1. d4 ideia 1... d5)", texts[0])
