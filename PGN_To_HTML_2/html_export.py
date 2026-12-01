@@ -456,7 +456,9 @@ def gerar_html_final(
     css_text=None,
     summaries=None,
     css_preset="classic",
+    timestamp=True,
 ):
+    """Documento HTML do livro. timestamp=False omite a data de geracao (RNF-05)."""
     css_text = css_text if css_text is not None else build_css(
         diagram_style=diagram_style,
         font_href=font_href,
@@ -466,7 +468,7 @@ def gerar_html_final(
     css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
     content = toc_html + "<hr>".join(blocks)
-    rodape = f'<footer>Gerado em {datetime.now().strftime("%d/%m/%Y às %H:%M")}</footer>'
+    rodape = f'<footer>Gerado em {datetime.now().strftime("%d/%m/%Y às %H:%M")}</footer>' if timestamp else ""
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -474,7 +476,7 @@ def gerar_html_final(
     )
 
 
-def write_html_bundle(html_path, conversion_result):
+def write_html_bundle(html_path, conversion_result, timestamp=True):
     output_dir = os.path.dirname(html_path)
     font_href = chess_diagrams.get_diagram_font_href(conversion_result.diagram_style)
     if chess_diagrams.uses_merida_style(conversion_result.diagram_style):
@@ -485,6 +487,7 @@ def write_html_bundle(html_path, conversion_result):
             gerar_html_final(
                 conversion_result.blocks,
                 css_externo=True,
+                timestamp=timestamp,
                 diagram_style=conversion_result.diagram_style,
                 font_href=font_href,
                 summaries=conversion_result.summaries,

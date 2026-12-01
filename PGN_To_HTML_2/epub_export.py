@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """Exportação EPUB a partir do ConversionResult (blocos HTML e ativos)."""
+import hashlib
 import os
 
 try:
     from . import chess_diagrams
     from .html_export import build_css, finalize_css
+    from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
 except ImportError:
     import chess_diagrams
     from html_export import build_css, finalize_css
+    from reproducible import FIXED_DATETIME, freeze_zip_timestamps
 
 try:
     from ebooklib import epub
@@ -17,12 +20,25 @@ except ImportError:
     HAS_EPUB = False
 
 
-def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN"):
+def content_identifier(title, css_text, blocks):
+    """urn:sha1 do titulo, do CSS e dos blocos: mesmo livro, mesmo identificador."""
+    digest = hashlib.sha1()
+    for part in (title, css_text, *blocks):
+        digest.update(part.encode("utf-8"))
+        digest.update(b"\0")
+    return "urn:sha1:" + digest.hexdigest()
+
+
+def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN", timestamp=True):
     """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
 
     Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
     <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
     Merida, os diagramas viravam letras soltas).
+
+    O identificador vem do conteudo: o mesmo livro mantem o mesmo id nos
+    leitores. timestamp=False fixa a data de modificacao e as datas do zip
+    (RNF-05).
     """
     if not HAS_EPUB:
         raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
@@ -31,7 +47,9 @@ def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de
     if css_text is None:
         css_text = build_css(diagram_style=diagram_style)
 
+    final_css = finalize_css(css_text, diagram_style)
     book = epub.EpubBook()
+    book.set_identifier(content_identifier(title, final_css, conversion_result.blocks))
     book.set_title(title)
     book.set_language("pt")
     book.add_item(
@@ -39,7 +57,7 @@ def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de
             uid="style",
             file_name="style/style.css",
             media_type="text/css",
-            content=finalize_css(css_text, diagram_style).encode("utf-8"),
+            content=final_css.encode("utf-8"),
         )
     )
     _add_epub_font_items(book, diagram_style)
@@ -60,7 +78,9 @@ def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de
     book.spine = ["nav"] + chapters
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    epub.write_epub(epub_path, book)
+    epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
+    if not timestamp:
+        freeze_zip_timestamps(epub_path)
 
 
 def _add_epub_font_items(book, diagram_style):

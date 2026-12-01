@@ -12,6 +12,7 @@ from datetime import datetime
 
 try:
     from . import chess_diagrams
+    from .reproducible import freeze_zip_timestamps
     from .page import (
         AnalysisLinks,
         Comment,
@@ -29,6 +30,7 @@ try:
     )
 except ImportError:
     import chess_diagrams
+    from reproducible import freeze_zip_timestamps
     from page import (
         AnalysisLinks,
         Comment,
@@ -235,7 +237,8 @@ def _write_table_of_contents(document, summaries):
     document.add_paragraph()
 
 
-def write_docx_file(docx_path, conversion_result):
+def write_docx_file(docx_path, conversion_result, timestamp=True):
+    """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
         raise RuntimeError("Exportacao DOCX indisponivel: instale 'python-docx'.")
     if len(conversion_result.block_elements) != len(conversion_result.blocks):
@@ -258,7 +261,10 @@ def write_docx_file(docx_path, conversion_result):
             if index != last:
                 document.add_paragraph()
 
-        footer = document.add_paragraph(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
-        footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        footer.runs[0].italic = True
+        if timestamp:
+            footer = document.add_paragraph(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
+            footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            footer.runs[0].italic = True
         document.save(docx_path)
+    if not timestamp:
+        freeze_zip_timestamps(docx_path)
