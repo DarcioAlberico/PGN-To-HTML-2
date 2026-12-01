@@ -39,3 +39,7 @@ _tmp_*.png
 *.bak
 ~$*
 .pgn_to_html_settings.json
+
+# Metricas das ferramentas ub-mode (crapper, dryer, mutator)
+.metrics/
+target/

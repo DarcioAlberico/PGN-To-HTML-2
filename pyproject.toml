@@ -1,0 +1,19 @@
+# Configuracao de ferramentas. As dependencias continuam em requirements*.txt.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["PGN_To_HTML_2"]
+addopts = "-p no:cacheprovider"
+
+[tool.coverage.run]
+source = ["PGN_To_HTML_2"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["archive"]
+
+[tool.ruff.lint]
+select = ["F", "E9", "B", "C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
