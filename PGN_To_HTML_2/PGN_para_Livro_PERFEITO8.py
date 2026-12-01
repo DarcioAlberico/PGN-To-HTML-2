@@ -403,6 +403,12 @@ NAG_MAP = {
 }
 
 
+def _comment_tokens(raw_comment):
+    """Comentário pronto para a linha de variante: [] se não sobrar texto visível."""
+    cleaned = clean_control_markers(raw_comment) if raw_comment else ""
+    return [f'<span class="cmt">{_escape_html(cleaned)}</span>'] if cleaned else []
+
+
 def get_nag_symbol(nag_int):
     return NAG_MAP.get(nag_int, f"${nag_int}")
 
@@ -512,23 +518,17 @@ class GameHtmlBuilder:
         curr = node
         while curr is not None:
             is_first = curr is node
-            if is_first and curr.starting_comment:
-                starting = clean_control_markers(curr.starting_comment)
-                if starting:
-                    tokens.append(f'<span class="cmt">{_escape_html(starting)}</span>')
-
+            tokens.extend(_comment_tokens(curr.starting_comment if is_first else ""))
             tokens.append(self._variation_move_token(curr, needs_number))
-            needs_number = False
 
-            cleaned_comment = clean_control_markers(curr.comment) if curr.comment else ""
-            if cleaned_comment:
-                tokens.append(f'<span class="cmt">{_escape_html(cleaned_comment)}</span>')
+            comment = _comment_tokens(curr.comment)
+            tokens.extend(comment)
+            needs_number = bool(comment)
+
+            alternatives = [] if is_first else curr.parent.variations[1:]
+            for alternative in alternatives:
+                tokens.append(f"({self.build_variation_string(alternative)})")
                 needs_number = True
-
-            if not is_first:
-                for alternative in curr.parent.variations[1:]:
-                    tokens.append(f"({self.build_variation_string(alternative)})")
-                    needs_number = True
 
             curr = curr.variations[0] if curr.variations else None
         return " ".join(tokens)
@@ -1606,6 +1606,18 @@ def write_docx_file(docx_path, conversion_result):
 
 # ====================== APLICATIVO TKINTER ======================
 
+def export_book(pgn_text, path, writer, **convert_options):
+    """Converte em pasta temporaria e grava `path` com writer(path, result).
+
+    Os diagramas so existem durante a escrita: o arquivo final embute o que
+    precisa e a pasta do usuario recebe apenas `path`.
+    """
+    with tempfile.TemporaryDirectory(prefix="pgn_export_") as temp_dir:
+        result = convert_pgn(pgn_text, output_dir=temp_dir, **convert_options)
+        writer(path, result)
+    return result
+
+
 def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN"):
     """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
 
@@ -1903,6 +1915,13 @@ class LegacyTkApp:
 
     def get_selected_diagram_style(self):
         return self.diagram_style_options[self.diagram_style_label.get()]
+
+    def _conversion_options(self):
+        return {
+            "diagram_style": self.get_selected_diagram_style(),
+            "selected_game_indexes": self.selected_game_indexes,
+            "exercise_mode": self.get_selected_exercise_mode(),
+        }
 
     def get_selected_css_preset(self):
         return self.css_preset_options.get(self.css_preset_label.get(), "classic")
@@ -2851,17 +2870,15 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_epub_") as temp_dir:
-                result = convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                )
-                write_epub_file(arq, result, css_text=self.get_current_css_text())
-                self.conversion_result = result
-                self.blocks = result.blocks
+            css_text = self.get_current_css_text()
+            result = export_book(
+                texto,
+                arq,
+                lambda path, book: write_epub_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
+            self.conversion_result = result
+            self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"EPUB criado: {arq}")
             
         except Exception as e:
@@ -2895,17 +2912,7 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            # Diagramas em pasta temporaria: o DOCX embute as imagens e a
-            # pasta do usuario recebe so o documento.
-            with tempfile.TemporaryDirectory(prefix="pgn_docx_source_") as temp_dir:
-                result = convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                )
-                write_docx_file(arq, result)
+            result = export_book(texto, arq, write_docx_file, **self._conversion_options())
             self.conversion_result = result
             self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"DOCX criado: {arq}")
@@ -2929,16 +2936,13 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_pdf_source_") as temp_dir:
-                result = convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                )
-                css_text = self.get_current_css_text() if self.css_user_modified else None
-                write_pdf_file(arq, result, css_text=css_text)
+            css_text = self.get_current_css_text() if self.css_user_modified else None
+            export_book(
+                texto,
+                arq,
+                lambda path, book: write_pdf_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
             messagebox.showinfo("Sucesso", f"PDF criado: {arq}")
         except Exception as exc:
             messagebox.showerror("Erro PDF", str(exc))

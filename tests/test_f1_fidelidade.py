@@ -196,6 +196,7 @@ class DocxExportTests(unittest.TestCase):
             fake.selected_game_indexes = None
             fake.get_selected_exercise_mode.return_value = "book"
             fake.get_engine_options.return_value = {}
+            fake._conversion_options = lambda: pgn_qt_window.App._conversion_options(fake)
             with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")), \
                  mock.patch.object(pgn_qt_window.QMessageBox, "information"), \
                  mock.patch.object(pgn_qt_window.QMessageBox, "warning"), \
@@ -212,6 +213,7 @@ class DocxExportTests(unittest.TestCase):
             fake.get_selected_diagram_style.return_value = "classic"
             fake.selected_game_indexes = None
             fake.get_selected_exercise_mode.return_value = "book"
+            fake._conversion_options = lambda: app.LegacyTkApp._conversion_options(fake)
             with mock.patch.object(app.filedialog, "asksaveasfilename", return_value=path), \
                  mock.patch.object(app.messagebox, "showinfo"), \
                  mock.patch.object(app.messagebox, "showwarning"), \
@@ -219,6 +221,57 @@ class DocxExportTests(unittest.TestCase):
                 app.LegacyTkApp.salvar_docx(fake)
             error.assert_not_called()
             self.assertEqual(os.listdir(directory), ["livro.docx"])
+
+
+class EpubUiTests(unittest.TestCase):
+    """Salvar EPUB pelas duas interfaces produz livro com o CSS ligado e so o arquivo pedido."""
+
+    PGN = '[Event "Fen"]\n[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. Ka2 *'
+
+    def _assert_book(self, directory):
+        self.assertEqual(os.listdir(directory), ["livro.epub"])
+        with zipfile.ZipFile(os.path.join(directory, "livro.epub")) as archive:
+            chapter = archive.read(next(n for n in archive.namelist() if n.endswith("/p1.xhtml"))).decode("utf-8")
+        self.assertIn("Ka2", chapter)
+        self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
+
+    def test_qt_save_epub(self):
+        import pgn_qt_window
+
+        with tempfile.TemporaryDirectory() as directory:
+            fake = mock.MagicMock()
+            fake.backend = app
+            fake.txt_pgn.toPlainText.return_value = self.PGN
+            fake.get_selected_diagram_style.return_value = "merida"
+            fake.selected_game_indexes = None
+            fake.get_selected_exercise_mode.return_value = "book"
+            fake.get_engine_options.return_value = {}
+            fake.get_current_css_text.return_value = html_export.build_css(diagram_style="merida")
+            fake._conversion_options = lambda: pgn_qt_window.App._conversion_options(fake)
+            path = os.path.join(directory, "livro.epub")
+            with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")), \
+                 mock.patch.object(pgn_qt_window.QMessageBox, "information"), \
+                 mock.patch.object(pgn_qt_window.QMessageBox, "critical") as critical:
+                pgn_qt_window.App.salvar_epub(fake)
+            critical.assert_not_called()
+            self._assert_book(directory)
+
+    def test_tk_save_epub(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = mock.MagicMock()
+            fake.txt_pgn.get.return_value = self.PGN
+            fake.get_selected_diagram_style.return_value = "classic"
+            fake.selected_game_indexes = None
+            fake.get_selected_exercise_mode.return_value = "book"
+            fake.get_current_css_text.return_value = html_export.build_css()
+            fake._conversion_options = lambda: app.LegacyTkApp._conversion_options(fake)
+            path = os.path.join(directory, "livro.epub")
+            with mock.patch.object(app.filedialog, "asksaveasfilename", return_value=path), \
+                 mock.patch.object(app.messagebox, "showinfo"), \
+                 mock.patch.object(app.messagebox, "showerror") as error:
+                app.LegacyTkApp.salvar_epub(fake)
+            error.assert_not_called()
+            self._assert_book(directory)
 
 
 class MeridaPngTests(unittest.TestCase):

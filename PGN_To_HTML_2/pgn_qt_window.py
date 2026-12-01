@@ -586,6 +586,14 @@ class App:
             self.engine_enabled_checkbox.setChecked(True)
             self.save_user_settings()
 
+    def _conversion_options(self):
+        return {
+            "diagram_style": self.get_selected_diagram_style(),
+            "selected_game_indexes": self.selected_game_indexes,
+            "exercise_mode": self.get_selected_exercise_mode(),
+            **self.get_engine_options(),
+        }
+
     def get_engine_options(self):
         enabled = self.engine_enabled_checkbox.isChecked() if hasattr(self, "engine_enabled_checkbox") else False
         engine_path = self.engine_path_edit.text().strip() if hasattr(self, "engine_path_edit") else ""
@@ -1607,19 +1615,15 @@ class App:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_epub_") as temp_dir:
-                engine_options = self.get_engine_options()
-                result = self.backend.convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                    **engine_options,
-                )
-                self.backend.write_epub_file(arq, result, css_text=self.get_current_css_text())
-                self.conversion_result = result
-                self.blocks = result.blocks
+            css_text = self.get_current_css_text()
+            result = self.backend.export_book(
+                texto,
+                arq,
+                lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
+            self.conversion_result = result
+            self.blocks = result.blocks
             QMessageBox.information(self.window, "Sucesso", f"EPUB criado: {arq}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro EPUB", str(exc))
@@ -1652,19 +1656,9 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            engine_options = self.get_engine_options()
-            # Diagramas em pasta temporaria: o DOCX embute as imagens e a
-            # pasta do usuario recebe so o documento.
-            with tempfile.TemporaryDirectory(prefix="pgn_docx_source_") as temp_dir:
-                result = self.backend.convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                    **engine_options,
-                )
-                self.backend.write_docx_file(arq, result)
+            result = self.backend.export_book(
+                texto, arq, self.backend.write_docx_file, **self._conversion_options()
+            )
             self.conversion_result = result
             self.blocks = result.blocks
             QMessageBox.information(self.window, "Sucesso", f"DOCX criado: {arq}")
@@ -1687,18 +1681,13 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_pdf_source_") as temp_dir:
-                engine_options = self.get_engine_options()
-                result = self.backend.convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                    **engine_options,
-                )
-                css_text = self.get_current_css_text() if self.css_user_modified else None
-                self.backend.write_pdf_file(arq, result, css_text=css_text)
+            css_text = self.get_current_css_text() if self.css_user_modified else None
+            self.backend.export_book(
+                texto,
+                arq,
+                lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
             QMessageBox.information(self.window, "Sucesso", f"PDF criado: {arq}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro PDF", str(exc))
