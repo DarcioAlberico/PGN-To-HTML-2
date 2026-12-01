@@ -181,5 +181,45 @@ class ReadPgnFileTests(unittest.TestCase):
         self.assertIn("Windows-1252", warning)
 
 
+class DocxExportTests(unittest.TestCase):
+    PGN = '[Event "Fen"]\n[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. Ka2 *'
+
+    def test_qt_docx_export_writes_only_the_document(self):
+        import pgn_qt_window
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            fake = mock.MagicMock()
+            fake.backend = app
+            fake.txt_pgn.toPlainText.return_value = self.PGN
+            fake.get_selected_diagram_style.return_value = "classic"
+            fake.selected_game_indexes = None
+            fake.get_selected_exercise_mode.return_value = "book"
+            fake.get_engine_options.return_value = {}
+            with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")), \
+                 mock.patch.object(pgn_qt_window.QMessageBox, "information"), \
+                 mock.patch.object(pgn_qt_window.QMessageBox, "warning"), \
+                 mock.patch.object(pgn_qt_window.QMessageBox, "critical") as critical:
+                pgn_qt_window.App.salvar_docx(fake)
+            critical.assert_not_called()
+            self.assertEqual(os.listdir(directory), ["livro.docx"])
+
+    def test_tk_docx_export_writes_only_the_document(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            fake = mock.MagicMock()
+            fake.txt_pgn.get.return_value = self.PGN
+            fake.get_selected_diagram_style.return_value = "classic"
+            fake.selected_game_indexes = None
+            fake.get_selected_exercise_mode.return_value = "book"
+            with mock.patch.object(app.filedialog, "asksaveasfilename", return_value=path), \
+                 mock.patch.object(app.messagebox, "showinfo"), \
+                 mock.patch.object(app.messagebox, "showwarning"), \
+                 mock.patch.object(app.messagebox, "showerror") as error:
+                app.LegacyTkApp.salvar_docx(fake)
+            error.assert_not_called()
+            self.assertEqual(os.listdir(directory), ["livro.docx"])
+
+
 if __name__ == "__main__":
     unittest.main()

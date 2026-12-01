@@ -2895,15 +2895,17 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            pasta = os.path.dirname(arq)
-            result = convert_pgn(
-                texto,
-                output_dir=pasta,
-                diagram_style=self.get_selected_diagram_style(),
-                selected_game_indexes=self.selected_game_indexes,
-                exercise_mode=self.get_selected_exercise_mode(),
-            )
-            write_docx_file(arq, result)
+            # Diagramas em pasta temporaria: o DOCX embute as imagens e a
+            # pasta do usuario recebe so o documento.
+            with tempfile.TemporaryDirectory(prefix="pgn_docx_source_") as temp_dir:
+                result = convert_pgn(
+                    texto,
+                    output_dir=temp_dir,
+                    diagram_style=self.get_selected_diagram_style(),
+                    selected_game_indexes=self.selected_game_indexes,
+                    exercise_mode=self.get_selected_exercise_mode(),
+                )
+                write_docx_file(arq, result)
             self.conversion_result = result
             self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"DOCX criado: {arq}")
