@@ -186,10 +186,8 @@ class DocxWriter:
         paragraph = self._paragraph("links")
         lichess_url, chesscom_url = analysis_urls(links.fen)
         paragraph.add_run(f"Lichess: {lichess_url}").underline = True
-        paragraph.add_run(" ")
         paragraph.add_run(" | ")
         paragraph.add_run(f"Chess.com: {chesscom_url}").underline = True
-        paragraph.add_run(" ")
 
     def _write_notice(self, notice):
         self._text("notice", notice.text)
@@ -215,9 +213,11 @@ class DocxWriter:
         paragraph.add_run(source.text.strip("\n"))
 
     def _write_exercise(self, exercise):
+        # No HTML a solucao fica num <details> fechado; no papel, vem rotulada.
+        self._text("header_title", f"Exercicio {exercise.number}", bold=True)
         self.write(exercise.figure)
         self._text("body", exercise.question)
-        self._text("body", exercise.solution)
+        self._text("body", f"Solucao: {exercise.solution}")
 
 
 def _write_table_of_contents(document, summaries):
