@@ -696,7 +696,13 @@ def render_merida_diagram_png(
             f"Qt falhou ({qt_error}) e o Pillow nao esta instalado."
         ) from qt_error
 
-    font = ImageFont.truetype(font_path, size=font_size)
+    try:
+        # As fontes de diagrama (Merida, Leipzig...) so tem os glifos no cmap
+        # Apple Roman, o mesmo que o caminho Qt usa. No cmap padrao o Pillow
+        # desenha caixas vazias e o PNG sai em branco.
+        font = ImageFont.truetype(font_path, size=font_size, encoding="armn")
+    except OSError:
+        font = ImageFont.truetype(font_path, size=font_size)
 
     scratch = Image.new("RGB", (32, 32), (255, 255, 255))
     scratch_draw = ImageDraw.Draw(scratch)
