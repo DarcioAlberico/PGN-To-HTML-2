@@ -416,7 +416,7 @@ def finalize_css(css_text, diagram_style):
 
 
 def _escape_html(value):
-    return html.escape(value or "", quote=True)
+    return html.escape(value or "")
 
 
 def build_toc_html(summaries):

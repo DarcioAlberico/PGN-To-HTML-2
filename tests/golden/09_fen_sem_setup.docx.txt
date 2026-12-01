@@ -1,0 +1,7 @@
+[align=1 negrito] Sumario
+[] 1. Partida 1 | FEN sem SetUp
+[]
+[align=1 negrito] (1)
+[align=1] FEN sem SetUp
+[] 1. Kd2 Kd4
+[align=1 italico] Gerado em <data>

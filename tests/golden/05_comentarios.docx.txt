@@ -1,0 +1,13 @@
+[align=1 negrito] Sumario
+[] 1. Partida 1 | Comentarios
+[]
+[align=1 negrito] (1)
+[align=1] Comentarios
+[recuo=0.25 italico] Comentario antes da partida.
+[] 1. e4
+[recuo=0.25 italico] Abre o centro.
+[] 1... e5
+[recuo=0.35 italico] (Alternativa 1... c5 Siciliana.)
+[] 2. Nf3
+[recuo=0.25 italico] Desenvolve.
+[align=1 italico] Gerado em <data>

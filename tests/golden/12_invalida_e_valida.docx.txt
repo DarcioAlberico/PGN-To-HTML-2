@@ -1,0 +1,13 @@
+[align=1 negrito] Sumario
+[] 1. Partida 1 | Invalida
+[] 2. Partida 2 | Valida
+[]
+[align=1 negrito] (1)
+[align=1] Invalida
+[recuo=0.15] Esta partida tem erro de PGN. O texto original foi preservado abaixo.
+[] [Event "Invalida"]⏎⏎1. e4 e5 2. Bh6 Nf6 3. d4 *
+[]
+[align=1 negrito] (2)
+[align=1] Valida
+[] 1. d4 d5
+[align=1 italico] Gerado em <data>

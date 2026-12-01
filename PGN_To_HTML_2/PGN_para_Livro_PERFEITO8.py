@@ -114,7 +114,7 @@ except ImportError:
 
 def _escape_html(s):
     """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
-    return html.escape(s or "", quote=True)
+    return html.escape(s or "")
 
 def _generate_analysis_links(fen):
     """Gera HTML dos botões de análise para uma FEN."""
@@ -423,18 +423,15 @@ class GameHtmlBuilder:
         self.diagram_assets = []
         self.warnings = []
         self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
-        self.diagram_counter = 0
         self.move_analyses = analyses_by_ply(move_analyses)
     
     def render_diagram_block(self, fen, output_dir, base_name, game_idx, warning_label):
-        self.diagram_counter += 1
         diagram_folder = os.path.join(output_dir, "Diagrams")
         try:
             diagram_result = chess_diagrams.render_diagram_html(
                 fen,
                 output_dir=diagram_folder,
                 base_name=base_name,
-                idx=self.diagram_counter,
                 size=360,
                 style=self.diagram_style,
                 web_root=output_dir,
@@ -552,7 +549,6 @@ class GameHtmlBuilder:
         self.exercises = []
         self.diagram_assets = []
         self.warnings = []
-        self.diagram_counter = 0
 
         # --- Cabeçalho ---
         headers = game.headers
@@ -848,18 +844,21 @@ def read_pgn_file(path):
 
     Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
     codificação comum de exportações antigas (ChessBase, Fritz), e devolve
-    um aviso para o usuário conferir os acentos. Retorna (texto, aviso|None).
+    um aviso para o usuário conferir os acentos. Quebras de linha CRLF/CR
+    viram "\\n", como em modo texto: o texto original de uma partida inválida
+    é preservado sem linhas em branco duplicadas. Retorna (texto, aviso|None).
     """
     with open(path, "rb") as file_obj:
         data = file_obj.read()
     try:
-        return data.decode("utf-8-sig"), None
+        text, warning = data.decode("utf-8-sig"), None
     except UnicodeDecodeError:
         warning = (
             f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
             "Confira os acentos dos nomes e comentários."
         )
-        return data.decode("cp1252", errors="replace"), warning
+        text = data.decode("cp1252", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n"), warning
 
 
 def _game_to_pgn_text(game):

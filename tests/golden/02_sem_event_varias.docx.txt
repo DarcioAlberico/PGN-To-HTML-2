@@ -1,0 +1,14 @@
+[align=1 negrito] Sumario
+[] 1. Ana - Bia
+[] 2. Caio - Duda
+[] 3. Eva - Fabio
+[]
+[align=1 negrito] (1) Ana – Bia
+[] 1. e4 e5
+[]
+[align=1 negrito] (2) Caio – Duda
+[] 1. d4 d5
+[]
+[align=1 negrito] (3) Eva – Fabio
+[] 1. c4 e5
+[align=1 italico] Gerado em <data>

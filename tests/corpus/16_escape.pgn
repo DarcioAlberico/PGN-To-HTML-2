@@ -1,0 +1,6 @@
+[Event "<script>alert(1)</script>"]
+[White "A & B"]
+[Black "\"C\""]
+[Result "<b>X</b>"]
+
+1. e4 {<img src=x onerror=alert(1)> & "aspas"} 1... e5 *
