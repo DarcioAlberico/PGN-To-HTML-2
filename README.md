@@ -231,7 +231,7 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 
 ## Estrutura atual
 
-- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada da interface (abre a janela Qt); preview Qt e interface Tk legada. Reexporta a API de `converter.py`.
+- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada (abre a janela Qt) e fachada que a janela usa como `backend`. A interface Tk legada foi removida em F5 (está no histórico do Git).
 - `PGN_To_HTML_2/converter.py`: API de conversão (entrada preferida para integrações): `convert_pgn`, `export_book`, leitura de PGN, sumário e filtros.
 - `PGN_To_HTML_2/models.py`: modelos de resultado e assets.
 - `PGN_To_HTML_2/domain.py`: modelo de domínio imutável do livro (partida, lance, variante).
@@ -241,6 +241,8 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 - `PGN_To_HTML_2/page.py`: elementos de página (cabeçalho, diagrama, lances, variante...) e sua forma HTML.
 - `PGN_To_HTML_2/docx_export.py`, `epub_export.py`: exportadores DOCX e EPUB a partir do resultado da conversão.
 - `PGN_To_HTML_2/cli.py`: linha de comando.
+- `PGN_To_HTML_2/worker.py`: execução das tarefas pesadas da janela, uma por vez, em segundo plano.
+- `PGN_To_HTML_2/ui_messages.py`: mensagem de resultado (partidas, erros de PGN e avisos), igual em todos os fluxos.
 - `PGN_To_HTML_2/html_export.py`: CSS, HTML final e gravação do bundle HTML.
 - `PGN_To_HTML_2/pdf_export.py`: exportação PDF via Playwright/Chromium.
 - `PGN_To_HTML_2/engine_analysis.py`: análise opcional com Stockfish.

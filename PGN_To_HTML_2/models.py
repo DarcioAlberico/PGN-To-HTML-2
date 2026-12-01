@@ -90,3 +90,5 @@ class ConversionResult:
     # Elementos de página (page.py) de cada bloco, na mesma ordem de blocks.
     # O DOCX é gerado a partir deles.
     block_elements: List[list] = field(default_factory=list)
+    # Partidas com erro de PGN (mostradas com o texto original preservado).
+    invalid_games: int = 0

@@ -439,6 +439,7 @@ def _add_invalid_game(result, entry):
     # Renderizar só o trecho que o parser aceitou perderia o resto da partida
     # sem que o leitor percebesse.
     result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
+    result.invalid_games += 1
     result.summaries.append(build_game_summary(entry.game, entry.index))
     elements = invalid_game_elements(entry.game, entry.index, entry.source)
     result.blocks.append(section_html(entry.index, elements))
@@ -507,39 +508,6 @@ def _add_compatibility_fallback(result, entry, exc, options):
         raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
 
 
-def processar_pgn_worker(
-    pgn_text,
-    progress_queue,
-    output_dir=".",
-    diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
-    selected_game_indexes=None,
-    exercise_mode="book",
-    engine_path=None,
-    engine_depth=12,
-    include_engine_analysis=False,
-    cancel_event=None,
-):
-    def _progress(message):
-        progress_queue.put(("status", message))
-
-    try:
-        result = convert_pgn(
-            pgn_text,
-            output_dir=output_dir,
-            progress_callback=_progress,
-            diagram_style=diagram_style,
-            selected_game_indexes=selected_game_indexes,
-            exercise_mode=exercise_mode,
-            engine_path=engine_path,
-            engine_depth=engine_depth,
-            include_engine_analysis=include_engine_analysis,
-            cancel_event=cancel_event,
-        )
-        progress_queue.put(("done", result))
-    except Exception as exc:
-        progress_queue.put(("error", str(exc)))
-
-
 def export_book(pgn_text, path, writer, **convert_options):
     """Converte em pasta temporaria e grava `path` com writer(path, result).
 
@@ -565,7 +533,6 @@ __all__ = [
     "iter_pgn_entries",
     "iter_pgn_games",
     "parse_book",
-    "processar_pgn_worker",
     "read_pgn_file",
     "scan_pgn_headers",
     "validate_pgn",
