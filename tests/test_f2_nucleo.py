@@ -162,6 +162,7 @@ class CssTests(unittest.TestCase):
         css = '@font-face { font-family: "Outra"; src: url("outra.woff"); }\nbody { color: red; }'
         result = html_export.ensure_diagram_font_css(css, "merida")
         self.assertIn(".chess-merida-diagram", result)
+        self.assertIn("body { color: red; }", result)  # o CSS do usuario continua
 
     def test_bundle_links_its_stylesheet(self):
         from models import ConversionResult
@@ -199,6 +200,18 @@ class FontDiscoveryTests(unittest.TestCase):
             shutil.copyfile(os.path.join(FONTS_DIR, "ChessMerida.ttf"), copy)
             with mock.patch.object(chess_diagrams, "_read_font_names", return_value=("Merida", "Merida")):
                 self.assertEqual(chess_diagrams._detect_font_encoding(copy), "merida")
+
+    def test_codepoint_outside_unicode_does_not_break_font_check(self):
+        class Table:
+            cmap = {0x41: "A", 0x110000: "x", -1: "y"}
+
+        class Font(dict):
+            pass
+
+        font = Font(cmap=type("Cmap", (), {"tables": [Table()]})())
+        with mock.patch.object(chess_diagrams, "TTFont", return_value=font):
+            self.assertTrue(chess_diagrams._font_has_required_chars("x.ttf", {"A"}))
+            self.assertFalse(chess_diagrams._font_has_required_chars("x.ttf", {"A", "B"}))
 
     def test_packaged_layout_does_not_repeat_search_directories(self):
         with mock.patch.object(sys, "_MEIPASS", PROJECT_DIR, create=True):
@@ -283,6 +296,25 @@ class MeridaPngGeometryTests(unittest.TestCase):
             from PIL import Image
 
             self.assertGreater(sum(1 for p in Image.open(png).convert("L").getdata() if p < 128), 1000)
+
+    def test_pillow_diagram_geometry_is_stable(self):
+        """Caracterizacao: o Pillow mede o texto pelas metricas da fonte, nao pela
+        tinta. Com padding 18, o diagrama sai centralizado, com margens observadas
+        de 69/18/69/69 px (esq./topo/dir./base) e nada cortado."""
+        from PIL import Image
+
+        with mock.patch.object(chess_diagrams, "render_merida_diagram_png_qt", side_effect=RuntimeError("sem qt")), \
+             tempfile.TemporaryDirectory() as directory:
+            png = os.path.join(directory, "x.png")
+            chess_diagrams.render_merida_diagram_png(chess_diagrams.build_merida_diagram_text(self.FEN), png, padding=18)
+            image = Image.open(png).convert("L")
+            width, height = image.size
+            left, top, right, bottom = image.point(lambda v: 255 if v < 128 else 0).getbbox()
+        margins = {"esquerda": left, "topo": top, "direita": width - right, "base": height - bottom}
+        expected = {"esquerda": 69, "topo": 18, "direita": 69, "base": 69}
+        for side, margin in margins.items():
+            with self.subTest(lado=side):
+                self.assertAlmostEqual(margin, expected[side], delta=3)
 
     def test_missing_pillow_drawing_module_fails_clearly(self):
         with mock.patch.object(chess_diagrams, "render_merida_diagram_png_qt", side_effect=RuntimeError("sem qt")), \

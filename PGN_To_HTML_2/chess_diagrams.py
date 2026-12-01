@@ -150,8 +150,10 @@ def _font_has_required_chars(font_path, required_chars):
     available_chars = set()
     for table in font["cmap"].tables:
         for codepoint in table.cmap.keys():
-            if 0 <= codepoint <= 0x10FFFF:
+            try:
                 available_chars.add(chr(codepoint))
+            except (ValueError, OverflowError):
+                continue  # fonte malformada com codepoint fora do Unicode
     return required_chars.issubset(available_chars)
 
 
@@ -489,8 +491,8 @@ def get_additional_css(style, font_href=None):
         return ""
 
     spec = get_diagram_font_spec(normalized_style)
-    escaped_href = html.escape(font_href or spec["font_filename"], quote=True)
-    font_family = html.escape(spec["css_font_family"], quote=True)
+    escaped_href = html.escape(font_href or spec["font_filename"])
+    font_family = html.escape(spec["css_font_family"])
     font_format = get_support_file_css_format(spec["font_filename"])
     return f"""
 @font-face {{
@@ -754,7 +756,7 @@ def render_diagram_html(
         return {
             "style": normalized_style,
             "html": (
-                f'<div class="diagram"><img src="{html.escape(rel_path, quote=True)}" '
+                f'<div class="diagram"><img src="{html.escape(rel_path)}" '
                 'alt="Diagrama"></div>'
             ),
             "asset": {
@@ -766,8 +768,8 @@ def render_diagram_html(
         }
 
     spec = get_diagram_font_spec(normalized_style)
-    font_family = html.escape(spec["css_font_family"], quote=True)
-    font_file = html.escape(spec["font_filename"], quote=True)
+    font_family = html.escape(spec["css_font_family"])
+    font_file = html.escape(spec["font_filename"])
     diagram_text = html.escape(build_font_diagram_text(fen, normalized_style), quote=False)
     return {
         "style": normalized_style,

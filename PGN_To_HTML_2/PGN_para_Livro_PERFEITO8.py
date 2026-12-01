@@ -114,7 +114,7 @@ except ImportError:
 
 def _escape_html(s):
     """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
-    return html.escape(s or "", quote=True)
+    return html.escape(s or "")
 
 def _generate_analysis_links(fen):
     """Gera HTML dos botões de análise para uma FEN."""
