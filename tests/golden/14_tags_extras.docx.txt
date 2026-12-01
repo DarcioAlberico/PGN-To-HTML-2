@@ -5,3 +5,4 @@
 [align=1] Torneio • Sao Paulo • 1999.??.??
 [] 1. e4 e5
 [] 1/2-1/2
+[align=1 italico] Gerado em <data>

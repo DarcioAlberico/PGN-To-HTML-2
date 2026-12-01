@@ -11,3 +11,4 @@
 []
 [align=1 negrito] (3) Eva – Fabio
 [] 1. c4 e5
+[align=1 italico] Gerado em <data>

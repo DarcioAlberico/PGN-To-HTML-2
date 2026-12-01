@@ -16,3 +16,4 @@
 [align=1 fonte=Chess Merida] !""""""""#⏎$ M RlV T%⏎$O + +oOo%⏎$ + +w+ +%⏎$+ + O B %⏎$ + +p+ +%⏎$+ + + + %⏎$pPp+ PpP%⏎$+ K + + %⏎/(((((((()
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17  | Chess.com: https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017
 [] 1-0
+[align=1 italico] Gerado em <data>

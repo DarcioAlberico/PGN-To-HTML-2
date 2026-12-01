@@ -10,3 +10,4 @@
 [align=1 imagem]
 [] Como defender?
 [] Nc6
+[align=1 italico] Gerado em <data>

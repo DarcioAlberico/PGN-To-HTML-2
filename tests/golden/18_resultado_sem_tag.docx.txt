@@ -5,3 +5,4 @@
 [align=1] Sem Result
 [] 1. e4 e5
 [] 0-1
+[align=1 italico] Gerado em <data>

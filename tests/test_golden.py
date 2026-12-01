@@ -13,6 +13,7 @@ for corrigido, o expectedFailure vira falha ("unexpected success"): remova o
 marcador e regenere o golden.
 """
 import glob
+import re
 import os
 import tempfile
 import unittest
@@ -73,8 +74,9 @@ def describe_paragraph(paragraph):
 def render_docx_golden(result, directory):
     path = os.path.join(directory, "livro.docx")
     app.write_docx_file(path, result)
-    paragraphs = app.Document(path).paragraphs
-    lines = [describe_paragraph(p) for p in paragraphs if not p.text.startswith("Gerado em")]
+    lines = [describe_paragraph(p) for p in app.Document(path).paragraphs]
+    # O rodape traz data e hora; o formato fica, o instante nao.
+    lines = [re.sub(r"Gerado em .*$", "Gerado em <data>", line) for line in lines]
     return "\n".join(lines) + "\n"
 
 

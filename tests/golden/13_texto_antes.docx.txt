@@ -4,3 +4,4 @@
 [align=1 negrito] (1)
 [align=1] Depois do texto
 [] 1. e4
+[align=1 italico] Gerado em <data>
