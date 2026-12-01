@@ -499,63 +499,49 @@ class GameHtmlBuilder:
 
     def build_variation_string(self, node):
         """
-        Constrói a string texto de uma variante completa, ex: "1. d4 (1. e4 e5) 1... d5"
+        Texto de uma variante na ordem do PGN: lance, NAGs, comentário e, depois,
+        as alternativas a esse lance. Ex.: "1. d4 d5 (1... Nf6) 2. c4".
+
+        O primeiro lance de `node` não recebe alternativas aqui: elas são irmãs
+        de `node` e o chamador já as emite como variantes próprias.
         """
         tokens = []
+        needs_number = True  # pretas recebem "N..." no início, após comentário ou variante
         curr = node
-        while True:
-            # 1. O Lance
-            board = curr.parent.board()
-            san = board.san(curr.move)
-            
-            # Numeração
-            if board.turn == chess.WHITE:
-                num = f"{board.fullmove_number}."
-            else:
-                num = (f"{board.fullmove_number}..." if not tokens else "") # Só coloca reticências se for o inicio da string da variante? 
-                # Melhor: sempre colocar número se for brancas, ou se for pretas e for o primeiro lance da variante.
-                if not tokens: # Primeiro lance da variante
-                     num = f"{board.fullmove_number}..."
-                else:
-                    num = "" # Em texto corrido de variante, lances pretos não costumam ter numero se seguem brancos
-            
-            # Ajuste fino: Se o lance anterior foi impresso, e agora é preto, não precisa numero.
-            # Mas se acabamos de fechar uma sub-variante, talvez precise.
-            # Simplificação: Sempre imprimir número para White. Para Black, imprimir se for o primeiro da seq.
-            
-            token_str = ""
-            if board.turn == chess.WHITE:
-                token_str = f"{board.fullmove_number}. {san}"
-            else:
-                 token_str = (f"{board.fullmove_number}... {san}" if not tokens else san)
+        while curr is not None:
+            is_first = curr is node
+            if is_first and curr.starting_comment:
+                starting = clean_control_markers(curr.starting_comment)
+                if starting:
+                    tokens.append(f'<span class="cmt">{_escape_html(starting)}</span>')
 
-            # NAGs
-            for nag in curr.nags:
-                token_str += get_nag_symbol(nag)
+            tokens.append(self._variation_move_token(curr, needs_number))
+            needs_number = False
 
-            tokens.append(token_str)
-            
-            # 2. Comentário Inline
-            if curr.comment:
-                cleaned_comment = clean_control_markers(curr.comment)
-                if cleaned_comment:
-                    c = _escape_html(cleaned_comment)
-                    tokens.append(f'<span class="cmt">{c}</span>')
+            cleaned_comment = clean_control_markers(curr.comment) if curr.comment else ""
+            if cleaned_comment:
+                tokens.append(f'<span class="cmt">{_escape_html(cleaned_comment)}</span>')
+                needs_number = True
 
-            # 3. Sub-variantes (aninhadas neste lance)
-            if len(curr.variations) > 1:
-                # variations[0] é a linha principal desta variante
-                # variations[1...] são sub-variantes
-                for subvar in curr.variations[1:]:
-                    sub_text = self.build_variation_string(subvar)
-                    tokens.append(f"({sub_text})")
-            
-            # 4. Avançar
-            if not curr.variations:
-                break
-            curr = curr.variations[0] # Segue a main line desta variante
-            
+            if not is_first:
+                for alternative in curr.parent.variations[1:]:
+                    tokens.append(f"({self.build_variation_string(alternative)})")
+                    needs_number = True
+
+            curr = curr.variations[0] if curr.variations else None
         return " ".join(tokens)
+
+    @staticmethod
+    def _variation_move_token(node, needs_number):
+        board = node.parent.board()
+        san = board.san(node.move)
+        if board.turn == chess.WHITE:
+            token = f"{board.fullmove_number}. {san}"
+        elif needs_number:
+            token = f"{board.fullmove_number}... {san}"
+        else:
+            token = san
+        return token + "".join(get_nag_symbol(nag) for nag in node.nags)
 
 
     def process_game(self, game, idx, output_dir="Diagrams"):
@@ -612,21 +598,9 @@ class GameHtmlBuilder:
         while node.variations:
             # Pega o próximo lance da linha principal
             next_node = node.variations[0]
-            
-            # -- Variantes Alternativas (Nível 1) --
-            # Se houver outras variantes além da main line neste ponto
-            if len(node.variations) > 1:
-                # Flush do buffer mainline antes de imprimir variantes
-                if current_mainline_buffer:
-                    txt = " ".join(current_mainline_buffer)
-                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
-                    current_mainline_buffer = []
-                
-                # Processa variantes
-                for variant_node in node.variations[1:]:
-                    var_str = self.build_variation_string(variant_node)
-                    self.html_parts.append(f'<p class="variant">({var_str})</p>')
 
+            # Ordem do PGN: lance, NAGs, comentário e só então as variantes
+            # que substituem este lance.
             # -- Processa o lance Principal --
             board = node.board()
             san = board.san(next_node.move)
@@ -694,6 +668,16 @@ class GameHtmlBuilder:
                 
                 # Após comentário, se o próximo for Black, vai precisar de "N..."
                 # Mas meu loop reinicia e verifica `current_mainline_buffer` vazio, então já trata.
+
+            # -- Variantes que substituem este lance --
+            if len(node.variations) > 1:
+                if current_mainline_buffer:
+                    txt = " ".join(current_mainline_buffer)
+                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
+                    current_mainline_buffer = []
+                for variant_node in node.variations[1:]:
+                    var_str = self.build_variation_string(variant_node)
+                    self.html_parts.append(f'<p class="variant">({var_str})</p>')
 
             # Avançar
             node = next_node
