@@ -182,6 +182,32 @@ Os presets ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base, m
 python -m unittest discover -s tests -v
 ```
 
+Também funciona com `python -m pytest`. A configuração fica em `pyproject.toml` e `tests/conftest.py`.
+
+## Qualidade (ub-mode)
+
+O projeto segue a disciplina *ub-mode*: TDD, CRAP < 10, duplicação < 0,8 e mutação. As métricas vêm de três ferramentas de Uncle Bob: [crapper](https://github.com/unclebob/crapper), [dryer](https://github.com/unclebob/dryer) e [mutator](https://github.com/unclebob/mutator). Instale-as fora do repositório, num venv próprio:
+
+```powershell
+git clone https://github.com/unclebob/crapper; git clone https://github.com/unclebob/dryer; git clone https://github.com/unclebob/mutator
+python -m venv .venv; .\.venv\Scripts\pip install -e .\crapper -e .\dryer -e .\mutator
+```
+
+No Windows:
+- Defina `PYTHONUTF8=1`, senão a ajuda e os relatórios falham ao imprimir no console.
+- O mutator cria symlinks, que exigem o Modo de Desenvolvedor. Sem ele, use uma versão do mutator que copie os arquivos quando o symlink falhar. Detalhes em `docs/engenharia/00-revalidacao-repositorio.md`.
+
+Na raiz do repositório:
+
+```powershell
+crapper PGN_To_HTML_2                      # CRAP por função -> .metrics/crap.edn
+dryer PGN_To_HTML_2                        # pares de código parecido (>= 0,82)
+mutator --use-existing-coverage --test-command "python -m pytest -q -x" PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py
+python tools/ub_summary.py                 # resumo: CRAP >= 10 no núcleo e escore de mutação
+```
+
+Análise, especificação e roadmap ficam em `docs/engenharia/`.
+
 ## Estrutura atual
 
 - `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: backend principal e ponto de entrada atual.
