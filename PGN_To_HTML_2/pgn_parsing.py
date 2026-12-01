@@ -98,10 +98,8 @@ class _Node:
         self.parent = parent
         self.children = []
         self.move = move
-        self.san = ""
-        self.move_number = 0
-        self.white = True
-        self.ply = 0
+        # san, move_number, white e ply sao preenchidos em visit_move; a raiz
+        # nao tem lance e nunca os le.
         self.nags = set()
         self.comment = ""
         self.starting_comment = ""
@@ -147,7 +145,7 @@ class _BookVisitor(chess.pgn.BaseVisitor):
 
     def visit_board(self, board):
         if self.initial_board is None:
-            self.initial_board = board.copy(stack=False)
+            self.initial_board = board.copy()  # posicao inicial: pilha vazia
         node, self.awaiting_suffix = self.awaiting_suffix, None
         if node is not None:
             node.san += _san_suffix(board, node.move)
@@ -237,23 +235,31 @@ def _freeze_line(first, fens=None):
     return tuple(items)
 
 
+def _mainline_nodes(root):
+    nodes = []
+    node = root.children[0] if root.children else None
+    while node is not None:
+        nodes.append(node)
+        node = node.children[0] if node.children else None
+    return nodes
+
+
+def _needs_position(node):
+    comment = node.comment
+    return bool(comment) and (comment_requests_diagram(comment) or parse_exercise_marker(comment) is not None)
+
+
 def _mainline_fens(visitor):
     """FEN depois dos lances da linha principal que pedem diagrama ou exercício.
 
     Só refaz a linha principal (uma vez) quando algum comentário pede posição.
+    Partida com FEN inválida já virou InvalidGame, então initial_board existe.
     """
-    nodes = []
-    node = visitor.root.children[0] if visitor.root.children else None
-    while node is not None:
-        nodes.append(node)
-        node = node.children[0] if node.children else None
-    needs = {
-        id(n) for n in nodes
-        if n.comment and (comment_requests_diagram(n.comment) or parse_exercise_marker(n.comment) is not None)
-    }
-    if not needs or visitor.initial_board is None:
+    nodes = _mainline_nodes(visitor.root)
+    needs = {id(node) for node in nodes if _needs_position(node)}
+    if not needs:
         return {}
-    board = visitor.initial_board.copy(stack=False)
+    board = visitor.initial_board.copy()
     fens = {}
     for node in nodes:
         board.push(node.move)
