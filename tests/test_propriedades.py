@@ -10,6 +10,7 @@ NAGs. O texto visivel do HTML deve conter:
 derandomize=True deixa a execucao reproduzivel, o que o mutator exige.
 """
 import html as html_module
+import os
 import re
 import unittest
 
@@ -26,8 +27,9 @@ SAN_RE = re.compile(
 WORDS = ["bom", "plano", "ideia", "ataque", "defesa", "centro", "<b>negrito</b>", "a & b", '"aspas"']
 # $146 vira "N" colado ao lance ("e4N") e confundiria o extrator de SAN do teste.
 NAGS = [1, 2, 3, 4, 5, 6, 7, 10, 13, 14, 15, 16, 17, 18, 19, 22, 36, 40, 44, 132, 138, 140, 141, 142, 250]
+# PGN_PROP_EXEMPLOS reduz os exemplos em execucoes repetidas (ex.: mutator).
 PROPERTY_SETTINGS = settings(
-    max_examples=150,
+    max_examples=int(os.environ.get("PGN_PROP_EXEMPLOS", "150")),
     deadline=None,
     derandomize=True,
     database=None,
