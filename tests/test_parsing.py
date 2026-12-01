@@ -86,6 +86,25 @@ class ParserMatchesPythonChessTests(unittest.TestCase):
                         self.assertEqual(tree_from_domain(entry.game), tree_from_chess(game))
 
 
+class SanFallbackTests(unittest.TestCase):
+    def test_public_san_fallback_gives_the_same_moves(self):
+        from unittest import mock
+
+        for name in ("11_exercicio.pgn", "17_lance_nulo.pgn", "19_opera_comentada.pgn"):
+            text, _ = app.read_pgn_file(os.path.join(CORPUS, name))
+            fast = pgn_parsing.parse_book(text)
+            with mock.patch.object(pgn_parsing, "_SAN_WITHOUT_SUFFIX", None):
+                slow = pgn_parsing.parse_book(text)
+            with self.subTest(arquivo=name):
+                self.assertEqual(slow, fast)
+
+    def test_mate_and_check_suffixes(self):
+        moves = pgn_parsing.parse_book("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0").entries[0].game.moves
+        self.assertEqual(moves[-1].san, "Qxf7#")
+        checks = pgn_parsing.parse_book("1. e4 f5 2. Qh5+ g6 *").entries[0].game.moves
+        self.assertEqual(checks[2].san, "Qh5+")
+
+
 class ParserDetailsTests(unittest.TestCase):
     def test_diagram_and_exercise_moves_carry_the_position_after_the_move(self):
         text = '[Event "D"]\n\n1. e4 {#diagram} e5 2. Nf3 {#exercise Qual?} Nc6 *'

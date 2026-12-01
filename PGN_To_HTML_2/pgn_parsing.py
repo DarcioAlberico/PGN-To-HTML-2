@@ -107,6 +107,23 @@ class _Node:
         self.starting_comment = ""
 
 
+# board.san() empurra o lance, procura xeque e mate e desfaz; o leitor do
+# python-chess empurra o mesmo lance logo depois. Para nao fazer o trabalho
+# duas vezes, calculamos o SAN sem sufixo antes do lance e o sufixo depois,
+# com o tabuleiro que o leitor ja atualizou (mesma regra de
+# Board._algebraic_and_push). Se a API privada sumir, usa board.san().
+_SAN_WITHOUT_SUFFIX = getattr(chess.Board, "_algebraic_without_suffix", None)
+
+
+def _san_suffix(board_after, move):
+    if not move:
+        return ""
+    is_check = board_after.is_check()
+    if (is_check and board_after.is_checkmate()) or board_after.is_variant_loss() or board_after.is_variant_win():
+        return "#"
+    return "+" if is_check else ""
+
+
 def _join(first, second):
     return " ".join(part for part in (first, second) if part)
 
@@ -120,6 +137,7 @@ class _BookVisitor(chess.pgn.BaseVisitor):
         self.headers = chess.pgn.Headers()
         self.errors = []
         self.initial_board = None
+        self.awaiting_suffix = None
 
     def begin_headers(self):
         return self.headers
@@ -130,6 +148,9 @@ class _BookVisitor(chess.pgn.BaseVisitor):
     def visit_board(self, board):
         if self.initial_board is None:
             self.initial_board = board.copy(stack=False)
+        node, self.awaiting_suffix = self.awaiting_suffix, None
+        if node is not None:
+            node.san += _san_suffix(board, node.move)
 
     def visit_nag(self, nag):
         self.stack[-1].nags.add(nag)
@@ -154,7 +175,12 @@ class _BookVisitor(chess.pgn.BaseVisitor):
 
     def visit_move(self, board, move):
         node = _Node(self.stack[-1], move)
-        node.san = board.san(move)
+        if _SAN_WITHOUT_SUFFIX is None:
+            node.san = board.san(move)
+        else:
+            # O sufixo (+/#) vem em visit_board, depois do push do proprio leitor.
+            node.san = _SAN_WITHOUT_SUFFIX(board, move)
+            self.awaiting_suffix = node
         node.move_number = board.fullmove_number
         node.white = board.turn == chess.WHITE
         node.ply = board.ply() + 1
@@ -190,6 +216,7 @@ def _freeze_line(first, fens=None):
     node = first
     while node is not None:
         raw = node.comment
+        # A maioria dos lances nao tem comentario: sem texto, nada de regex.
         items.append(
             MoveItem(
                 san=node.san,
@@ -197,11 +224,11 @@ def _freeze_line(first, fens=None):
                 white=node.white,
                 ply=node.ply,
                 nags=tuple(sorted(node.nags)),
-                starting_comment=clean_control_markers(node.starting_comment),
+                starting_comment=clean_control_markers(node.starting_comment) if node.starting_comment else "",
                 raw_comment=raw,
-                comment=clean_control_markers(raw),
-                wants_diagram=comment_requests_diagram(raw),
-                exercise_question=parse_exercise_marker(raw),
+                comment=clean_control_markers(raw) if raw else "",
+                wants_diagram=bool(raw) and comment_requests_diagram(raw),
+                exercise_question=parse_exercise_marker(raw) if raw else None,
                 fen_after=fens.get(id(node)),
                 variations=tuple(_freeze_line(alt) for alt in _alternatives(node)),
             )
@@ -220,7 +247,10 @@ def _mainline_fens(visitor):
     while node is not None:
         nodes.append(node)
         node = node.children[0] if node.children else None
-    needs = {id(n) for n in nodes if comment_requests_diagram(n.comment) or parse_exercise_marker(n.comment) is not None}
+    needs = {
+        id(n) for n in nodes
+        if n.comment and (comment_requests_diagram(n.comment) or parse_exercise_marker(n.comment) is not None)
+    }
     if not needs or visitor.initial_board is None:
         return {}
     board = visitor.initial_board.copy(stack=False)
