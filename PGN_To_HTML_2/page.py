@@ -30,6 +30,7 @@ class Figure:
     html: str
     png_path: Optional[str] = None
     text: Optional[str] = None
+    caption: Optional[str] = None  # quem joga; ja incluida no html
 
 
 @dataclass(frozen=True)

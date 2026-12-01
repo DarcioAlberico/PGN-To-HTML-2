@@ -50,6 +50,49 @@ class HeadingTests(unittest.TestCase):
                 self.assertEqual(format_pgn_date(raw), expected)
 
 
+END = "8/8/8/4k3/8/8/4P3/4K3 {side} - - 0 1"
+
+
+class DiagramCaptionTests(unittest.TestCase):
+    def test_initial_diagram_appears_without_setup_tag(self):
+        block = app.convert_pgn(f'[Event "D"]\n[FEN "{END.format(side="w")}"]\n\n1. Kd2 *').blocks[0]
+        self.assertIn("<img", block)
+
+    def test_caption_says_who_is_to_move(self):
+        for side, caption in (("w", "Brancas jogam"), ("b", "Pretas jogam")):
+            with self.subTest(lado=side):
+                pgn = f'[Event "D"]\n[SetUp "1"]\n[FEN "{END.format(side=side)}"]\n\n*'
+                block = app.convert_pgn(pgn).blocks[0]
+                self.assertRegex(block, rf'(?s)<div class="diagram[^"]*">.*<p class="diagram-caption">{caption}</p></div>')
+
+    def test_marker_diagram_after_white_move_says_black_to_move(self):
+        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *').blocks[0]
+        self.assertIn('<p class="diagram-caption">Pretas jogam</p>', block)
+
+    def test_merida_diagram_has_caption_too(self):
+        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
+        self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><p class="diagram-caption">Pretas jogam</p></div>')
+
+    def test_caption_style_is_in_every_preset(self):
+        import html_export
+
+        for _label, preset in html_export.get_css_preset_options():
+            with self.subTest(preset=preset):
+                self.assertIn(".diagram-caption", html_export.build_css(preset=preset))
+
+    @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
+    def test_docx_caption_follows_the_diagram(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=directory)
+            app.write_docx_file(path, result)
+            paragraphs = app.Document(path).paragraphs
+        picture = next(i for i, p in enumerate(paragraphs) if p._element.findall(
+            ".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}drawing"))
+        self.assertEqual(paragraphs[picture + 1].text, "Pretas jogam")
+        self.assertTrue(paragraphs[picture + 1].runs[0].italic)
+
+
 @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
 class DocxHeadingTests(unittest.TestCase):
     def test_docx_has_the_extra_header_line(self):

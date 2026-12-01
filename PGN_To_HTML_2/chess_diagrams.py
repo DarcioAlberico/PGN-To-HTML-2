@@ -742,8 +742,11 @@ def render_diagram_html(
     style=CLASSIC_DIAGRAM_STYLE,
     web_root=".",
     use_cache=True,
+    caption=None,
 ):
     normalized_style = normalize_diagram_style(style)
+    # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
+    caption_html = f'<p class="diagram-caption">{html.escape(caption)}</p>' if caption else ""
 
     if normalized_style == CLASSIC_DIAGRAM_STYLE:
         cache_key = diagram_cache_key(fen, normalized_style, size) if use_cache else None
@@ -760,7 +763,7 @@ def render_diagram_html(
             "style": normalized_style,
             "html": (
                 f'<div class="diagram"><img src="{html.escape(rel_path)}" '
-                'alt="Diagrama"></div>'
+                f'alt="Diagrama">{caption_html}</div>'
             ),
             "asset": {
                 "fen": fen,
@@ -781,7 +784,7 @@ def render_diagram_html(
             f'<pre class="chess-merida-diagram" aria-label="Diagrama de xadrez" '
             f'style="font-family: &quot;{font_family}&quot;, monospace;" '
             f'data-font-family="{font_family}" data-font-file="{font_file}">{diagram_text}</pre>'
-            "</div>"
+            f"{caption_html}</div>"
         ),
         "asset": None,
     }

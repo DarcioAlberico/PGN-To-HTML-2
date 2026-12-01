@@ -109,6 +109,9 @@ class DocxWriter:
         elif kind == "links":
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             fmt.space_after = Pt(10)
+        elif kind == "caption":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.space_after = Pt(8)
         elif kind == "notice":
             fmt.left_indent = Inches(0.15)
             fmt.space_before = Pt(4)
@@ -155,11 +158,15 @@ class DocxWriter:
 
     def _write_figure(self, figure):
         if figure.png_path:
-            if os.path.isfile(figure.png_path):
-                self._picture(figure.png_path)
-            return
-        if figure.text:
+            if not os.path.isfile(figure.png_path):
+                return
+            self._picture(figure.png_path)
+        elif figure.text:
             self._font_diagram(figure.text)
+        else:
+            return
+        if figure.caption:
+            self._text("caption", figure.caption, italic=True)
 
     def _font_diagram(self, diagram_text):
         # Figura em texto so existe em estilo de fonte, que sempre tem especificacao.

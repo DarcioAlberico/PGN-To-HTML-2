@@ -209,6 +209,12 @@ def variation_text(line):
     return to_html(Variation(tuple(variation_items(line))))[len('<p class="variant">('):-len(")</p>")]
 
 
+def side_to_move_caption(fen):
+    """Legenda do diagrama: quem joga, pelo segundo campo da FEN."""
+    fields = (fen or "").split()
+    return "Pretas jogam" if len(fields) > 1 and fields[1] == "b" else "Brancas jogam"
+
+
 def _move_token(move, needs_number):
     if move.white:
         return f"{move.move_number}. {move.san}"
@@ -241,7 +247,7 @@ class GameRenderer:
         headers = game.headers
         self._elements.append(_heading_from_headers(idx, headers))
         fen = headers.get("FEN", "")
-        if fen and headers.get("SetUp", "0") == "1":
+        if fen:  # FEN invalida ja virou InvalidGame; SetUp nao e exigido (B11)
             self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial")
         if game.intro_comment:
             self._elements.append(Comment(game.intro_comment))
@@ -301,6 +307,7 @@ class GameRenderer:
                 size=360,
                 style=self.diagram_style,
                 web_root=self._output_dir,
+                caption=side_to_move_caption(fen),
             )
         except Exception as exc:
             self._out.warnings.append(f"Partida {self._idx}: nao foi possivel gerar {warning_label} ({exc}).")
@@ -310,9 +317,9 @@ class GameRenderer:
             self._out.diagram_assets.append(
                 DiagramAsset(fen=fen, svg_path=asset["svg_path"], png_path=asset["png_path"], web_path=asset["web_path"])
             )
-            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"]), True
+            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"], caption=side_to_move_caption(fen)), True
         text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style)
-        return Figure(fen=fen, html=result["html"], text=text), True
+        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen)), True
 
     def _append_diagram(self, fen, base_name, warning_label):
         figure, ok = self._figure(fen, base_name, warning_label)

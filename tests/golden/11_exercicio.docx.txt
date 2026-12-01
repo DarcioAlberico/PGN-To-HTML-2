@@ -9,6 +9,7 @@
 []
 [align=1 negrito] Exercicio 1
 [align=1 imagem]
+[align=1 italico] Pretas jogam
 [] Como defender?
 [] Solucao: Nc6
 [align=1 italico] Gerado em <data>

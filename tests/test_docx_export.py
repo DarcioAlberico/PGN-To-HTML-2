@@ -22,7 +22,8 @@ class DocxExerciseTests(unittest.TestCase):
     def test_exercise_has_its_title_question_and_labelled_solution(self):
         paragraphs = docx_paragraphs(self.PGN, exercise_mode="exercises")
         title = paragraphs.index("Exercicio 1")
-        self.assertEqual(paragraphs[title + 2:title + 4], ["Como defender?", "Solucao: Nc6"])
+        # titulo, imagem (paragrafo sem texto), legenda, pergunta, solucao
+        self.assertEqual(paragraphs[title + 1:title + 5], ["", "Pretas jogam", "Como defender?", "Solucao: Nc6"])
 
 
 @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")

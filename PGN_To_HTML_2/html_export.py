@@ -42,6 +42,13 @@ CSS = """
     text-align: center;
 }
 
+.diagram-caption {
+    margin: 6px 0 0;
+    font-style: italic;
+    font-size: 0.9em;
+    color: #555;
+}
+
 .diagram img {
     max-width: 100%;
     border: 1px solid #444;
