@@ -55,6 +55,23 @@ class CompatibilityFallbackTests(unittest.TestCase):
         self.assertIn("lances ilegais ou nao padrao", result.blocks[0])
         self.assertEqual(result.warnings, [])
 
+    def test_compatibility_block_keeps_comments_variations_and_diagram(self):
+        pgn = (
+            '[Event "C"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n'
+            "1. Kd2 {centralizar} (1. Kf2 Kf4) 1... Kd4 *"
+        )
+        with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
+            block = app.convert_pgn(pgn).blocks[0]
+        self.assertIn('<span class="cmt">centralizar</span>', block)
+        self.assertIn('<p class="variant">(1. Kf2 Kf4)</p>', block)
+        self.assertIn("<img", block)
+
+    def test_compatibility_block_without_setup_has_no_diagram(self):
+        pgn = '[Event "C"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *'
+        with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
+            block = app.convert_pgn(pgn).blocks[0]
+        self.assertNotIn("<img", block)
+
     def test_failure_of_the_fallback_names_the_game(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")), \
              mock.patch.object(app, "fallback_parse_game", side_effect=OSError("disco")):

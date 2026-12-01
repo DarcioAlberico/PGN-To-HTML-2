@@ -107,7 +107,7 @@ class SanFallbackTests(unittest.TestCase):
 
 class ParserDetailsTests(unittest.TestCase):
     def test_diagram_and_exercise_moves_carry_the_position_after_the_move(self):
-        text = '[Event "D"]\n\n1. e4 {#diagram} e5 2. Nf3 {#exercise Qual?} Nc6 *'
+        text = '[Event "D"]\n\n1. e4 {#diagram} e5 {so texto} 2. Nf3 {#exercise Qual?} Nc6 *'
         moves = pgn_parsing.parse_book(text).entries[0].game.moves
         board = chess.Board()
         expected = []
