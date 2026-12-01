@@ -184,6 +184,8 @@ python -m unittest discover -s tests -v
 
 Também funciona com `python -m pytest`. A configuração fica em `pyproject.toml` e `tests/conftest.py`.
 
+Dependências de desenvolvimento (pytest, hypothesis, coverage, ruff): `python -m pip install -r requirements-dev.txt`.
+
 ## Qualidade (ub-mode)
 
 O projeto segue a disciplina *ub-mode*: TDD, CRAP < 10, duplicação < 0,8 e mutação. As métricas vêm de três ferramentas de Uncle Bob: [crapper](https://github.com/unclebob/crapper), [dryer](https://github.com/unclebob/dryer) e [mutator](https://github.com/unclebob/mutator). Instale-as fora do repositório, num venv próprio:
