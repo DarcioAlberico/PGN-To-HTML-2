@@ -130,5 +130,37 @@ class HtmlDocumentTests(unittest.TestCase):
         self.assertRegex(document, r"pre\s*\{[^}]*white-space:\s*pre-wrap")
 
 
+class EpubTests(unittest.TestCase):
+    PGN = '[Event "Fen"]\n[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. Ka2 *'
+
+    def test_every_chapter_links_the_stylesheet(self):
+        for style in ("classic", "merida"):
+            with self.subTest(style=style), tempfile.TemporaryDirectory() as directory:
+                result = app.convert_pgn(self.PGN + "\n\n" + self.PGN, output_dir=directory, diagram_style=style)
+                path = os.path.join(directory, "livro.epub")
+                app.write_epub_file(path, result, css_text=html_export.build_css(diagram_style=style))
+                with zipfile.ZipFile(path) as archive:
+                    chapters = [name for name in archive.namelist() if re.search(r"/p\d+\.xhtml$", name)]
+                    self.assertEqual(len(chapters), 2)
+                    for name in chapters:
+                        chapter = archive.read(name).decode("utf-8")
+                        self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
+
+    def test_merida_font_referenced_by_css_is_inside_the_book(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(self.PGN, output_dir=directory, diagram_style="merida")
+            path = os.path.join(directory, "livro.epub")
+            app.write_epub_file(path, result)
+            with zipfile.ZipFile(path) as archive:
+                names = archive.namelist()
+                css_name = next(name for name in names if name.endswith("style/style.css"))
+                css = archive.read(css_name).decode("utf-8")
+        font_urls = re.findall(r'url\("([^"]+\.ttf)"\)', css)
+        self.assertTrue(font_urls)
+        css_dir = os.path.dirname(css_name)
+        for url in font_urls:
+            self.assertIn(os.path.normpath(os.path.join(css_dir, url)).replace("\\", "/"), names)
+
+
 if __name__ == "__main__":
     unittest.main()

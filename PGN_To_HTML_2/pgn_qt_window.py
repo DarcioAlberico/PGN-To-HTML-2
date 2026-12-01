@@ -1615,67 +1615,7 @@ class App:
                     exercise_mode=self.get_selected_exercise_mode(),
                     **engine_options,
                 )
-                book = self.backend.epub.EpubBook()
-                book.set_title("Livro de Xadrez - PGN")
-                book.set_language("pt")
-
-                style = self.backend.epub.EpubItem(
-                    uid="style",
-                    file_name="style/style.css",
-                    media_type="text/css",
-                    content=self.backend.ensure_diagram_font_css(
-                        self.get_current_css_text(),
-                        result.diagram_style,
-                    ).encode(),
-                )
-                book.add_item(style)
-
-                if self.backend.chess_diagrams.uses_merida_style(result.diagram_style):
-                    support_files = self.backend.chess_diagrams.get_support_file_bytes(result.diagram_style)
-                    for file_name, file_bytes in support_files.items():
-                        book.add_item(
-                            self.backend.epub.EpubItem(
-                                uid=f"style_{os.path.splitext(file_name)[0]}",
-                                file_name=f"style/Fonts/{file_name}",
-                                media_type=self.backend.chess_diagrams.get_support_file_media_type(file_name),
-                                content=file_bytes,
-                            )
-                        )
-
-                chapters = []
-                for index, content in enumerate(result.blocks, 1):
-                    summary = result.summaries[index - 1] if index - 1 < len(result.summaries) else None
-                    chapter_title = summary.title if summary else f"Partida {index}"
-                    chapter = self.backend.epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml")
-                    chapter.content = (
-                        '<html><head><link rel="stylesheet" href="style/style.css"/>'
-                        f"</head><body>{content}</body></html>"
-                    ).encode()
-                    book.add_item(chapter)
-                    chapters.append(chapter)
-
-                added_assets = set()
-                for asset in result.diagram_assets:
-                    for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
-                        file_name = os.path.join("Diagrams", os.path.basename(asset_path)).replace("\\", "/")
-                        if file_name in added_assets or not os.path.isfile(asset_path):
-                            continue
-                        added_assets.add(file_name)
-                        with open(asset_path, "rb") as file_obj:
-                            book.add_item(
-                                self.backend.epub.EpubItem(
-                                    uid=file_name,
-                                    file_name=file_name,
-                                    media_type=media_type,
-                                    content=file_obj.read(),
-                                )
-                            )
-
-                book.toc = chapters
-                book.spine = ["nav"] + chapters
-                book.add_item(self.backend.epub.EpubNcx())
-                book.add_item(self.backend.epub.EpubNav())
-                self.backend.epub.write_epub(arq, book)
+                self.backend.write_epub_file(arq, result, css_text=self.get_current_css_text())
                 self.conversion_result = result
                 self.blocks = result.blocks
             QMessageBox.information(self.window, "Sucesso", f"EPUB criado: {arq}")

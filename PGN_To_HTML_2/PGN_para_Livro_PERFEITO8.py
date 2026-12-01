@@ -31,6 +31,7 @@ try:
         CSS,
         build_css,
         ensure_diagram_font_css,
+        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -47,6 +48,7 @@ except ImportError:
         CSS,
         build_css,
         ensure_diagram_font_css,
+        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -1585,6 +1587,80 @@ def write_docx_file(docx_path, conversion_result):
 
 # ====================== APLICATIVO TKINTER ======================
 
+def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN"):
+    """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
+
+    Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
+    <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
+    Merida, os diagramas viravam letras soltas).
+    """
+    if not HAS_EPUB:
+        raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
+
+    diagram_style = conversion_result.diagram_style
+    if css_text is None:
+        css_text = build_css(diagram_style=diagram_style)
+
+    book = epub.EpubBook()
+    book.set_title(title)
+    book.set_language("pt")
+    book.add_item(
+        epub.EpubItem(
+            uid="style",
+            file_name="style/style.css",
+            media_type="text/css",
+            content=finalize_css(css_text, diagram_style).encode("utf-8"),
+        )
+    )
+    _add_epub_font_items(book, diagram_style)
+
+    chapters = []
+    for index, content in enumerate(conversion_result.blocks, 1):
+        summaries = conversion_result.summaries
+        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
+        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang="pt")
+        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
+        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
+        book.add_item(chapter)
+        chapters.append(chapter)
+
+    _add_epub_diagram_items(book, conversion_result.diagram_assets)
+
+    book.toc = chapters
+    book.spine = ["nav"] + chapters
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    epub.write_epub(epub_path, book)
+
+
+def _add_epub_font_items(book, diagram_style):
+    if not chess_diagrams.uses_merida_style(diagram_style):
+        return
+    for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
+        book.add_item(
+            epub.EpubItem(
+                uid=f"style_{os.path.splitext(file_name)[0]}",
+                file_name=f"style/Fonts/{file_name}",
+                media_type=chess_diagrams.get_support_file_media_type(file_name),
+                content=file_bytes,
+            )
+        )
+
+
+def _add_epub_diagram_items(book, diagram_assets):
+    added = set()
+    for asset in diagram_assets:
+        for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
+            file_name = "Diagrams/" + os.path.basename(asset_path)
+            if file_name in added or not os.path.isfile(asset_path):
+                continue
+            added.add(file_name)
+            with open(asset_path, "rb") as file_obj:
+                book.add_item(
+                    epub.EpubItem(uid=file_name, file_name=file_name, media_type=media_type, content=file_obj.read())
+                )
+
+
 class LegacyTkApp:
     def __init__(self):
         self.root = tk.Tk()
@@ -2762,75 +2838,7 @@ class LegacyTkApp:
                     selected_game_indexes=self.selected_game_indexes,
                     exercise_mode=self.get_selected_exercise_mode(),
                 )
-                book = epub.EpubBook()
-                book.set_title("Livro de Xadrez - PGN")
-                book.set_language("pt")
-
-                style = epub.EpubItem(
-                    uid="style",
-                    file_name="style/style.css",
-                    media_type="text/css",
-                    content=ensure_diagram_font_css(
-                        self.get_current_css_text(),
-                        result.diagram_style,
-                    ).encode(),
-                )
-                book.add_item(style)
-
-                if chess_diagrams.uses_merida_style(result.diagram_style):
-                    support_files = chess_diagrams.get_support_file_bytes(result.diagram_style)
-                    for file_name, file_bytes in support_files.items():
-                        book.add_item(
-                            epub.EpubItem(
-                                uid=f"style_{os.path.splitext(file_name)[0]}",
-                                file_name=f"style/Fonts/{file_name}",
-                                media_type=chess_diagrams.get_support_file_media_type(file_name),
-                                content=file_bytes,
-                            )
-                        )
-
-                caps = []
-                for i, cont in enumerate(result.blocks, 1):
-                    summary = result.summaries[i - 1] if i - 1 < len(result.summaries) else None
-                    chapter_title = summary.title if summary else f"Partida {i}"
-                    chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{i}.xhtml")
-                    chapter.content = (
-                        '<html><head><link rel="stylesheet" href="style/style.css"/>'
-                        f'</head><body>{cont}</body></html>'
-                    ).encode()
-                    book.add_item(chapter)
-                    caps.append(chapter)
-
-                added_assets = set()
-                for asset in result.diagram_assets:
-                    asset_files = [
-                        (asset.svg_path, "image/svg+xml"),
-                        (asset.png_path, "image/png"),
-                    ]
-                    for asset_path, media_type in asset_files:
-                        file_name = os.path.join(
-                            "Diagrams",
-                            os.path.basename(asset_path),
-                        ).replace("\\", "/")
-                        if file_name in added_assets or not os.path.isfile(asset_path):
-                            continue
-                        added_assets.add(file_name)
-                        with open(asset_path, "rb") as file_obj:
-                            book.add_item(
-                                epub.EpubItem(
-                                    uid=file_name,
-                                    file_name=file_name,
-                                    media_type=media_type,
-                                    content=file_obj.read(),
-                                )
-                            )
-
-                book.toc = caps
-                book.spine = ["nav"] + caps
-                book.add_item(epub.EpubNcx())
-                book.add_item(epub.EpubNav())
-
-                epub.write_epub(arq, book)
+                write_epub_file(arq, result, css_text=self.get_current_css_text())
                 self.conversion_result = result
                 self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"EPUB criado: {arq}")
