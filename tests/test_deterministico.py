@@ -54,6 +54,25 @@ class ReproducibleOutputTests(unittest.TestCase):
         self.assertIn("Gerado em".encode("utf-8"), first)
 
 
+class FrozenZipTests(unittest.TestCase):
+    def test_frozen_zip_has_fixed_dates_and_portable_origin(self):
+        import reproducible
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "x.zip")
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("mimetype", "application/epub+zip")
+                archive.writestr("b.txt", "conteudo", compress_type=zipfile.ZIP_DEFLATED)
+            reproducible.freeze_zip_timestamps(path)
+            with zipfile.ZipFile(path) as archive:
+                infos = archive.infolist()
+                self.assertEqual([i.filename for i in infos], ["mimetype", "b.txt"])
+                self.assertEqual({i.date_time for i in infos}, {reproducible.FIXED_ZIP_TIME})
+                self.assertEqual({i.create_system for i in infos}, {0})
+                self.assertEqual([i.compress_type for i in infos], [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
+                self.assertEqual(archive.read("b.txt"), b"conteudo")
+
+
 @unittest.skipUnless(epub_export.HAS_EPUB, "ebooklib indisponivel")
 class EpubIdentifierTests(unittest.TestCase):
     def _identifier(self, pgn):
@@ -69,6 +88,14 @@ class EpubIdentifierTests(unittest.TestCase):
     def test_same_book_keeps_the_same_identifier(self):
         self.assertEqual(self._identifier(PGN), self._identifier(PGN))
         self.assertTrue(self._identifier(PGN).startswith("urn:sha1:"))
+
+    def test_default_epub_keeps_the_real_modification_date(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.epub")
+            epub_export.write_epub_file(path, converter.convert_pgn(PGN, output_dir=directory))
+            with zipfile.ZipFile(path) as archive:
+                opf = archive.read(next(n for n in archive.namelist() if n.endswith(".opf"))).decode("utf-8")
+        self.assertNotIn("2000-01-01", opf)
 
     def test_different_book_gets_another_identifier(self):
         self.assertNotEqual(self._identifier(PGN), self._identifier('[Event "Outra"]\n\n1. d4 *'))

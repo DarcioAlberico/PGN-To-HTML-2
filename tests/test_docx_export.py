@@ -32,6 +32,16 @@ class DocxLinksTests(unittest.TestCase):
         links = next(p for p in docx_paragraphs(pgn) if p.startswith("Lichess:"))
         self.assertRegex(links, r"^Lichess: https://lichess\.org/\S+ \| Chess\.com: https://www\.chess\.com/\S+$")
 
+    def test_both_links_are_underlined(self):
+        pgn = '[Event "D"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *'
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(pgn, output_dir=directory)
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            runs = next(p.runs for p in app.Document(path).paragraphs if p.text.startswith("Lichess:"))
+        underlined = {run.text.split(":")[0] for run in runs if run.underline}
+        self.assertEqual(underlined, {"Lichess", "Chess.com"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -104,6 +104,11 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertTrue(err.startswith("erro:"))
 
+    def test_output_is_required(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            cli.main([self.write_pgn(VALID)])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_unknown_style_is_an_error(self):
         code, _out, err = self.run_cli(self.write_pgn(VALID), "-o", os.path.join(self.directory, "x.html"),
                                        "--style", "inexistente")

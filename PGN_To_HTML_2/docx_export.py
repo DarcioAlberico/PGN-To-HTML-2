@@ -161,7 +161,8 @@ class DocxWriter:
             self._font_diagram(figure.text)
 
     def _font_diagram(self, diagram_text):
-        font = self.diagram_font or {}
+        # Figura em texto so existe em estilo de fonte, que sempre tem especificacao.
+        font = self.diagram_font
         try:
             paragraph = self.document.add_paragraph()
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -169,9 +170,9 @@ class DocxWriter:
             fmt.space_before = Pt(6)
             fmt.space_after = Pt(6)
             fmt.line_spacing = 1.0
-            self._set_run_font(paragraph.add_run(diagram_text), font.get("font_family") or "Chess Merida", 28)
+            self._set_run_font(paragraph.add_run(diagram_text), font["font_family"], 28)
         except Exception:
-            self._font_diagram_as_picture(diagram_text, font.get("font_path"))
+            self._font_diagram_as_picture(diagram_text, font["font_path"])
 
     def _font_diagram_as_picture(self, diagram_text, font_path):
         try:
