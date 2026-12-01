@@ -228,7 +228,7 @@ def _render_notice(message, tone="warning"):
     }
     text_color, background, border = color_map.get(tone, color_map["warning"])
     return (
-        '<div style="margin:14px 0 22px; padding:10px 14px; '
+        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
         f'background:{background}; color:{text_color}; border-left:4px solid {border};'
         ' font-size:0.92em;">'
         f'{_escape_html(message)}</div>'
@@ -801,14 +801,44 @@ def iter_pgn_games(pgn_text):
     Isso evita depender de uma tag [Event] no inicio de cada partida e aceita
     PGNs com tags em ordem incomum.
     """
-    pgn_io = io.StringIO((pgn_text or "").lstrip("\ufeff"))
+    for game, _source in iter_pgn_entries(pgn_text):
+        yield game
+
+
+def iter_pgn_entries(pgn_text):
+    """Como iter_pgn_games, mas devolve (partida, texto original da partida)."""
+    text = (pgn_text or "").lstrip("\ufeff")
+    pgn_io = io.StringIO(text)
     while True:
+        start = pgn_io.tell()
         game = chess.pgn.read_game(pgn_io)
         if game is None:
             break
         if _is_empty_default_game(game):
             continue
-        yield game
+        yield game, text[start:pgn_io.tell()].strip()
+
+
+def render_invalid_game(game, idx, source):
+    """Partida com erro de PGN: cabe\u00e7alho, aviso e o texto original intacto."""
+    headers = game.headers
+    header_html = _build_header_html(
+        idx,
+        white=headers.get("White", ""),
+        black=headers.get("Black", ""),
+        event=headers.get("Event", ""),
+        site=headers.get("Site", ""),
+        date=headers.get("Date", ""),
+        eco=headers.get("ECO", ""),
+    )
+    notice = _render_notice(
+        "Esta partida tem erro de PGN. O texto original foi preservado abaixo.",
+        tone="error",
+    )
+    return (
+        f'<section id="game-{idx}" class="game">\n{header_html}\n{notice}\n'
+        f'<pre class="pgn-source">{_escape_html(source)}</pre>\n</section>'
+    )
 
 
 def _game_to_pgn_text(game):
@@ -861,10 +891,12 @@ def convert_pgn(
     """
     Converte um texto PGN em HTML e ativos associados.
     """
-    indexed_games = list(enumerate(iter_pgn_games(pgn_text), start=1))
+    indexed_games = [
+        (idx, game, source) for idx, (game, source) in enumerate(iter_pgn_entries(pgn_text), start=1)
+    ]
     if selected_game_indexes is not None:
         selected = {int(index) for index in selected_game_indexes}
-        indexed_games = [(idx, game) for idx, game in indexed_games if idx in selected]
+        indexed_games = [entry for entry in indexed_games if entry[0] in selected]
 
     normalized_style = chess_diagrams.normalize_diagram_style(diagram_style)
     result = ConversionResult(diagram_style=normalized_style)
@@ -895,7 +927,7 @@ def convert_pgn(
             )
         return result
 
-    for processed_count, (count, game) in enumerate(indexed_games, start=1):
+    for processed_count, (count, game, source) in enumerate(indexed_games, start=1):
         if cancel_event is not None and cancel_event.is_set():
             result.warnings.append("Processamento cancelado pelo usuario.")
             return result
@@ -907,6 +939,12 @@ def convert_pgn(
             game_errors = getattr(game, "errors", None) or []
             for game_error in game_errors:
                 result.warnings.append(f"Partida {count}: erro de PGN: {game_error}")
+            if game_errors:
+                # Renderizar só o trecho que o parser aceitou perderia o resto da
+                # partida sem que o leitor percebesse.
+                result.summaries.append(build_game_summary(game, count))
+                result.blocks.append(render_invalid_game(game, count, source))
+                continue
 
             move_analyses = []
             if include_engine_analysis and engine_path:
@@ -1292,6 +1330,10 @@ class DocxBlockParser(HTMLParser):
             self.pre_parts = []
             return
 
+        if tag == "pre":
+            self._start_paragraph("source")
+            return
+
         if tag == "br":
             if self.capture_pre:
                 self.pre_parts.append("\n")
@@ -1314,7 +1356,7 @@ class DocxBlockParser(HTMLParser):
             self._insert_merida_pre()
             return
 
-        if tag == "p":
+        if tag in {"p", "pre"}:
             self._end_paragraph()
             return
 
@@ -1336,6 +1378,11 @@ class DocxBlockParser(HTMLParser):
             return
 
         if self.current_paragraph is None:
+            return
+
+        if self.current_kind == "source":
+            # Texto original de partida invalida: mantem as quebras de linha.
+            self.current_paragraph.add_run(data if self.current_paragraph.text else data.strip("\n"))
             return
 
         cleaned = _clean_docx_text(data)

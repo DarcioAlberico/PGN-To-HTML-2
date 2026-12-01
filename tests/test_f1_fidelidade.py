@@ -89,5 +89,29 @@ class AnnotationTests(unittest.TestCase):
         self.assertIn("[%foo bar] nota", texts[0])
 
 
+class InvalidGameTests(unittest.TestCase):
+    PGN = '[Event "Bad"]\n\n1. e4 e5 2. Bh6 Nf6 3. d4 *\n\n[Event "Good"]\n\n1. d4 d5 *'
+
+    def test_invalid_game_keeps_original_text_and_warns(self):
+        result, texts = book_text(self.PGN)
+        self.assertEqual(len(result.blocks), 2)
+        self.assertIn("2. Bh6 Nf6 3. d4", texts[0])
+        self.assertTrue(any("Partida 1" in warning for warning in result.warnings))
+
+    def test_following_game_is_converted(self):
+        _, texts = book_text(self.PGN)
+        self.assertIn("1. d4 d5", texts[1])
+
+    def test_original_text_reaches_docx(self):
+        if not app.HAS_DOCX:
+            self.skipTest("python-docx indisponivel")
+        result = app.convert_pgn(self.PGN)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            document_text = " ".join(paragraph.text for paragraph in app.Document(path).paragraphs)
+        self.assertIn("2. Bh6 Nf6 3. d4", document_text)
+
+
 if __name__ == "__main__":
     unittest.main()
