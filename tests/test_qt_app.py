@@ -1,0 +1,182 @@
+# -*- coding: utf-8 -*-
+"""Janela Qt de verdade, offscreen (F5): worker, botoes, cache, pasta de sessao, mensagens.
+
+So os dialogos sao substituidos: arquivo escolhido, caixas de mensagem e
+gravacao das preferencias do usuario.
+"""
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+try:
+    import pgn_qt_window
+except ImportError:  # PySide6 ausente
+    pgn_qt_window = None
+
+import PGN_para_Livro_PERFEITO8 as backend
+
+FEN_GAME = '[Event "Final"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 Kd4 *'
+BAD_GAME = '[Event "Ruim"]\n\n1. e4 e5 2. Bh6 *'
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class QtWindowTests(unittest.TestCase):
+    """Uma janela por classe: o QtWebEngine (Chromium) aborta o processo se
+    muitas janelas com QWebEngineView forem criadas e destruidas no mesmo
+    processo. Cada teste comeca com o estado da janela zerado."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._settings = mock.patch.object(pgn_qt_window.App, "save_user_settings")
+        cls._settings.start()
+        cls.app = pgn_qt_window.App(backend)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app.close_session()
+        cls._settings.stop()
+
+    def setUp(self):
+        patches = [
+            mock.patch.object(pgn_qt_window.QMessageBox, "information"),
+            mock.patch.object(pgn_qt_window.QMessageBox, "warning"),
+            mock.patch.object(pgn_qt_window.QMessageBox, "critical"),
+        ]
+        self.information, _warning, self.critical = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+        self.shown = []
+        show = mock.patch.object(pgn_qt_window.App, "show_result", lambda _self, message: self.shown.append(message))
+        show.start()
+        self.addCleanup(show.stop)
+        self.app.conversion_result = None
+        self.app._result_key = None
+        self.app.txt_pgn.setPlainText("")
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+
+    def finish(self):
+        self.assertTrue(self.app.worker.wait(60), "o worker nao terminou")
+        self.app.check_queue()
+
+    def process(self, pgn):
+        self.app.txt_pgn.setPlainText(pgn)
+        self.app.iniciar_processamento()
+        self.finish()
+
+    def export_docx(self):
+        path = os.path.join(self.folder.name, "livro.docx")
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")):
+            self.app.salvar_docx()
+        self.finish()
+        return path
+
+    def test_processing_runs_in_background_and_buttons_come_back(self):
+        self.app.txt_pgn.setPlainText(FEN_GAME)
+        self.app.iniciar_processamento()
+        self.assertTrue(self.app.processing_active or self.app.worker.wait(0))
+        self.assertTrue(all(not b.isEnabled() for b in self.app.action_buttons) or not self.app.processing_active)
+        self.finish()
+        self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
+        self.assertFalse(self.app.cancel_button.isEnabled())
+        self.assertEqual(self.app.status_lbl.text(), "Pronto: 1 partida(s).")
+        self.assertIn("Kd2", self.app.get_current_html_text())
+        self.assertEqual([m.title for m in self.shown], ["Sucesso"])
+
+    def test_buttons_are_disabled_while_a_task_runs(self):
+        import threading
+
+        gate = threading.Event()
+        self.app._start_job("Esperando...", lambda progress, cancel: gate.wait(5), lambda result: None)
+        self.assertTrue(all(not b.isEnabled() for b in self.app.action_buttons))
+        self.assertTrue(self.app.cancel_button.isEnabled())
+        self.app._start_job("Outra", lambda progress, cancel: None, lambda result: None)
+        self.information.assert_called_once()
+        self.assertIn("tarefa em andamento", self.information.call_args[0][2])
+        gate.set()
+        self.finish()
+        self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
+
+    def test_diagrams_go_to_the_session_folder_not_to_the_pgn_folder(self):
+        self.app.last_dir = self.folder.name
+        self.process(FEN_GAME)
+        self.assertEqual(os.listdir(self.folder.name), [])
+        self.assertTrue(os.listdir(os.path.join(self.app.session_dir, "Diagrams")))
+
+    def test_export_reuses_the_processed_book(self):
+        self.process(FEN_GAME)
+        with mock.patch.object(backend, "export_book", side_effect=AssertionError("converteu de novo")):
+            path = self.export_docx()
+        self.critical.assert_not_called()
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(os.listdir(self.folder.name), ["livro.docx"])
+        self.assertEqual(self.shown[-1].title, "Sucesso")
+
+    @unittest.skipUnless(backend.HAS_EPUB, "ebooklib indisponivel")
+    def test_epub_export_links_the_stylesheet_and_writes_only_the_book(self):
+        import zipfile
+
+        self.process(FEN_GAME)
+        path = os.path.join(self.folder.name, "livro.epub")
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")):
+            self.app.salvar_epub()
+        self.finish()
+        self.assertEqual(os.listdir(self.folder.name), ["livro.epub"])
+        with zipfile.ZipFile(path) as archive:
+            chapter = archive.read(next(n for n in archive.namelist() if n.endswith("/p1.xhtml"))).decode("utf-8")
+        self.assertIn("Kd2", chapter)
+        self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
+
+    def test_export_converts_again_when_the_text_changed(self):
+        self.process(FEN_GAME)
+        self.app.txt_pgn.setPlainText(FEN_GAME + "\n\n" + FEN_GAME)
+        with mock.patch.object(backend, "export_book", wraps=backend.export_book) as export_book:
+            self.export_docx()
+        export_book.assert_called_once()
+
+    def test_export_of_invalid_game_is_reported_with_warnings(self):
+        self.app.txt_pgn.setPlainText(BAD_GAME)
+        self.export_docx()
+        self.assertEqual(self.shown[-1].tone, "warning")
+        self.assertIn("Bh6", self.shown[-1].details)
+
+    def test_failed_task_is_reported_and_releases_the_buttons(self):
+        def broken(progress, cancel):
+            raise OSError("disco cheio")
+
+        self.app._start_job("Gravando...", broken, lambda result: None)
+        self.finish()
+        self.critical.assert_called_once()
+        self.assertIn("disco cheio", self.critical.call_args[0][2])
+        self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
+
+    def test_preview_reuses_the_session_folder(self):
+        self.process(FEN_GAME)
+        before = set(os.listdir(tempfile.gettempdir()))
+        with mock.patch.object(pgn_qt_window.webbrowser, "open") as open_browser:
+            self.app.preview()
+            self.app.preview()
+        self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
+        self.assertTrue(os.path.isfile(os.path.join(self.app.session_dir, "preview.html")))
+        self.assertEqual(open_browser.call_count, 2)
+
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class QtSessionCloseTests(unittest.TestCase):
+    def test_closing_removes_session_folders_and_stops_the_worker(self):
+        with mock.patch.object(pgn_qt_window.App, "save_user_settings"):
+            app = pgn_qt_window.App(backend)
+        app.worker.submit(lambda progress, cancel: None)
+        app.worker.wait(10)
+        folders = [app.session_dir, app.manual_diagram_root]
+        app.close_session()
+        self.assertEqual([os.path.exists(f) for f in folders], [False, False])
+        self.assertFalse(app.worker._thread.is_alive())
+
+
+if __name__ == "__main__":
+    unittest.main()

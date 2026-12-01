@@ -1,12 +1,10 @@
 import base64
 import json
 import os
-import queue
 import re
 import shutil
 import sys
 import tempfile
-import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -43,8 +41,12 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 
 try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    from .ui_messages import result_message, status_text
+    from .worker import BackgroundWorker
 except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    from ui_messages import result_message, status_text
+    from worker import BackgroundWorker
 
 
 VIEWER_LINE_CLICK_PREFIX = "CODEx_VIEWER_LINE:"
@@ -232,10 +234,17 @@ class App:
 
         self.blocks = None
         self.conversion_result = None
-        self.queue = queue.Queue()
-        self.cancel_event = threading.Event()
-        self.processing_active = False
-        self.preview_dir = None
+        # Chave das entradas que geraram conversion_result: exportar com as
+        # mesmas entradas reaproveita a conversao (M20).
+        self._result_key = None
+        # Uma unica thread de fundo para todo trabalho pesado (C4, C5).
+        self.worker = BackgroundWorker()
+        self._job_handlers = {}
+        self.action_buttons = []
+        # Pasta da sessao: diagramas da conversao e preview. Antes iam para a
+        # pasta do PGN (C1) e para um mkdtemp novo a cada preview (C3).
+        self.session_temp = tempfile.TemporaryDirectory(prefix="pgn_sessao_")
+        self.session_dir = self.session_temp.name
         self.manual_diagram_temp = tempfile.TemporaryDirectory(prefix="pgn_manual_diagrams_")
         self.manual_diagram_root = self.manual_diagram_temp.name
         self.html_viewer_dirty = False
@@ -257,7 +266,6 @@ class App:
         }
         self.user_settings = self.load_user_settings()
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
-        self.pgn_dir = self.last_dir
 
         self.html_viewer_timer = QTimer()
         self.html_viewer_timer.setSingleShot(True)
@@ -271,6 +279,7 @@ class App:
         self.queue_timer.timeout.connect(self.check_queue)
 
         self._build_ui()
+        self.qt_app.aboutToQuit.connect(self.close_session)
 
     def _build_ui(self):
         central = QWidget()
@@ -302,7 +311,9 @@ class App:
         buttons.append(("Salvar DOCX", self.salvar_docx, "#8e6e53"))
         buttons.append(("Salvar PDF", self.salvar_pdf, "#455a64"))
         for text, callback, color in buttons:
-            button_row.addWidget(self._make_button(text, callback, color))
+            button = self._make_button(text, callback, color)
+            self.action_buttons.append(button)
+            button_row.addWidget(button)
         self.cancel_button = self._make_button("Cancelar", self.cancelar_processamento, "#c0392b")
         self.cancel_button.setEnabled(False)
         button_row.addWidget(self.cancel_button)
@@ -564,7 +575,6 @@ class App:
         if not path:
             return
         self.last_dir = self.resolve_existing_dir(os.path.dirname(path) or path)
-        self.pgn_dir = self.last_dir
         self.save_user_settings()
 
     def initial_file_path(self, extension=""):
@@ -1104,7 +1114,7 @@ class App:
                 force_full_document=self.force_full_viewer_load,
             )
             self.viewer_last_mode = viewer_mode
-            base_url = QUrl.fromLocalFile(os.path.join(os.path.abspath(self.pgn_dir or "."), ""))
+            base_url = QUrl.fromLocalFile(os.path.join(os.path.abspath(self.session_dir), ""))
             self.on_viewer_zoom_changed(self.viewer_zoom_combo.currentIndex())
             self.html_view.setHtml(viewer_html, base_url)
         except Exception as exc:
@@ -1454,7 +1464,7 @@ class App:
             self.status_lbl.setText(f"Selecao: {chosen}/{total} partida(s).")
 
     def limpar_cache_diagramas(self):
-        diagram_dir = os.path.join(os.path.abspath(self.pgn_dir or "."), "Diagrams")
+        diagram_dir = os.path.join(self.session_dir, "Diagrams")
         removed = self.backend.chess_diagrams.clear_diagram_cache(diagram_dir)
         QMessageBox.information(
             self.window,
@@ -1463,108 +1473,137 @@ class App:
         )
         self.status_lbl.setText(f"Cache de diagramas limpo: {removed} arquivo(s).")
 
+    # ------------------------------------------------------------ trabalho em segundo plano
+
+    @property
+    def processing_active(self):
+        return self.worker.busy
+
+    def _conversion_key(self, texto):
+        options = self._conversion_options()
+        selection = options.get("selected_game_indexes")
+        return (
+            texto,
+            tuple(sorted(selection)) if selection is not None else None,
+            tuple(sorted((k, v) for k, v in options.items() if k != "selected_game_indexes")),
+        )
+
+    def set_busy(self, busy):
+        for button in self.action_buttons:
+            button.setEnabled(not busy)
+        self.cancel_button.setEnabled(busy)
+        if busy:
+            self.progress_bar.setRange(0, 0)
+        else:
+            self.progress_bar.setRange(0, 1)
+            self.progress_bar.setValue(1)
+
+    def _start_job(self, status, fn, on_done):
+        """Roda fn(progress, cancel_event) no worker; on_done(resultado) volta na thread da UI."""
+        if self.worker.busy:
+            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            return False
+        self.set_busy(True)
+        self.status_lbl.setText(status)
+        self._job_handlers[self.worker.submit(fn)] = on_done
+        self.queue_timer.start(100)
+        return True
+
+    def check_queue(self):
+        for kind, job_id, data in self.worker.drain():
+            if kind == "status":
+                self.status_lbl.setText(data)
+                continue
+            handler = self._job_handlers.pop(job_id, None)
+            self.set_busy(self.worker.busy)
+            if kind == "error":
+                self.status_lbl.setText("Falha na tarefa.")
+                QMessageBox.critical(self.window, "Erro", data)
+            elif handler is not None:
+                handler(data)
+        if not self.worker.busy and not self._job_handlers:
+            self.queue_timer.stop()
+
+    def show_result(self, message):
+        if message.tone == "info":
+            QMessageBox.information(self.window, message.title, message.text)
+            return
+        box = QMessageBox(QMessageBox.Warning, message.title, message.text, parent=self.window)
+        box.setDetailedText(message.details)
+        box.exec()
+
     def iniciar_processamento(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
             QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
             return
-
-        if self.processing_active:
-            QMessageBox.information(self.window, "Processamento", "Ja existe um processamento em andamento.")
+        if self.worker.busy:
+            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
             return
 
         self.blocks = None
         self.conversion_result = None
+        self._result_key = None
         self.set_html_text("")
-        self.cancel_event.clear()
-        self.processing_active = True
-        self.cancel_button.setEnabled(True)
-        self.progress_bar.setRange(0, 0)
-        self.status_lbl.setText("Processando...")
-        diagram_style = self.get_selected_diagram_style()
-        engine_options = self.get_engine_options()
         self.save_user_settings()
+        options = self._conversion_options()
+        key = self._conversion_key(texto)
+        output_dir = self.session_dir
 
-        threading.Thread(
-            target=self.backend.processar_pgn_worker,
-            args=(
-                texto,
-                self.queue,
-                self.pgn_dir,
-                diagram_style,
-                self.selected_game_indexes,
-                self.get_selected_exercise_mode(),
-                engine_options["engine_path"],
-                engine_options["engine_depth"],
-                engine_options["include_engine_analysis"],
-                self.cancel_event,
-            ),
-            daemon=True,
-        ).start()
-        self.queue_timer.start(100)
+        def convert(progress, cancel):
+            return self.backend.convert_pgn(
+                texto, output_dir=output_dir, progress_callback=progress, cancel_event=cancel, **options
+            )
+
+        self._start_job("Processando...", convert, lambda result: self._on_processing_done(result, key))
+
+    def _on_processing_done(self, result, key):
+        self.conversion_result = result
+        self._result_key = key
+        self.blocks = result.blocks
+        self.populate_game_navigation(result.summaries)
+        self.status_lbl.setText(status_text(result))
+        css_text = self.get_current_css_text() if self.css_user_modified else None
+        self.set_html_text(
+            self.backend.gerar_html_final(
+                self.blocks,
+                diagram_style=result.diagram_style,
+                css_text=css_text,
+                summaries=result.summaries,
+            )
+        )
+        self.show_result(result_message(result, "Sucesso", "Processamento concluído."))
 
     def cancelar_processamento(self):
-        if not self.processing_active:
+        if not self.worker.busy:
             return
-        self.cancel_event.set()
+        self.worker.cancel()
         self.cancel_button.setEnabled(False)
         self.status_lbl.setText("Cancelando ao fim da etapa atual...")
 
-    def check_queue(self):
-        try:
-            while True:
-                msg_type, data = self.queue.get_nowait()
-                if msg_type == "status":
-                    self.status_lbl.setText(data)
-                elif msg_type == "error":
-                    self.queue_timer.stop()
-                    self.processing_active = False
-                    self.cancel_button.setEnabled(False)
-                    self.progress_bar.setRange(0, 1)
-                    self.progress_bar.setValue(0)
-                    self.status_lbl.setText("Falha no processamento.")
-                    QMessageBox.critical(self.window, "Erro no Processamento", data)
-                    return
-                elif msg_type == "done":
-                    self.queue_timer.stop()
-                    self.processing_active = False
-                    self.cancel_button.setEnabled(False)
-                    self.conversion_result = data
-                    self.blocks = data.blocks
-                    self.populate_game_navigation(data.summaries)
-                    self.progress_bar.setRange(0, 1)
-                    self.progress_bar.setValue(1)
-                    warning_suffix = f" ({len(data.warnings)} aviso(s))" if data.warnings else ""
-                    self.status_lbl.setText(
-                        f"Pronto! {len(self.blocks)} partidas convertidas.{warning_suffix}"
-                    )
-                    css_text = self.get_current_css_text() if self.css_user_modified else None
-                    full_html = self.backend.gerar_html_final(
-                        self.blocks,
-                        diagram_style=data.diagram_style,
-                        css_text=css_text,
-                        summaries=data.summaries,
-                    )
-                    self.set_html_text(full_html)
-                    if data.warnings:
-                        QMessageBox.warning(
-                            self.window,
-                            "Processamento concluido com avisos",
-                            "\n".join(data.warnings[:10]),
-                        )
-                    else:
-                        QMessageBox.information(self.window, "Sucesso", "Processamento concluido com sucesso!")
-                    return
-        except queue.Empty:
-            return
-        except Exception as exc:
-            self.queue_timer.stop()
-            self.processing_active = False
-            self.cancel_button.setEnabled(False)
-            self.progress_bar.setRange(0, 1)
-            self.progress_bar.setValue(0)
-            self.status_lbl.setText("Falha no processamento.")
-            QMessageBox.critical(self.window, "Erro no Processamento", str(exc))
+    def _export(self, texto, path, writer, label):
+        """Grava path no worker; reaproveita a conversao se as entradas nao mudaram."""
+        key = self._conversion_key(texto)
+        cached = self.conversion_result if key == self._result_key else None
+        options = self._conversion_options()
+
+        def export(progress, cancel):
+            if cached is not None:
+                writer(path, cached)
+                return cached
+            return self.backend.export_book(texto, path, writer, **options)
+
+        self._start_job(
+            f"Gerando {label}...",
+            export,
+            lambda result: self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}")),
+        )
+
+    def close_session(self):
+        """Encerra o worker e apaga as pastas temporarias da sessao (C3, M21)."""
+        self.worker.shutdown()
+        for temp in (self.session_temp, self.manual_diagram_temp):
+            temp.cleanup()
 
     def preview(self):
         if not self.txt_html.toPlainText().strip():
@@ -1572,8 +1611,7 @@ class App:
             return
 
         try:
-            self.preview_dir = tempfile.mkdtemp(prefix="pgn_preview_")
-            html_path = os.path.join(self.preview_dir, "preview.html")
+            html_path = os.path.join(self.session_dir, "preview.html")
             self.write_current_html_bundle(html_path)
             webbrowser.open("file://" + html_path)
         except Exception as exc:
@@ -1614,19 +1652,10 @@ class App:
             return
         self.remember_file_dir(arq)
 
-        try:
-            css_text = self.get_current_css_text()
-            result = self.backend.export_book(
-                texto,
-                arq,
-                lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text),
-                **self._conversion_options(),
-            )
-            self.conversion_result = result
-            self.blocks = result.blocks
-            QMessageBox.information(self.window, "Sucesso", f"EPUB criado: {arq}")
-        except Exception as exc:
-            QMessageBox.critical(self.window, "Erro EPUB", str(exc))
+        css_text = self.get_current_css_text()
+        self._export(
+            texto, arq, lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text), "EPUB"
+        )
 
     def salvar_docx(self):
         if not self.backend.HAS_DOCX:
@@ -1655,15 +1684,7 @@ class App:
         if not arq:
             return
         self.remember_file_dir(arq)
-        try:
-            result = self.backend.export_book(
-                texto, arq, self.backend.write_docx_file, **self._conversion_options()
-            )
-            self.conversion_result = result
-            self.blocks = result.blocks
-            QMessageBox.information(self.window, "Sucesso", f"DOCX criado: {arq}")
-        except Exception as exc:
-            QMessageBox.critical(self.window, "Erro DOCX", str(exc))
+        self._export(texto, arq, self.backend.write_docx_file, "DOCX")
 
     def salvar_pdf(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -1680,17 +1701,10 @@ class App:
         if not arq:
             return
         self.remember_file_dir(arq)
-        try:
-            css_text = self.get_current_css_text() if self.css_user_modified else None
-            self.backend.export_book(
-                texto,
-                arq,
-                lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text),
-                **self._conversion_options(),
-            )
-            QMessageBox.information(self.window, "Sucesso", f"PDF criado: {arq}")
-        except Exception as exc:
-            QMessageBox.critical(self.window, "Erro PDF", str(exc))
+        css_text = self.get_current_css_text() if self.css_user_modified else None
+        self._export(
+            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text), "PDF"
+        )
 
     def load_css_file(self):
         arq, _ = QFileDialog.getOpenFileName(
