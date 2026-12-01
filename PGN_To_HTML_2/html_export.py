@@ -457,6 +457,7 @@ def gerar_html_final(
     summaries=None,
     css_preset="classic",
     timestamp=True,
+    title="Livro de Xadrez",
 ):
     """Documento HTML do livro. timestamp=False omite a data de geracao (RNF-05)."""
     css_text = css_text if css_text is not None else build_css(
@@ -472,11 +473,11 @@ def gerar_html_final(
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>Livro de Xadrez</title>{css_tag}</head><body>{content}{rodape}</body></html>'
+        f'<title>{_escape_html(title)}</title>{css_tag}</head><body>{content}{rodape}</body></html>'
     )
 
 
-def write_html_bundle(html_path, conversion_result, timestamp=True):
+def write_html_bundle(html_path, conversion_result, timestamp=True, title="Livro de Xadrez"):
     output_dir = os.path.dirname(html_path)
     font_href = chess_diagrams.get_diagram_font_href(conversion_result.diagram_style)
     if chess_diagrams.uses_merida_style(conversion_result.diagram_style):
@@ -488,6 +489,7 @@ def write_html_bundle(html_path, conversion_result, timestamp=True):
                 conversion_result.blocks,
                 css_externo=True,
                 timestamp=timestamp,
+                title=title,
                 diagram_style=conversion_result.diagram_style,
                 font_href=font_href,
                 summaries=conversion_result.summaries,
