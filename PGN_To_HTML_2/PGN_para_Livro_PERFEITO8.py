@@ -423,18 +423,15 @@ class GameHtmlBuilder:
         self.diagram_assets = []
         self.warnings = []
         self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
-        self.diagram_counter = 0
         self.move_analyses = analyses_by_ply(move_analyses)
     
     def render_diagram_block(self, fen, output_dir, base_name, game_idx, warning_label):
-        self.diagram_counter += 1
         diagram_folder = os.path.join(output_dir, "Diagrams")
         try:
             diagram_result = chess_diagrams.render_diagram_html(
                 fen,
                 output_dir=diagram_folder,
                 base_name=base_name,
-                idx=self.diagram_counter,
                 size=360,
                 style=self.diagram_style,
                 web_root=output_dir,
@@ -552,7 +549,6 @@ class GameHtmlBuilder:
         self.exercises = []
         self.diagram_assets = []
         self.warnings = []
-        self.diagram_counter = 0
 
         # --- Cabeçalho ---
         headers = game.headers
