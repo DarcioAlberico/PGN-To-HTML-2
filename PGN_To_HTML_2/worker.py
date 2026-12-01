@@ -23,7 +23,7 @@ class BackgroundWorker:
     def __init__(self):
         self._jobs = queue.Queue()
         self._events = queue.Queue()
-        self._ids = itertools.count(1)
+        self._ids = itertools.count()
         self._lock = threading.Lock()
         self._pending = 0
         self._thread = None

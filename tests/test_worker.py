@@ -97,5 +97,24 @@ class WorkerTests(unittest.TestCase):
         self.assertIn(("done", job, "de novo"), self.worker.drain())
 
 
+class WorkerProcessExitTests(unittest.TestCase):
+    def test_stuck_task_does_not_keep_the_program_alive(self):
+        """A janela fechou: o processo termina mesmo com uma tarefa presa."""
+        import os
+        import subprocess
+        import sys
+
+        project = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "PGN_To_HTML_2")
+        script = (
+            "import sys, threading; sys.path.insert(0, sys.argv[1]);"
+            "from worker import BackgroundWorker; w = BackgroundWorker();"
+            "w.submit(lambda progress, cancel: threading.Event().wait());"
+            "w.wait(0.2); print('saiu')"
+        )
+        completed = subprocess.run([sys.executable, "-c", script, project], capture_output=True, text=True, timeout=20)
+        self.assertEqual(completed.stdout.strip(), "saiu")
+        self.assertEqual(completed.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

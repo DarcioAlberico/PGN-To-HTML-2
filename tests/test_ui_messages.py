@@ -32,6 +32,11 @@ class ResultMessageTests(unittest.TestCase):
         self.assertEqual(len(result.warnings), 2)
         self.assertIn("Veja a lista completa em Detalhes.", message.text)
 
+    def test_warnings_without_invalid_games_are_not_plain_success(self):
+        message = result_message(converter.convert_pgn("Texto solto.\n\n" + GOOD), "Sucesso", "Pronto")
+        self.assertEqual((message.tone, message.title), ("warning", "Concluído com avisos"))
+        self.assertIn("2 partida(s), 1 aviso(s).", message.text)
+
     def test_status_line_counts_games_errors_and_warnings(self):
         self.assertEqual(status_text(converter.convert_pgn(GOOD)), "Pronto: 2 partida(s).")
         self.assertEqual(
