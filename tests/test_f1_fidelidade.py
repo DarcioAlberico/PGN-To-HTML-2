@@ -221,5 +221,15 @@ class DocxExportTests(unittest.TestCase):
             self.assertEqual(os.listdir(directory), ["livro.docx"])
 
 
+class MeridaPngTests(unittest.TestCase):
+    def test_failure_message_names_the_qt_cause(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             mock.patch.object(chess_diagrams, "render_merida_diagram_png_qt", side_effect=RuntimeError("qt-quebrado")), \
+             mock.patch.object(chess_diagrams, "Image", None):
+            with self.assertRaises(RuntimeError) as raised:
+                chess_diagrams.render_merida_diagram_png("!\"#", os.path.join(directory, "x.png"))
+        self.assertIn("qt-quebrado", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
