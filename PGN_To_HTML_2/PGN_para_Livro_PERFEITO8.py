@@ -27,6 +27,7 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     from . import chess_diagrams
     from .engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
+    from .nags import NAG_MAP, get_nag_symbol
     from .html_export import (
         CSS,
         build_css,
@@ -44,6 +45,7 @@ except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     import chess_diagrams
     from engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
+    from nags import NAG_MAP, get_nag_symbol
     from html_export import (
         CSS,
         build_css,
@@ -357,60 +359,10 @@ def strip_engine_commands(comment):
 def clean_control_markers(comment):
     return strip_exercise_marker(strip_diagram_marker(strip_engine_commands(comment)))
 
-# Mapa de NAGs (Numeric Annotation Glyphs) para símbolos.
-# NAG sem símbolo aparece como "$n": nenhuma anotação some do livro.
-NAG_MAP = {
-    0: "",   # Anotação nula
-    1: "!",
-    2: "?",
-    3: "‼",
-    4: "⁇",
-    5: "!?",
-    6: "?!",
-    7: "□",  # Lance único
-    8: "□",  # Lance único
-    10: "=",  # Posição igual
-    11: "=",
-    12: "=",
-    13: "∞",  # Posição pouco clara
-    14: "⩲",
-    15: "⩱",
-    16: "±",
-    17: "∓",
-    18: "+-",
-    19: "-+",
-    20: "+-",  # Vantagem decisiva (esmagadora)
-    21: "-+",
-    22: "⨀",  # Zugzwang
-    23: "⨀",
-    26: "○",  # Vantagem de espaço
-    27: "○",
-    32: "⟳",  # Desenvolvimento
-    33: "⟳",
-    36: "↑",  # Iniciativa
-    37: "↑",
-    40: "→",  # Ataque
-    41: "→",
-    44: "⯹",  # Compensação
-    132: "⇆",  # Contrajogo
-    133: "⇆",
-    138: "⨁",  # Apuro de tempo
-    139: "⨁",
-    140: "∆",  # Com a ideia
-    141: "∇",  # Dirigido contra
-    142: "⌓",  # Melhor é
-    146: "N",  # Novidade
-}
-
-
 def _comment_tokens(raw_comment):
     """Comentário pronto para a linha de variante: [] se não sobrar texto visível."""
     cleaned = clean_control_markers(raw_comment) if raw_comment else ""
     return [f'<span class="cmt">{_escape_html(cleaned)}</span>'] if cleaned else []
-
-
-def get_nag_symbol(nag_int):
-    return NAG_MAP.get(nag_int, f"${nag_int}")
 
 
 # ====================== WALKER DE JOGO (Visitor Pattern) ======================
