@@ -30,6 +30,7 @@ try:
         Variation,
         VarMove,
         VarNested,
+        InlineComment,
         _escape_html,
         _generate_analysis_links,
         _heading_html,
@@ -58,6 +59,7 @@ except ImportError:
         Variation,
         VarMove,
         VarNested,
+        InlineComment,
         _escape_html,
         _generate_analysis_links,
         _heading_html,
@@ -148,6 +150,9 @@ def _heading_from_headers(idx, headers, default="?"):
     )
 
 
+# Comentarios ate este tamanho ficam no paragrafo de lances (decisao de F6).
+INLINE_COMMENT_MAX = 120
+
 INVALID_GAME_NOTICE = "Esta partida tem erro de PGN. O texto original foi preservado abaixo."
 
 
@@ -234,9 +239,11 @@ class GameRenderer:
     avisos voltam em RenderedGame.
     """
 
-    def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None):
+    def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None,
+                 inline_comment_max=INLINE_COMMENT_MAX):
         self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
         self.move_analyses = analyses_by_ply(move_analyses)
+        self.inline_comment_max = inline_comment_max
 
     def render(self, game, idx, output_dir="Diagrams"):
         self._out = RenderedGame(html="")
@@ -264,19 +271,33 @@ class GameRenderer:
 
     def _render_mainline(self, moves):
         buffer = []
+        needs_number = True  # pretas recebem "N..." no inicio e depois de comentario, diagrama ou variante
         for position, move in enumerate(moves):
             if move.starting_comment:  # B14: comentario guardado antes do lance
+                needs_number = self._add_comment(buffer, move.starting_comment)
+            buffer.append(self._mainline_token(move, needs_number=needs_number or not buffer))
+            needs_number = False
+            if move.comment:
+                needs_number = self._add_comment(buffer, move.comment)
+            if move.wants_diagram or move.exercise_question is not None:
                 self._flush(buffer)
-                self._elements.append(Comment(move.starting_comment))
-            buffer.append(self._mainline_token(move, needs_number=not buffer))
-            if move.raw_comment:
-                self._flush(buffer)
-                self._render_comment_block(move, moves[position + 1] if position + 1 < len(moves) else None)
+                self._render_position_blocks(move, moves[position + 1] if position + 1 < len(moves) else None)
+                needs_number = True
             if move.variations:
                 self._flush(buffer)
                 for line in move.variations:
                     self._elements.append(Variation(tuple(variation_items(line))))
+                needs_number = True
         self._flush(buffer)
+
+    def _add_comment(self, buffer, text):
+        """Comentario curto fica no paragrafo de lances; o longo ganha paragrafo proprio."""
+        if len(text) <= self.inline_comment_max:
+            buffer.append(InlineComment(text))
+        else:
+            self._flush(buffer)
+            self._elements.append(Comment(text))
+        return True
 
     def _mainline_token(self, move, needs_number):
         return MoveToken(_move_token(move, needs_number) + _nag_symbols(move), self.move_analyses.get(move.ply))
@@ -286,9 +307,7 @@ class GameRenderer:
             self._elements.append(Moves(tuple(buffer)))
             buffer.clear()
 
-    def _render_comment_block(self, move, next_move):
-        if move.comment:
-            self._elements.append(Comment(move.comment))
+    def _render_position_blocks(self, move, next_move):
         if move.wants_diagram:
             self._append_diagram(
                 move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama apos o lance {move.move_number}"

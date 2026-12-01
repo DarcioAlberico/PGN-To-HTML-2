@@ -93,6 +93,53 @@ class DiagramCaptionTests(unittest.TestCase):
         self.assertTrue(paragraphs[picture + 1].runs[0].italic)
 
 
+def paragraphs(block):
+    return [
+        (cls, re.sub(r"\s+", " ", html_module.unescape(re.sub(r"<[^>]+>", " ", inner))).strip())
+        for cls, inner in re.findall(r'<p class="(mainline|comment|variant)"[^>]*>(.*?)</p>', block, re.S)
+    ]
+
+
+class InlineCommentTests(unittest.TestCase):
+    def test_short_comment_stays_in_the_move_paragraph(self):
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {bom lance} 1... e5 2. Nf3 *').blocks[0]
+        self.assertEqual(paragraphs(block), [("mainline", "1. e4 bom lance 1... e5 2. Nf3")])
+        self.assertIn('<span class="cmt">bom lance</span>', block)
+
+    def test_long_comment_keeps_its_own_paragraph(self):
+        long_text = "uma ideia " * 13  # 130 caracteres
+        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{long_text}}} 1... e5 *').blocks[0]
+        self.assertEqual([cls for cls, _ in paragraphs(block)], ["mainline", "comment", "mainline"])
+
+    def test_comment_of_exactly_120_characters_is_inline(self):
+        text = "x" * 120
+        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{text}}} 1... e5 *').blocks[0]
+        self.assertEqual([cls for cls, _ in paragraphs(block)], ["mainline"])
+
+    def test_clock_only_comment_does_not_break_the_paragraph(self):
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {[%clk 0:05:00]} e5 2. Nf3 *').blocks[0]
+        self.assertEqual(paragraphs(block), [("mainline", "1. e4 e5 2. Nf3")])
+
+    def test_short_comment_with_diagram_closes_the_paragraph_after_the_text(self):
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {Centro #diagram} e5 *').blocks[0]
+        self.assertEqual(paragraphs(block), [("mainline", "1. e4 Centro"), ("mainline", "1... e5")])
+        self.assertLess(block.index("Centro"), block.index("<img"))
+
+    def test_short_comment_before_a_move_is_inline_too(self):
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 ({so isto}) {e mais} 1... e5 *').blocks[0]
+        self.assertEqual(paragraphs(block)[0], ("mainline", "1. e4 so isto e mais 1... e5"))
+
+    @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
+    def test_docx_inline_comment_is_italic_inside_the_move_paragraph(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, app.convert_pgn('[Event "C"]\n\n1. e4 {bom} 1... e5 *', output_dir=directory))
+            paragraph = next(p for p in app.Document(path).paragraphs if p.text.startswith("1. e4"))
+        self.assertEqual(paragraph.text, "1. e4 bom 1... e5")
+        self.assertEqual([(run.text, bool(run.italic)) for run in paragraph.runs if run.text.strip()],
+                         [("1. e4", False), ("bom", True), ("1... e5", False)])
+
+
 @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
 class DocxHeadingTests(unittest.TestCase):
     def test_docx_has_the_extra_header_line(self):

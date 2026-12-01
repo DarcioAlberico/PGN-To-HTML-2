@@ -10,7 +10,7 @@ dos nomes de classes CSS.
 import html
 import urllib.parse
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional
 
 
 # ---------------------------------------------------------------- elementos
@@ -56,8 +56,15 @@ class MoveToken:
 
 
 @dataclass(frozen=True)
+class InlineComment:
+    """Comentário curto dentro do parágrafo de lances."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Moves:
-    tokens: Tuple[MoveToken, ...]
+    tokens: tuple  # MoveToken | InlineComment
 
 
 @dataclass(frozen=True)
@@ -205,11 +212,14 @@ def _heading_html(heading):
     return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{lines}</div>'
 
 
+def _move_token_html(token):
+    if isinstance(token, InlineComment):
+        return f'<span class="cmt">{_escape_html(token.text)}</span>'
+    return token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
+
+
 def _moves_html(moves):
-    return '<p class="mainline">' + " ".join(
-        token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
-        for token in moves.tokens
-    ) + "</p>"
+    return '<p class="mainline">' + " ".join(_move_token_html(token) for token in moves.tokens) + "</p>"
 
 
 _HTML = {

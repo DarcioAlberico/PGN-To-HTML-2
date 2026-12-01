@@ -19,6 +19,7 @@ try:
         Exercise,
         Figure,
         Heading,
+        InlineComment,
         Moves,
         Notice,
         Result,
@@ -37,6 +38,7 @@ except ImportError:
         Exercise,
         Figure,
         Heading,
+        InlineComment,
         Moves,
         Notice,
         Result,
@@ -207,11 +209,15 @@ class DocxWriter:
         self._text("comment", comment.text, italic=True)
 
     def _write_moves(self, moves):
-        tokens = []
-        for token in moves.tokens:
-            label = badge_label(token.analysis)
-            tokens.append(token.text + (f" {label}" if label else ""))
-        self._text("mainline", " ".join(tokens))
+        paragraph = self._paragraph("mainline")
+        for position, token in enumerate(moves.tokens):
+            if position:
+                paragraph.add_run(" ")
+            if isinstance(token, InlineComment):
+                paragraph.add_run(_flat(token.text)).italic = True
+            else:
+                label = badge_label(token.analysis)
+                paragraph.add_run(token.text + (f" {label}" if label else ""))
 
     def _write_variation(self, variation):
         self._text("variant", f"({variation_plain_text(variation.items)})", italic=True)

@@ -3,8 +3,7 @@
 []
 [align=1 negrito] (1)
 [align=1] Marcadores
-[] 1. e4
-[recuo=0.25 italico] Centro
+[italico] 1. e4 Centro
 [align=1 fonte=Chess Merida] !""""""""#⏎$tMvWlVmT%⏎$OoOoOoOo%⏎$ + + + +%⏎$+ + + + %⏎$ + +p+ +%⏎$+ + + + %⏎$pPpP PpP%⏎$RnBqKbNr%⏎/(((((((()
 [align=1 italico] Pretas jogam
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR_b_KQkq_-_0_1 | Chess.com: https://www.chess.com/analysis?fen=rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR%20b%20KQkq%20-%200%201

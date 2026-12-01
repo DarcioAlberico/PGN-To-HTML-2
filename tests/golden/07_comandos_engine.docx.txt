@@ -3,9 +3,5 @@
 []
 [align=1 negrito] (1)
 [align=1] Comandos
-[] 1. e4
-[] 1... e5
-[recuo=0.25 italico] Simetria.
-[] 2. Nf3
-[recuo=0.25 italico] [%foo bar] Mantido.
+[italico] 1. e4 e5 Simetria. 2. Nf3 [%foo bar] Mantido.
 [align=1 italico] Gerado em <data>
