@@ -843,6 +843,25 @@ def render_invalid_game(game, idx, source):
     )
 
 
+def read_pgn_file(path):
+    """Lê um arquivo PGN sem descartar caracteres.
+
+    Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
+    codificação comum de exportações antigas (ChessBase, Fritz), e devolve
+    um aviso para o usuário conferir os acentos. Retorna (texto, aviso|None).
+    """
+    with open(path, "rb") as file_obj:
+        data = file_obj.read()
+    try:
+        return data.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        warning = (
+            f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
+            "Confira os acentos dos nomes e comentários."
+        )
+        return data.decode("cp1252", errors="replace"), warning
+
+
 def _game_to_pgn_text(game):
     try:
         exporter = chess.pgn.StringExporter(headers=True, variations=True, comments=True)
@@ -2568,9 +2587,11 @@ class LegacyTkApp:
             self.remember_file_dir(arq)
             self.txt_pgn.delete("1.0", "end")
             try:
-                with open(arq, "r", encoding="utf-8", errors="ignore") as f:
-                    self.txt_pgn.insert("1.0", f.read())
+                text, warning = read_pgn_file(arq)
+                self.txt_pgn.insert("1.0", text)
                 self.status_lbl.config(text=f"Arquivo carregado: {os.path.basename(arq)}")
+                if warning:
+                    messagebox.showwarning("Codificação do arquivo", warning)
             except Exception as e:
                 messagebox.showerror("Erro", f"Não foi possível ler o arquivo: {e}")
 

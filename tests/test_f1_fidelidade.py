@@ -162,5 +162,24 @@ class EpubTests(unittest.TestCase):
             self.assertIn(os.path.normpath(os.path.join(css_dir, url)).replace("\\", "/"), names)
 
 
+class ReadPgnFileTests(unittest.TestCase):
+    def _read(self, data):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "x.pgn")
+            with open(path, "wb") as file_obj:
+                file_obj.write(data)
+            return app.read_pgn_file(path)
+
+    def test_utf8_with_bom_reads_without_warning(self):
+        text, warning = self._read("﻿[White \"Ló\"]".encode("utf-8"))
+        self.assertEqual(text, '[White "Ló"]')
+        self.assertIsNone(warning)
+
+    def test_windows_1252_is_decoded_with_warning(self):
+        text, warning = self._read('[White "Ló"]'.encode("cp1252"))
+        self.assertEqual(text, '[White "Ló"]')
+        self.assertIn("Windows-1252", warning)
+
+
 if __name__ == "__main__":
     unittest.main()

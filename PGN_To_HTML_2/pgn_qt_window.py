@@ -1289,9 +1289,11 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            with open(arq, "r", encoding="utf-8", errors="ignore") as file_obj:
-                self.txt_pgn.setPlainText(file_obj.read())
+            text, warning = self.backend.read_pgn_file(arq)
+            self.txt_pgn.setPlainText(text)
             self.status_lbl.setText(f"Arquivo carregado: {os.path.basename(arq)}")
+            if warning:
+                QMessageBox.warning(self.window, "Codificação do arquivo", warning)
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro", f"Nao foi possivel ler o arquivo: {exc}")
 
