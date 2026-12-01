@@ -1,0 +1,9 @@
+[align=1 negrito] Sumario
+[] 1. A & B - \"C\" | <script>alert(1)</script> - <b>X</b>
+[]
+[align=1 negrito] (1) A & B – \"C\"
+[align=1] <script>alert(1)</script>
+[] 1. e4
+[recuo=0.25 italico] <img src=x onerror=alert(1)> & "aspas"
+[] 1... e5
+[] <b>X</b>

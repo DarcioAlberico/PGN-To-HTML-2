@@ -1,0 +1,8 @@
+[align=1 negrito] Sumario
+[] 1. Lópes - Gonçalves | Codificacao
+[]
+[align=1 negrito] (1) Lópes – Gonçalves
+[align=1] Codificacao
+[] 1. e4
+[recuo=0.25 italico] Ótimo começo.
+[] 1... e5

@@ -1,0 +1,7 @@
+[Event "Invalida"]
+
+1. e4 e5 2. Bh6 Nf6 3. d4 *
+
+[Event "Valida"]
+
+1. d4 d5 *

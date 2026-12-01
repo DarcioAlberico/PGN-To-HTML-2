@@ -1,0 +1,3 @@
+[Event "Comandos"]
+
+1. e4 { [%clk 0:05:00] [%eval 0.25] } 1... e5 { [%clk 0:04:58] Simetria. } 2. Nf3 { [%csl Ge4] [%cal Gf3e5] [%foo bar] Mantido. } *
