@@ -79,14 +79,52 @@ def _clean_header_value(value):
     return cleaned
 
 
-def heading_for(idx, white, black, event, site, date, eco=""):
-    players = [name for name in (_clean_header_value(white), _clean_header_value(black)) if name]
+_PGN_DATE = re.compile(r"(\d{4}|\?{4})\.(\d{2}|\?\?)\.(\d{2}|\?\?)")
+
+
+def format_pgn_date(raw):
+    """Data PGN para o leitor: 23/03/2026, 03/1999, 1858; desconhecida some."""
+    cleaned = _clean_header_value(raw)
+    match = _PGN_DATE.fullmatch(cleaned)
+    if not match:
+        return cleaned
+    year, month, day = (None if "?" in part else part for part in match.groups())
+    if not year:
+        return ""
+    if not month:
+        return year
+    return f"{day}/{month}/{year}" if day else f"{month}/{year}"
+
+
+def _player(name, elo):
+    name = _clean_header_value(name)
+    elo = _clean_header_value(elo)
+    if not name:
+        return ""
+    return f"{name} ({elo})" if elo and elo != "0" else name
+
+
+def heading_for(idx, white, black, event, site, date, eco="", round_="", white_elo="", black_elo="",
+                opening="", annotator=""):
+    players = [p for p in (_player(white, white_elo), _player(black, black_elo)) if p]
     title = f"({idx}) " + " – ".join(players) if players else f"({idx})"
     clean_eco = _clean_header_value(eco)
     if clean_eco:
         title += f" [{clean_eco}]"
-    info = " • ".join(part for part in map(_clean_header_value, (event, site, date)) if part)
-    return Heading(title=title, info=info)
+    clean_round = _clean_header_value(round_)
+    info_parts = (
+        _clean_header_value(event),
+        _clean_header_value(site),
+        f"Rodada {clean_round}" if clean_round else "",
+        format_pgn_date(date),
+    )
+    clean_annotator = _clean_header_value(annotator)
+    extra_parts = (_clean_header_value(opening), f"Anotador: {clean_annotator}" if clean_annotator else "")
+    return Heading(
+        title=title,
+        info=" • ".join(part for part in info_parts if part),
+        extra=" • ".join(part for part in extra_parts if part),
+    )
 
 
 def _build_header_html(idx, white, black, event, site, date, eco=""):
@@ -102,6 +140,11 @@ def _heading_from_headers(idx, headers, default="?"):
         site=headers.get("Site", default),
         date=headers.get("Date", "????" if default else ""),
         eco=headers.get("ECO", ""),
+        round_=headers.get("Round", ""),
+        white_elo=headers.get("WhiteElo", ""),
+        black_elo=headers.get("BlackElo", ""),
+        opening=headers.get("Opening", ""),
+        annotator=headers.get("Annotator", ""),
     )
 
 

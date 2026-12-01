@@ -2,7 +2,7 @@
 [] 1. Morphy, Paul - Duke Karl / Count Isouard [C41] | Paris - Paris FRA - 1858.??.?? - 1-0
 []
 [align=1 negrito] (1) Morphy, Paul – Duke Karl / Count Isouard [C41]
-[align=1] Paris • Paris FRA • 1858.??.??
+[align=1] Paris • Paris FRA • 1858
 [recuo=0.25 italico] Comentarios do corpus de teste.
 [] 1. e4 e5 2. Nf3 d6 3. d4 Bg4?!
 [recuo=0.25 italico] Prende o cavalo cedo demais.

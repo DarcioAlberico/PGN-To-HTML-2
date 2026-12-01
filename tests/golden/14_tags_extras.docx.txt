@@ -1,8 +1,9 @@
 [align=1 negrito] Sumario
 [] 1. Ana - Bia [C20] | Torneio - Sao Paulo - 1999.??.?? - 1/2-1/2
 []
-[align=1 negrito] (1) Ana – Bia [C20]
-[align=1] Torneio • Sao Paulo • 1999.??.??
+[align=1 negrito] (1) Ana (2400) – Bia (2350) [C20]
+[align=1] Torneio • Sao Paulo • Rodada 3 • 1999
+[align=1] Abertura do Peao do Rei • Anotador: Corpus
 [] 1. e4 e5
 [] 1/2-1/2
 [align=1 italico] Gerado em <data>

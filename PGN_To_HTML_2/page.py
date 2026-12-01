@@ -18,7 +18,8 @@ from typing import Optional, Tuple
 @dataclass(frozen=True)
 class Heading:
     title: str
-    info: str = ""  # partes já unidas por " • "
+    info: str = ""  # evento, local, rodada e data, já unidos por " • "
+    extra: str = ""  # abertura e anotador
 
 
 @dataclass(frozen=True)
@@ -199,8 +200,8 @@ def _exercise_html(exercise):
 
 
 def _heading_html(heading):
-    info_html = f'<div class="info">{_escape_html(heading.info)}</div>' if heading.info else ""
-    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{info_html}</div>'
+    lines = "".join(f'<div class="info">{_escape_html(line)}</div>' for line in (heading.info, heading.extra) if line)
+    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{lines}</div>'
 
 
 def _moves_html(moves):

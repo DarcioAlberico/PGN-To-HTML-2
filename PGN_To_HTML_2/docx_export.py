@@ -149,8 +149,9 @@ class DocxWriter:
 
     def _write_heading(self, heading):
         self._text("header_title", heading.title, bold=True)
-        if heading.info:
-            self._text("header_info", heading.info)
+        for line in (heading.info, heading.extra):
+            if line:
+                self._text("header_info", line)
 
     def _write_figure(self, figure):
         if figure.png_path:
