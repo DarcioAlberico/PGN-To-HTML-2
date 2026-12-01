@@ -13,6 +13,7 @@ import chess
 import chess.engine
 
 import PGN_para_Livro_PERFEITO8 as app
+import converter
 
 TWO_GAMES = '[Event "A"]\n\n1. e4 e5 *\n\n[Event "B"]\n\n1. d4 d5 *'
 
@@ -74,7 +75,7 @@ class CompatibilityFallbackTests(unittest.TestCase):
 
     def test_failure_of_the_fallback_names_the_game(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")), \
-             mock.patch.object(app, "fallback_parse_game", side_effect=OSError("disco")):
+             mock.patch.object(converter, "fallback_parse_game", side_effect=OSError("disco")):
             with self.assertRaises(RuntimeError) as raised:
                 app.convert_pgn(TWO_GAMES)
         self.assertIn("Falha ao processar a partida 1", str(raised.exception))
