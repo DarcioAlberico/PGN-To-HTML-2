@@ -10,6 +10,7 @@ import threading
 import webbrowser
 import tempfile
 import queue
+import html
 import io
 import json
 from datetime import datetime
@@ -110,11 +111,8 @@ except ImportError:
 # ====================== FUNÇÕES AUXILIARES ======================
 
 def _escape_html(s):
-    if not s: return ""
-    s = s.replace("&", "&amp;")
-    s = s.replace("<", "&lt;")
-    s = s.replace(">", "&gt;")
-    return s
+    """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
+    return html.escape(s or "", quote=True)
 
 def _generate_analysis_links(fen):
     """Gera HTML dos botões de análise para uma FEN."""
@@ -688,7 +686,9 @@ class GameHtmlBuilder:
         # Resultado
         res = headers.get("Result", "*")
         if res != "*":
-             self.html_parts.append(f'<p class="mainline" style="font-weight:bold; text-align:right">{res}</p>')
+            self.html_parts.append(
+                f'<p class="mainline" style="font-weight:bold; text-align:right">{_escape_html(res)}</p>'
+            )
 
         return f'<section id="game-{idx}" class="game">\n' + "\n".join(self.html_parts) + "\n</section>"
 
