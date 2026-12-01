@@ -844,18 +844,21 @@ def read_pgn_file(path):
 
     Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
     codificação comum de exportações antigas (ChessBase, Fritz), e devolve
-    um aviso para o usuário conferir os acentos. Retorna (texto, aviso|None).
+    um aviso para o usuário conferir os acentos. Quebras de linha CRLF/CR
+    viram "\\n", como em modo texto: o texto original de uma partida inválida
+    é preservado sem linhas em branco duplicadas. Retorna (texto, aviso|None).
     """
     with open(path, "rb") as file_obj:
         data = file_obj.read()
     try:
-        return data.decode("utf-8-sig"), None
+        text, warning = data.decode("utf-8-sig"), None
     except UnicodeDecodeError:
         warning = (
             f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
             "Confira os acentos dos nomes e comentários."
         )
-        return data.decode("cp1252", errors="replace"), warning
+        text = data.decode("cp1252", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n"), warning
 
 
 def _game_to_pgn_text(game):

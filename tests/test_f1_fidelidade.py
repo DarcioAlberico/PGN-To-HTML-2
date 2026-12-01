@@ -211,6 +211,21 @@ class ReadPgnFileTests(unittest.TestCase):
         self.assertEqual(text, '[White "Ló"]')
         self.assertIsNone(warning)
 
+    def test_windows_line_endings_become_newlines(self):
+        text, _ = self._read(b'[Event "x"]\r\n\r\n1. e4 *\r\n')
+        self.assertEqual(text, '[Event "x"]\n\n1. e4 *\n')
+
+    def test_invalid_game_from_crlf_file_has_single_line_breaks_in_docx(self):
+        if not app.HAS_DOCX:
+            self.skipTest("python-docx indisponivel")
+        text, _ = self._read(b'[Event "Bad"]\r\n\r\n1. e4 e5 2. Bh6 *\r\n')
+        result = app.convert_pgn(text)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            source = next(p.text for p in app.Document(path).paragraphs if "Bh6" in p.text)
+        self.assertNotIn("\n\n\n", source)
+
     def test_windows_1252_is_decoded_with_warning(self):
         text, warning = self._read('[White "Ló"]'.encode("cp1252"))
         self.assertEqual(text, '[White "Ló"]')

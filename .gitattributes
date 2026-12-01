@@ -1,2 +1,4 @@
 # Bytes exatos: arquivo de teste em Windows-1252
+tests/corpus/*.pgn text eol=lf
+tests/golden/* text eol=lf
 tests/corpus/15_cp1252.pgn -text
