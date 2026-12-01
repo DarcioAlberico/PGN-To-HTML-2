@@ -67,11 +67,11 @@ class ExerciseTests(unittest.TestCase):
 
 class EngineBadgeTests(unittest.TestCase):
     def _block(self, **analysis):
-        game = chess.pgn.read_game(__import__("io").StringIO("1. e4 e5 *"))
-        builder = app.GameHtmlBuilder(
+        game = app.parse_book("1. e4 e5 *").entries[0].game
+        renderer = app.GameRenderer(
             move_analyses=[MoveAnalysis(game_index=1, ply=1, san="e4", fen="", **analysis)]
         )
-        return builder.process_game(game, 1)
+        return renderer.render(game, 1).html
 
     def test_badge_sits_on_the_analysed_move(self):
         text = visible(self._block(score_cp=34))

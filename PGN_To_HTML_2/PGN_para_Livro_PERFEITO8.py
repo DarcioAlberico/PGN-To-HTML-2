@@ -26,7 +26,7 @@ import chess
 try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     from . import chess_diagrams
-    from .engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
+    from .engine_analysis import AnalysisCancelled, analyze_game
     from .nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
     from .domain import InvalidGame
     from .game_html import (  # noqa: F401 (reexportados para compatibilidade)
@@ -64,13 +64,13 @@ try:
         load_css_preset,
         write_html_bundle,
     )
-    from .models import ConversionResult, DiagramAsset, ExerciseItem, GameSummary, MoveAnalysis
+    from .models import ConversionResult, DiagramAsset, GameSummary, MoveAnalysis  # noqa: F401 (DiagramAsset: usado pelo Qt via backend)
     from .pdf_export import write_pdf_file
     from .pgn_validation import format_validation_report, validate_pgn
 except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
     import chess_diagrams
-    from engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
+    from engine_analysis import AnalysisCancelled, analyze_game
     from nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
     from domain import InvalidGame
     from game_html import (  # noqa: F401 (reexportados para compatibilidade)
@@ -108,7 +108,7 @@ except ImportError:
         load_css_preset,
         write_html_bundle,
     )
-    from models import ConversionResult, DiagramAsset, ExerciseItem, GameSummary, MoveAnalysis
+    from models import ConversionResult, DiagramAsset, GameSummary, MoveAnalysis  # noqa: F401 (DiagramAsset: usado pelo Qt via backend)
     from pdf_export import write_pdf_file
     from pgn_validation import format_validation_report, validate_pgn
 
@@ -290,292 +290,9 @@ def _is_parse_failure(exc):
 
 
 
-def _comment_tokens(raw_comment):
-    """Comentário pronto para a linha de variante: [] se não sobrar texto visível."""
-    cleaned = clean_control_markers(raw_comment) if raw_comment else ""
-    return [f'<span class="cmt">{_escape_html(cleaned)}</span>'] if cleaned else []
 
 
-# ====================== WALKER DE JOGO (Visitor Pattern) ======================
 
-class GameHtmlBuilder:
-    def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None):
-        self.html_parts = []
-        self.exercise_parts = []
-        self.exercises = []
-        self.diagram_assets = []
-        self.warnings = []
-        self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
-        self.move_analyses = analyses_by_ply(move_analyses)
-    
-    def render_diagram_block(self, fen, output_dir, base_name, game_idx, warning_label):
-        diagram_folder = os.path.join(output_dir, "Diagrams")
-        try:
-            diagram_result = chess_diagrams.render_diagram_html(
-                fen,
-                output_dir=diagram_folder,
-                base_name=base_name,
-                size=360,
-                style=self.diagram_style,
-                web_root=output_dir,
-            )
-            asset = diagram_result.get("asset")
-            if asset:
-                self.diagram_assets.append(
-                    DiagramAsset(
-                        fen=fen,
-                        svg_path=asset["svg_path"],
-                        png_path=asset["png_path"],
-                        web_path=asset["web_path"],
-                    )
-                )
-            return diagram_result["html"], True
-        except Exception as exc:
-            self.warnings.append(
-                f"Partida {game_idx}: nao foi possivel gerar {warning_label} ({exc})."
-            )
-            notice = (
-                _render_notice(
-                    f"Nao foi possivel gerar {warning_label} desta partida.",
-                    tone="warning",
-                )
-            )
-            return notice, False
-
-    def append_diagram(self, fen, output_dir, base_name, game_idx, warning_label):
-        html_block, ok = self.render_diagram_block(fen, output_dir, base_name, game_idx, warning_label)
-        self.html_parts.append(html_block)
-        if ok:
-            self.html_parts.append(_generate_analysis_links(fen))
-        return ok
-
-    def append_exercise(self, fen, question, solution, output_dir, game_idx):
-        exercise_index = len(self.exercises) + 1
-        diagram_html, ok = self.render_diagram_block(
-            fen,
-            output_dir=output_dir,
-            base_name=f"exercise_partida_{game_idx}",
-            game_idx=game_idx,
-            warning_label=f"o diagrama do exercicio {exercise_index}",
-        )
-        question_text = question or "Encontre o melhor lance."
-        solution_text = solution or "Solucao nao informada."
-        html_block = (
-            f'<section class="exercise" id="exercise-{game_idx}-{exercise_index}">'
-            f'<h2>Exercicio {exercise_index}</h2>'
-            f'{diagram_html}'
-            f'<p class="exercise-question">{_escape_html(question_text)}</p>'
-            '<details class="exercise-solution">'
-            '<summary>Solucao</summary>'
-            f'<p>{_escape_html(solution_text)}</p>'
-            '</details>'
-            '</section>'
-        )
-        self.exercise_parts.append(html_block)
-        self.exercises.append(
-            ExerciseItem(
-                game_index=game_idx,
-                exercise_index=exercise_index,
-                fen=fen,
-                question=question_text,
-                solution=solution_text,
-                html=html_block,
-            )
-        )
-        return ok
-
-
-    def build_variation_string(self, node):
-        """
-        Texto de uma variante na ordem do PGN: lance, NAGs, comentário e, depois,
-        as alternativas a esse lance. Ex.: "1. d4 d5 (1... Nf6) 2. c4".
-
-        O primeiro lance de `node` não recebe alternativas aqui: elas são irmãs
-        de `node` e o chamador já as emite como variantes próprias.
-        """
-        tokens = []
-        needs_number = True  # pretas recebem "N..." no início, após comentário ou variante
-        curr = node
-        while curr is not None:
-            is_first = curr is node
-            tokens.extend(_comment_tokens(curr.starting_comment if is_first else ""))
-            tokens.append(self._variation_move_token(curr, needs_number))
-
-            comment = _comment_tokens(curr.comment)
-            tokens.extend(comment)
-            needs_number = bool(comment)
-
-            alternatives = [] if is_first else curr.parent.variations[1:]
-            for alternative in alternatives:
-                tokens.append(f"({self.build_variation_string(alternative)})")
-                needs_number = True
-
-            curr = curr.variations[0] if curr.variations else None
-        return " ".join(tokens)
-
-    @staticmethod
-    def _variation_move_token(node, needs_number):
-        board = node.parent.board()
-        san = board.san(node.move)
-        if board.turn == chess.WHITE:
-            token = f"{board.fullmove_number}. {san}"
-        elif needs_number:
-            token = f"{board.fullmove_number}... {san}"
-        else:
-            token = san
-        return token + "".join(get_nag_symbol(nag) for nag in node.nags)
-
-
-    def process_game(self, game, idx, output_dir="Diagrams"):
-        self.html_parts = []
-        self.exercise_parts = []
-        self.exercises = []
-        self.diagram_assets = []
-        self.warnings = []
-
-        # --- Cabeçalho ---
-        headers = game.headers
-        white = headers.get("White", "?")
-        black = headers.get("Black", "?")
-        event = headers.get("Event", "?")
-        site = headers.get("Site", "?")
-        date = headers.get("Date", "????")
-        eco = headers.get("ECO", "")
-        fen = headers.get("FEN", "")
-        setup = headers.get("SetUp", "0")
-
-        header_html = _build_header_html(
-            idx,
-            white=white,
-            black=black,
-            event=event,
-            site=site,
-            date=date,
-            eco=eco,
-        )
-        self.html_parts.append(header_html)
-
-        # --- Diagrama Inicial ---
-        if fen and setup == "1":
-            self.append_diagram(
-                fen,
-                output_dir=output_dir,
-                base_name=f"diagram_partida_{idx}",
-                game_idx=idx,
-                warning_label="o diagrama inicial",
-            )
-
-        # --- Comentário inicial (antes do primeiro lance) ---
-        if game.comment:
-            cleaned_game_comment = clean_control_markers(game.comment)
-            if cleaned_game_comment:
-                c = _escape_html(cleaned_game_comment)
-                self.html_parts.append(f'<p class="comment">{c}</p>')
-
-        # --- Iterar movimentos da Mainline ---
-        node = game
-        current_mainline_buffer = []
-
-        while node.variations:
-            # Pega o próximo lance da linha principal
-            next_node = node.variations[0]
-
-            # Ordem do PGN: lance, NAGs, comentário e só então as variantes
-            # que substituem este lance.
-            # -- Processa o lance Principal --
-            board = node.board()
-            san = board.san(next_node.move)
-            
-            # Formatação do lance (1. e4 ou 1... e5 se for o caso?)
-            # Na mainline, sempre usamos numeração padrão
-            move_str = ""
-            if board.turn == chess.WHITE:
-                move_str = f"{board.fullmove_number}. {san}"
-            else:
-                # Se for lance preto, verificamos se precisamos de "1... " 
-                # (ex: começo de linha ou após variante/comentário)
-                # Por simplicidade, na mainline: "1. e4 e5 2. Nf3"
-                if not current_mainline_buffer: # Inicio de paragrafo
-                     move_str = f"{board.fullmove_number}... {san}"
-                else:
-                     move_str = san
-
-            # NAGs
-            for nag in next_node.nags:
-                move_str += get_nag_symbol(nag)
-
-            move_analysis = self.move_analyses.get(board.ply() + 1)
-            if move_analysis:
-                move_str += _render_move_analysis_badge(move_analysis)
-            
-            current_mainline_buffer.append(move_str)
-            
-            # -- Comentários do Lance --
-            if next_node.comment:
-                wants_diagram = comment_requests_diagram(next_node.comment)
-                exercise_question = parse_exercise_marker(next_node.comment)
-                cleaned_comment = clean_control_markers(next_node.comment)
-                # Flush mainline para mostrar comentário em parágrafo separado
-                if current_mainline_buffer:
-                    txt = " ".join(current_mainline_buffer)
-                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
-                    current_mainline_buffer = []
-
-                if cleaned_comment:
-                    cmt = _escape_html(cleaned_comment)
-                    self.html_parts.append(f'<p class="comment">{cmt}</p>')
-
-                if wants_diagram:
-                    self.append_diagram(
-                        next_node.board().fen(),
-                        output_dir=output_dir,
-                        base_name=f"diagram_partida_{idx}",
-                        game_idx=idx,
-                        warning_label=f"o diagrama apos o lance {board.fullmove_number}",
-                    )
-
-                if exercise_question is not None:
-                    solution = ""
-                    if next_node.variations:
-                        solution_board = next_node.board()
-                        solution = solution_board.san(next_node.variations[0].move)
-                    self.append_exercise(
-                        next_node.board().fen(),
-                        exercise_question,
-                        solution,
-                        output_dir=output_dir,
-                        game_idx=idx,
-                    )
-                
-                # Após comentário, se o próximo for Black, vai precisar de "N..."
-                # Mas meu loop reinicia e verifica `current_mainline_buffer` vazio, então já trata.
-
-            # -- Variantes que substituem este lance --
-            if len(node.variations) > 1:
-                if current_mainline_buffer:
-                    txt = " ".join(current_mainline_buffer)
-                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
-                    current_mainline_buffer = []
-                for variant_node in node.variations[1:]:
-                    var_str = self.build_variation_string(variant_node)
-                    self.html_parts.append(f'<p class="variant">({var_str})</p>')
-
-            # Avançar
-            node = next_node
-
-        # Flush final
-        if current_mainline_buffer:
-            txt = " ".join(current_mainline_buffer)
-            self.html_parts.append(f'<p class="mainline">{txt}</p>')
-            
-        # Resultado
-        res = headers.get("Result", "*")
-        if res != "*":
-            self.html_parts.append(
-                f'<p class="mainline" style="font-weight:bold; text-align:right">{_escape_html(res)}</p>'
-            )
-
-        return f'<section id="game-{idx}" class="game">\n' + "\n".join(self.html_parts) + "\n</section>"
 
 
 # ====================== PARSER PRINCIPAL ======================

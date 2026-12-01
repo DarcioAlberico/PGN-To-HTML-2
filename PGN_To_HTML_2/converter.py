@@ -8,11 +8,12 @@ o backend legado para preservar compatibilidade durante a refatoração gradual.
 
 try:
     from .PGN_para_Livro_PERFEITO8 import (
-        GameHtmlBuilder,
+        GameRenderer,
         analyze_game,
         convert_pgn,
         fallback_parse_game,
         format_validation_report,
+        parse_book,
         filter_game_summaries,
         infer_fen_from_html_cursor,
         iter_pgn_games,
@@ -22,11 +23,12 @@ try:
     )
 except ImportError:
     from PGN_para_Livro_PERFEITO8 import (
-        GameHtmlBuilder,
+        GameRenderer,
         analyze_game,
         convert_pgn,
         fallback_parse_game,
         format_validation_report,
+        parse_book,
         filter_game_summaries,
         infer_fen_from_html_cursor,
         iter_pgn_games,
@@ -36,11 +38,12 @@ except ImportError:
     )
 
 __all__ = [
-    "GameHtmlBuilder",
+    "GameRenderer",
     "analyze_game",
     "convert_pgn",
     "fallback_parse_game",
     "format_validation_report",
+    "parse_book",
     "filter_game_summaries",
     "infer_fen_from_html_cursor",
     "iter_pgn_games",
