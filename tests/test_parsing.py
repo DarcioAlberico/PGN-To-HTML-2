@@ -125,6 +125,15 @@ class ParserDetailsTests(unittest.TestCase):
         board.push_san("Kd2")
         self.assertEqual(move.fen_after, board.fen())
 
+    def test_comment_punctuation_is_kept_when_there_is_no_marker(self):
+        moves = pgn_parsing.parse_book('[Event "C"]\n\n1. e4 {Alternativa:} e5 {-- ideia --} *').entries[0].game.moves
+        self.assertEqual([m.comment for m in moves], ["Alternativa:", "-- ideia --"])
+
+    def test_punctuation_left_by_a_removed_marker_is_trimmed(self):
+        moves = pgn_parsing.parse_book('[Event "C"]\n\n1. e4 {Centro, #diagram} e5 {#exercise Qual?} *').entries[0].game.moves
+        self.assertEqual(moves[0].comment, "Centro")
+        self.assertEqual(moves[1].exercise_question, "Qual?")
+
     def test_comment_markers_are_parsed_once(self):
         move = pgn_parsing.parse_book('[Event "C"]\n\n1. e4 { [%clk 0:01:00] #diagram Bom } *').entries[0].game.moves[0]
         self.assertEqual((move.comment, move.wants_diagram), ("Bom", True))

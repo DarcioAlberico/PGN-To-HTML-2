@@ -5,6 +5,6 @@
 [align=1] Comentarios
 [recuo=0.25 italico] Comentario antes da partida.
 [italico] 1. e4 Abre o centro. 1... e5
-[recuo=0.35 italico] (Alternativa 1... c5 Siciliana.)
+[recuo=0.35 italico] (Alternativa: 1... c5 Siciliana.)
 [italico] 2. Nf3 Desenvolve.
 [align=1 italico] Gerado em <data>

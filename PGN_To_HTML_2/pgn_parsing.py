@@ -38,7 +38,11 @@ def comment_requests_diagram(comment):
 
 
 def _strip_marker(pattern, comment):
-    cleaned = pattern.sub("", comment or "")
+    comment = comment or ""
+    if not pattern.search(comment):
+        # Sem marcador, o texto e do anotador: nada de cortar pontuacao.
+        return comment.strip()
+    cleaned = pattern.sub("", comment)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     return cleaned.strip(" \t\r\n,;:-")
 
