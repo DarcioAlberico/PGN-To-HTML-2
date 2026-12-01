@@ -12,6 +12,7 @@ import tempfile
 import queue
 import io
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from html import unescape as html_unescape
 from html.parser import HTMLParser
@@ -27,6 +28,7 @@ try:
     from . import chess_diagrams
     from .engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
     from .nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
+    from .domain import InvalidGame
     from .game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
         RenderedGame,
@@ -70,6 +72,7 @@ except ImportError:
     import chess_diagrams
     from engine_analysis import AnalysisCancelled, analyses_by_ply, analyze_game
     from nags import NAG_MAP, get_nag_symbol  # noqa: F401 (NAG_MAP reexportado)
+    from domain import InvalidGame
     from game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
         RenderedGame,
@@ -721,14 +724,6 @@ def read_pgn_file(path):
     return text.replace("\r\n", "\n").replace("\r", "\n"), warning
 
 
-def _game_to_pgn_text(game):
-    try:
-        exporter = chess.pgn.StringExporter(headers=True, variations=True, comments=True)
-        return game.accept(exporter)
-    except Exception:
-        return ""
-
-
 def scan_pgn_headers(pgn_text):
     summaries = []
     for idx, game in enumerate(iter_pgn_games(pgn_text), start=1):
@@ -755,6 +750,22 @@ def filter_game_summaries(summaries, player="", eco="", result=""):
     return filtered
 
 
+EXERCISE_MODES = {"book", "exercises", "both"}
+
+
+@dataclass(frozen=True)
+class _ConvertOptions:
+    output_dir: str
+    diagram_style: str
+    exercise_mode: str
+    engine_path: object
+    engine_depth: int
+    include_engine_analysis: bool
+    engine_factory: object
+    cancel_event: object
+    progress_callback: object
+
+
 def convert_pgn(
     pgn_text,
     output_dir=".",
@@ -770,129 +781,162 @@ def convert_pgn(
 ):
     """
     Converte um texto PGN em HTML e ativos associados.
+
+    Lê o texto uma vez (parse_book) e desenha cada partida a partir do modelo
+    de domínio (GameRenderer).
     """
-    indexed_games = [
-        (idx, game, source) for idx, (game, source) in enumerate(iter_pgn_entries(pgn_text), start=1)
-    ]
-    if selected_game_indexes is not None:
-        selected = {int(index) for index in selected_game_indexes}
-        indexed_games = [entry for entry in indexed_games if entry[0] in selected]
+    options = _ConvertOptions(
+        output_dir=output_dir,
+        diagram_style=chess_diagrams.normalize_diagram_style(diagram_style),
+        exercise_mode=_normalize_exercise_mode(exercise_mode),
+        engine_path=engine_path,
+        engine_depth=engine_depth,
+        include_engine_analysis=include_engine_analysis,
+        engine_factory=engine_factory,
+        cancel_event=cancel_event,
+        progress_callback=progress_callback,
+    )
+    result = ConversionResult(diagram_style=options.diagram_style)
+    book = parse_book(pgn_text)
+    entries = _select_entries(book.entries, selected_game_indexes)
+    if not entries:
+        return _convert_without_games(result, pgn_text, selected_game_indexes is not None, options)
 
-    normalized_style = chess_diagrams.normalize_diagram_style(diagram_style)
-    result = ConversionResult(diagram_style=normalized_style)
-    normalized_exercise_mode = (exercise_mode or "book").strip().lower()
-    if normalized_exercise_mode not in {"book", "exercises", "both"}:
-        raise ValueError(f"Modo de exercicio desconhecido: {exercise_mode}")
-    total = len(indexed_games)
-
-    if total == 0:
-        if selected_game_indexes is not None:
-            result.warnings.append("Nenhuma partida foi selecionada para conversao.")
-            return result
-        if pgn_text and pgn_text.strip():
-            result.warnings.append(
-                "Nenhuma partida PGN valida foi encontrada; tentando modo de compatibilidade."
-            )
-            result.blocks.append(
-                fallback_parse_game(
-                    pgn_text,
-                    1,
-                    output_dir=output_dir,
-                    compatibility_note=(
-                        "O texto nao foi reconhecido como PGN valido e foi "
-                        "processado em modo de compatibilidade."
-                    ),
-                    diagram_style=normalized_style,
-                )
-            )
-        return result
-
-    for processed_count, (count, game, source) in enumerate(indexed_games, start=1):
+    result.warnings.extend(_stray_text_warnings(book.stray_texts))
+    for processed, entry in enumerate(entries, start=1):
         if cancel_event is not None and cancel_event.is_set():
             result.warnings.append("Processamento cancelado pelo usuario.")
             return result
-
         if progress_callback:
-            progress_callback(f"Processando partida {processed_count}/{total}...")
-
-        try:
-            game_errors = getattr(game, "errors", None) or []
-            for game_error in game_errors:
-                result.warnings.append(f"Partida {count}: erro de PGN: {game_error}")
-            if game_errors:
-                # Renderizar só o trecho que o parser aceitou perderia o resto da
-                # partida sem que o leitor percebesse.
-                result.summaries.append(build_game_summary(game, count))
-                result.blocks.append(render_invalid_game(game, count, source))
-                continue
-
-            move_analyses = []
-            if include_engine_analysis and engine_path:
-                try:
-                    move_analyses = analyze_game(
-                        game,
-                        engine_path,
-                        depth=engine_depth,
-                        game_index=count,
-                        engine_factory=engine_factory,
-                        progress_callback=progress_callback,
-                        cancel_callback=cancel_event.is_set if cancel_event is not None else None,
-                    )
-                    result.analyses.extend(move_analyses)
-                except AnalysisCancelled:
-                    result.warnings.append("Analise Stockfish cancelada pelo usuario.")
-                    return result
-                except Exception as engine_exc:
-                    result.warnings.append(
-                        f"Partida {count}: analise Stockfish ignorada ({engine_exc})."
-                    )
-
-            builder = GameHtmlBuilder(diagram_style=normalized_style, move_analyses=move_analyses)
-            html_block = builder.process_game(game, count, output_dir=output_dir)
-            result.summaries.append(build_game_summary(game, count))
-            result.exercise_blocks.extend(builder.exercise_parts)
-            result.exercises.extend(builder.exercises)
-            if normalized_exercise_mode == "book":
-                result.blocks.append(html_block)
-            elif normalized_exercise_mode == "exercises":
-                result.blocks.extend(builder.exercise_parts)
-            else:
-                result.blocks.append(html_block)
-                result.blocks.extend(builder.exercise_parts)
-            result.diagram_assets.extend(builder.diagram_assets)
-            result.warnings.extend(builder.warnings)
-
-        except Exception as exc:
-            if _is_parse_failure(exc):
-                compatibility_note = (
-                    "Esta partida contem lances ilegais ou nao padrao e foi "
-                    "processada em modo de compatibilidade."
-                )
-            else:
-                compatibility_note = (
-                    "Esta partida foi processada em modo de compatibilidade por "
-                    "causa de um erro interno durante o processamento estrito."
-                )
-                result.warnings.append(
-                    f"Partida {count}: erro interno no modo estrito ({exc})."
-                )
-
-            try:
-                raw_game = _game_to_pgn_text(game)
-                html_fallback = fallback_parse_game(
-                    raw_game,
-                    count,
-                    output_dir=output_dir,
-                    compatibility_note=compatibility_note,
-                    diagram_style=normalized_style,
-                )
-                result.blocks.append(html_fallback)
-            except Exception as fallback_exc:
-                raise RuntimeError(
-                    f"Falha ao processar a partida {count}: {fallback_exc}"
-                ) from fallback_exc
-
+            progress_callback(f"Processando partida {processed}/{len(entries)}...")
+        if not _convert_entry(result, entry, options):
+            return result
     return result
+
+
+def _normalize_exercise_mode(exercise_mode):
+    mode = (exercise_mode or "book").strip().lower()
+    if mode not in EXERCISE_MODES:
+        raise ValueError(f"Modo de exercicio desconhecido: {exercise_mode}")
+    return mode
+
+
+def _select_entries(entries, selected_game_indexes):
+    if selected_game_indexes is None:
+        return list(entries)
+    selected = {int(index) for index in selected_game_indexes}
+    return [entry for entry in entries if entry.index in selected]
+
+
+def _stray_text_warnings(stray_texts):
+    return [f'Texto fora de partida ignorado: "{" ".join(text.split())[:80]}"' for text in stray_texts]
+
+
+def _convert_without_games(result, pgn_text, had_selection, options):
+    if had_selection:
+        result.warnings.append("Nenhuma partida foi selecionada para conversao.")
+        return result
+    if pgn_text and pgn_text.strip():
+        result.warnings.append("Nenhuma partida PGN valida foi encontrada; tentando modo de compatibilidade.")
+        result.blocks.append(
+            fallback_parse_game(
+                pgn_text,
+                1,
+                output_dir=options.output_dir,
+                compatibility_note=(
+                    "O texto nao foi reconhecido como PGN valido e foi "
+                    "processado em modo de compatibilidade."
+                ),
+                diagram_style=options.diagram_style,
+            )
+        )
+    return result
+
+
+def _convert_entry(result, entry, options):
+    """Acrescenta uma partida ao resultado. Devolve False se a análise foi cancelada."""
+    try:
+        if isinstance(entry.game, InvalidGame):
+            _add_invalid_game(result, entry)
+            return True
+        analyses = _analyse_entry(result, entry, options)
+        if analyses is None:
+            result.warnings.append("Analise Stockfish cancelada pelo usuario.")
+            return False
+        rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses).render(
+            entry.game, entry.index, output_dir=options.output_dir
+        )
+        _add_rendered_game(result, entry, rendered, options.exercise_mode)
+    except Exception as exc:
+        _add_compatibility_fallback(result, entry, exc, options)
+    return True
+
+
+def _add_invalid_game(result, entry):
+    # Renderizar só o trecho que o parser aceitou perderia o resto da partida
+    # sem que o leitor percebesse.
+    result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
+    result.summaries.append(build_game_summary(entry.game, entry.index))
+    result.blocks.append(render_invalid_game(entry.game, entry.index, entry.source))
+
+
+def _analyse_entry(result, entry, options):
+    """Análise de engine da linha principal. [] sem engine; None se cancelada."""
+    if not (options.include_engine_analysis and options.engine_path):
+        return []
+    cancel = options.cancel_event.is_set if options.cancel_event is not None else None
+    try:
+        analyses = analyze_game(
+            chess.pgn.read_game(io.StringIO(entry.source)),
+            options.engine_path,
+            depth=options.engine_depth,
+            game_index=entry.index,
+            engine_factory=options.engine_factory,
+            progress_callback=options.progress_callback,
+            cancel_callback=cancel,
+        )
+    except AnalysisCancelled:
+        return None
+    except Exception as engine_exc:
+        result.warnings.append(f"Partida {entry.index}: analise Stockfish ignorada ({engine_exc}).")
+        return []
+    result.analyses.extend(analyses)
+    return analyses
+
+
+def _add_rendered_game(result, entry, rendered, exercise_mode):
+    result.summaries.append(build_game_summary(entry.game, entry.index))
+    result.exercise_blocks.extend(rendered.exercise_parts)
+    result.exercises.extend(rendered.exercises)
+    if exercise_mode != "exercises":
+        result.blocks.append(rendered.html)
+    if exercise_mode != "book":
+        result.blocks.extend(rendered.exercise_parts)
+    result.diagram_assets.extend(rendered.diagram_assets)
+    result.warnings.extend(rendered.warnings)
+
+
+def _add_compatibility_fallback(result, entry, exc, options):
+    if _is_parse_failure(exc):
+        note = "Esta partida contem lances ilegais ou nao padrao e foi processada em modo de compatibilidade."
+    else:
+        note = (
+            "Esta partida foi processada em modo de compatibilidade por "
+            "causa de um erro interno durante o processamento estrito."
+        )
+        result.warnings.append(f"Partida {entry.index}: erro interno no modo estrito ({exc}).")
+    try:
+        result.blocks.append(
+            fallback_parse_game(
+                entry.source,
+                entry.index,
+                output_dir=options.output_dir,
+                compatibility_note=note,
+                diagram_style=options.diagram_style,
+            )
+        )
+    except Exception as fallback_exc:
+        raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
 
 
 def processar_pgn_worker(

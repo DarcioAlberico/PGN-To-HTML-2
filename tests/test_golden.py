@@ -134,8 +134,7 @@ class KnownBugsTests(unittest.TestCase):
             result, _ = convert_case(name, directory)
         return result
 
-    @unittest.expectedFailure
-    def test_b5_text_before_first_game_is_reported(self):
+    def test_b5_text_before_first_game_is_reported(self):  # corrigido em F3
         result = self._convert("13_texto_antes")
         self.assertTrue(any("Texto livre" in warning for warning in result.warnings))
 
