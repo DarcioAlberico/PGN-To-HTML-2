@@ -130,6 +130,27 @@ class QtWindowTests(unittest.TestCase):
         self.assertIn("Kd2", chapter)
         self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
 
+    def test_book_title_goes_to_the_html_and_the_epub(self):
+        import zipfile
+
+        self.app.book_title_edit.setText("Finais <básicos>")
+        self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")
+        self.process(FEN_GAME)
+        self.assertIn("<title>Finais &lt;básicos&gt;</title>", self.app.get_current_html_text())
+        if backend.HAS_EPUB:
+            path = os.path.join(self.folder.name, "livro.epub")
+            with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")):
+                self.app.salvar_epub()
+            self.finish()
+            with zipfile.ZipFile(path) as archive:
+                opf = archive.read(next(n for n in archive.namelist() if n.endswith(".opf"))).decode("utf-8")
+            self.assertIn("<dc:title>Finais &lt;básicos&gt;</dc:title>", opf)
+
+    def test_empty_title_falls_back_to_the_default(self):
+        self.app.book_title_edit.setText("   ")
+        self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")
+        self.assertEqual(self.app.get_book_title(), "Livro de Xadrez")
+
     def test_export_converts_again_when_the_text_changed(self):
         self.process(FEN_GAME)
         self.app.txt_pgn.setPlainText(FEN_GAME + "\n\n" + FEN_GAME)
