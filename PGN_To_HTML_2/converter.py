@@ -296,23 +296,22 @@ def scan_pgn_headers(pgn_text):
     return summaries
 
 
-def filter_game_summaries(summaries, player="", eco="", result=""):
-    player_filter = (player or "").strip().lower()
-    eco_filter = (eco or "").strip().lower()
-    result_filter = (result or "").strip().lower()
+def _normalized_filter(value):
+    return (value or "").strip().lower()
 
-    filtered = []
-    for summary in summaries:
-        if player_filter:
-            player_blob = " ".join([summary.white, summary.black]).lower()
-            if player_filter not in player_blob:
-                continue
-        if eco_filter and eco_filter not in (summary.eco or "").lower():
-            continue
-        if result_filter and result_filter != (summary.result or "").lower():
-            continue
-        filtered.append(summary)
-    return filtered
+
+def _summary_matches(summary, player, eco, result):
+    """Filtros vazios aceitam tudo: jogador é trecho do nome, ECO é trecho, resultado é exato."""
+    return (
+        (not player or player in f"{summary.white} {summary.black}".lower())
+        and (not eco or eco in (summary.eco or "").lower())
+        and (not result or result == (summary.result or "").lower())
+    )
+
+
+def filter_game_summaries(summaries, player="", eco="", result=""):
+    player, eco, result = (_normalized_filter(value) for value in (player, eco, result))
+    return [summary for summary in summaries if _summary_matches(summary, player, eco, result)]
 
 
 EXERCISE_MODES = {"book", "exercises", "both"}

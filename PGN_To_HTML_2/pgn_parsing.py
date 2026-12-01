@@ -37,10 +37,14 @@ def comment_requests_diagram(comment):
     return bool(comment and DIAGRAM_COMMENT_PATTERN.search(comment))
 
 
-def strip_diagram_marker(comment):
-    cleaned = DIAGRAM_COMMENT_PATTERN.sub("", comment or "")
+def _strip_marker(pattern, comment):
+    cleaned = pattern.sub("", comment or "")
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     return cleaned.strip(" \t\r\n,;:-")
+
+
+def strip_diagram_marker(comment):
+    return _strip_marker(DIAGRAM_COMMENT_PATTERN, comment)
 
 
 def parse_exercise_marker(comment):
@@ -61,9 +65,7 @@ def comment_requests_exercise(comment):
 
 
 def strip_exercise_marker(comment):
-    cleaned = EXERCISE_COMMENT_PATTERN.sub("", comment or "")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    return cleaned.strip(" \t\r\n,;:-")
+    return _strip_marker(EXERCISE_COMMENT_PATTERN, comment)
 
 
 def strip_engine_commands(comment):

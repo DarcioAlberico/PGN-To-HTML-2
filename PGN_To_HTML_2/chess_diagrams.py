@@ -297,18 +297,21 @@ def get_diagram_font_href(style, font_dir=FONT_OUTPUT_DIRNAME):
     return "/".join(part.strip("/\\") for part in (font_dir, file_name) if part)
 
 
+# extensão -> (tipo de mídia, formato do @font-face); o resto é TrueType.
+_FONT_FILE_TYPES = {".otf": ("font/otf", "opentype")}
+_DEFAULT_FONT_FILE_TYPE = ("font/ttf", "truetype")
+
+
+def _font_file_type(file_name):
+    return _FONT_FILE_TYPES.get(os.path.splitext(file_name)[1].lower(), _DEFAULT_FONT_FILE_TYPE)
+
+
 def get_support_file_media_type(file_name):
-    extension = os.path.splitext(file_name)[1].lower()
-    if extension == ".otf":
-        return "font/otf"
-    return "font/ttf"
+    return _font_file_type(file_name)[0]
 
 
 def get_support_file_css_format(file_name):
-    extension = os.path.splitext(file_name)[1].lower()
-    if extension == ".otf":
-        return "opentype"
-    return "truetype"
+    return _font_file_type(file_name)[1]
 
 
 def _get_default_font_style():
