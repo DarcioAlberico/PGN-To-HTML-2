@@ -71,6 +71,18 @@ class DocxWriter:
         self.temp_dir = temp_dir
         self.diagram_font = chess_diagrams.get_diagram_font_spec(diagram_style)
         self._png_index = 0
+        self._writers = {
+            Heading: self._write_heading,
+            Figure: self._write_figure,
+            AnalysisLinks: self._write_analysislinks,
+            Notice: self._write_notice,
+            Comment: self._write_comment,
+            Moves: self._write_moves,
+            Variation: self._write_variation,
+            Result: self._write_result,
+            Source: self._write_source,
+            Exercise: self._write_exercise,
+        }
 
     # ------------------------------------------------------------ parágrafos
 
@@ -131,7 +143,7 @@ class DocxWriter:
     # ------------------------------------------------------------ elementos
 
     def write(self, element):
-        getattr(self, "_write_" + type(element).__name__.lower())(element)
+        self._writers[type(element)](element)
 
     def _write_heading(self, heading):
         self._text("header_title", heading.title, bold=True)
