@@ -685,11 +685,16 @@ def render_merida_diagram_png(
             png_path,
             font_path=font_path,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        # Segue para o Pillow, mas guarda a causa: se o Pillow tambem faltar, o
+        # usuario precisa saber por que o Qt falhou.
+        qt_error = exc
 
     if Image is None or ImageDraw is None or ImageFont is None:
-        raise RuntimeError("Nao foi possivel renderizar Chess Merida em PNG.")
+        raise RuntimeError(
+            "Nao foi possivel renderizar Chess Merida em PNG: "
+            f"Qt falhou ({qt_error}) e o Pillow nao esta instalado."
+        ) from qt_error
 
     font = ImageFont.truetype(font_path, size=font_size)
 

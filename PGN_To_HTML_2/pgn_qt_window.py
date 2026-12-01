@@ -586,6 +586,14 @@ class App:
             self.engine_enabled_checkbox.setChecked(True)
             self.save_user_settings()
 
+    def _conversion_options(self):
+        return {
+            "diagram_style": self.get_selected_diagram_style(),
+            "selected_game_indexes": self.selected_game_indexes,
+            "exercise_mode": self.get_selected_exercise_mode(),
+            **self.get_engine_options(),
+        }
+
     def get_engine_options(self):
         enabled = self.engine_enabled_checkbox.isChecked() if hasattr(self, "engine_enabled_checkbox") else False
         engine_path = self.engine_path_edit.text().strip() if hasattr(self, "engine_path_edit") else ""
@@ -1289,9 +1297,11 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            with open(arq, "r", encoding="utf-8", errors="ignore") as file_obj:
-                self.txt_pgn.setPlainText(file_obj.read())
+            text, warning = self.backend.read_pgn_file(arq)
+            self.txt_pgn.setPlainText(text)
             self.status_lbl.setText(f"Arquivo carregado: {os.path.basename(arq)}")
+            if warning:
+                QMessageBox.warning(self.window, "Codificação do arquivo", warning)
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro", f"Nao foi possivel ler o arquivo: {exc}")
 
@@ -1605,79 +1615,15 @@ class App:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_epub_") as temp_dir:
-                engine_options = self.get_engine_options()
-                result = self.backend.convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                    **engine_options,
-                )
-                book = self.backend.epub.EpubBook()
-                book.set_title("Livro de Xadrez - PGN")
-                book.set_language("pt")
-
-                style = self.backend.epub.EpubItem(
-                    uid="style",
-                    file_name="style/style.css",
-                    media_type="text/css",
-                    content=self.backend.ensure_diagram_font_css(
-                        self.get_current_css_text(),
-                        result.diagram_style,
-                    ).encode(),
-                )
-                book.add_item(style)
-
-                if self.backend.chess_diagrams.uses_merida_style(result.diagram_style):
-                    support_files = self.backend.chess_diagrams.get_support_file_bytes(result.diagram_style)
-                    for file_name, file_bytes in support_files.items():
-                        book.add_item(
-                            self.backend.epub.EpubItem(
-                                uid=f"style_{os.path.splitext(file_name)[0]}",
-                                file_name=f"style/Fonts/{file_name}",
-                                media_type=self.backend.chess_diagrams.get_support_file_media_type(file_name),
-                                content=file_bytes,
-                            )
-                        )
-
-                chapters = []
-                for index, content in enumerate(result.blocks, 1):
-                    summary = result.summaries[index - 1] if index - 1 < len(result.summaries) else None
-                    chapter_title = summary.title if summary else f"Partida {index}"
-                    chapter = self.backend.epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml")
-                    chapter.content = (
-                        '<html><head><link rel="stylesheet" href="style/style.css"/>'
-                        f"</head><body>{content}</body></html>"
-                    ).encode()
-                    book.add_item(chapter)
-                    chapters.append(chapter)
-
-                added_assets = set()
-                for asset in result.diagram_assets:
-                    for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
-                        file_name = os.path.join("Diagrams", os.path.basename(asset_path)).replace("\\", "/")
-                        if file_name in added_assets or not os.path.isfile(asset_path):
-                            continue
-                        added_assets.add(file_name)
-                        with open(asset_path, "rb") as file_obj:
-                            book.add_item(
-                                self.backend.epub.EpubItem(
-                                    uid=file_name,
-                                    file_name=file_name,
-                                    media_type=media_type,
-                                    content=file_obj.read(),
-                                )
-                            )
-
-                book.toc = chapters
-                book.spine = ["nav"] + chapters
-                book.add_item(self.backend.epub.EpubNcx())
-                book.add_item(self.backend.epub.EpubNav())
-                self.backend.epub.write_epub(arq, book)
-                self.conversion_result = result
-                self.blocks = result.blocks
+            css_text = self.get_current_css_text()
+            result = self.backend.export_book(
+                texto,
+                arq,
+                lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
+            self.conversion_result = result
+            self.blocks = result.blocks
             QMessageBox.information(self.window, "Sucesso", f"EPUB criado: {arq}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro EPUB", str(exc))
@@ -1710,16 +1656,9 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            engine_options = self.get_engine_options()
-            result = self.backend.convert_pgn(
-                texto,
-                output_dir=os.path.dirname(arq),
-                diagram_style=self.get_selected_diagram_style(),
-                selected_game_indexes=self.selected_game_indexes,
-                exercise_mode=self.get_selected_exercise_mode(),
-                **engine_options,
+            result = self.backend.export_book(
+                texto, arq, self.backend.write_docx_file, **self._conversion_options()
             )
-            self.backend.write_docx_file(arq, result)
             self.conversion_result = result
             self.blocks = result.blocks
             QMessageBox.information(self.window, "Sucesso", f"DOCX criado: {arq}")
@@ -1742,18 +1681,13 @@ class App:
             return
         self.remember_file_dir(arq)
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_pdf_source_") as temp_dir:
-                engine_options = self.get_engine_options()
-                result = self.backend.convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                    **engine_options,
-                )
-                css_text = self.get_current_css_text() if self.css_user_modified else None
-                self.backend.write_pdf_file(arq, result, css_text=css_text)
+            css_text = self.get_current_css_text() if self.css_user_modified else None
+            self.backend.export_book(
+                texto,
+                arq,
+                lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
             QMessageBox.information(self.window, "Sucesso", f"PDF criado: {arq}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro PDF", str(exc))

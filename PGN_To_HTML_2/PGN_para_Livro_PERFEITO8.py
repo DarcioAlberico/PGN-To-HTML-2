@@ -10,6 +10,7 @@ import threading
 import webbrowser
 import tempfile
 import queue
+import html
 import io
 import json
 from datetime import datetime
@@ -30,6 +31,7 @@ try:
         CSS,
         build_css,
         ensure_diagram_font_css,
+        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -46,6 +48,7 @@ except ImportError:
         CSS,
         build_css,
         ensure_diagram_font_css,
+        finalize_css,
         gerar_html_final,
         get_css_preset_options,
         load_css_preset,
@@ -110,11 +113,8 @@ except ImportError:
 # ====================== FUNÇÕES AUXILIARES ======================
 
 def _escape_html(s):
-    if not s: return ""
-    s = s.replace("&", "&amp;")
-    s = s.replace("<", "&lt;")
-    s = s.replace(">", "&gt;")
-    return s
+    """Escapa texto vindo do PGN ou da engine, inclusive aspas (usado em atributos)."""
+    return html.escape(s or "", quote=True)
 
 def _generate_analysis_links(fen):
     """Gera HTML dos botões de análise para uma FEN."""
@@ -230,7 +230,7 @@ def _render_notice(message, tone="warning"):
     }
     text_color, background, border = color_map.get(tone, color_map["warning"])
     return (
-        '<div style="margin:14px 0 22px; padding:10px 14px; '
+        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
         f'background:{background}; color:{text_color}; border-left:4px solid {border};'
         ' font-size:0.92em;">'
         f'{_escape_html(message)}</div>'
@@ -344,48 +344,74 @@ def strip_exercise_marker(comment):
     return cleaned.strip(" \t\r\n,;:-")
 
 
-def clean_control_markers(comment):
-    return strip_exercise_marker(strip_diagram_marker(comment))
+# Comandos que programas de xadrez gravam dentro do comentário. São dados para
+# máquina, não texto para o leitor.
+ENGINE_COMMAND_PATTERN = re.compile(r"\[%\s*(?:clk|emt|eval|csl|cal|mdl)\b[^\]]*\]", re.IGNORECASE)
 
-# Mapa de NAGs (Numeric Annotation Glyphs) para símbolos
+
+def strip_engine_commands(comment):
+    cleaned = ENGINE_COMMAND_PATTERN.sub("", comment or "")
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def clean_control_markers(comment):
+    return strip_exercise_marker(strip_diagram_marker(strip_engine_commands(comment)))
+
+# Mapa de NAGs (Numeric Annotation Glyphs) para símbolos.
+# NAG sem símbolo aparece como "$n": nenhuma anotação some do livro.
 NAG_MAP = {
+    0: "",   # Anotação nula
     1: "!",
     2: "?",
     3: "‼",
     4: "⁇",
     5: "!?",
     6: "?!",
-    7: "□", # Only move
-    8: "□", # Only move
+    7: "□",  # Lance único
+    8: "□",  # Lance único
+    10: "=",  # Posição igual
     11: "=",
+    12: "=",
+    13: "∞",  # Posição pouco clara
     14: "⩲",
     15: "⩱",
     16: "±",
     17: "∓",
     18: "+-",
     19: "-+",
-    22: "⨀", # Zugzwang
-    23: "⨀", # Zugzwang
-    26: "○",
+    20: "+-",  # Vantagem decisiva (esmagadora)
+    21: "-+",
+    22: "⨀",  # Zugzwang
+    23: "⨀",
+    26: "○",  # Vantagem de espaço
     27: "○",
-    32: "⟳", # Development
-    33: "⟳", # Development
-    36: "↑", 
-    37: "↑", 
-    40: "→", # Attack
-    41: "→", 
-    44: "⯹", # Compensation
-    132: "⇆", # Counterplay
-    133: "⇆", # Counterplay
-    138: "⨁", # zeitnot
-    139: "⨁", # zeitnot
-    140: "∆", # With the idea...
-    141: "∇", # Aimed against...
-    142: "⌓", # Counterplay
-}    
+    32: "⟳",  # Desenvolvimento
+    33: "⟳",
+    36: "↑",  # Iniciativa
+    37: "↑",
+    40: "→",  # Ataque
+    41: "→",
+    44: "⯹",  # Compensação
+    132: "⇆",  # Contrajogo
+    133: "⇆",
+    138: "⨁",  # Apuro de tempo
+    139: "⨁",
+    140: "∆",  # Com a ideia
+    141: "∇",  # Dirigido contra
+    142: "⌓",  # Melhor é
+    146: "N",  # Novidade
+}
+
+
+def _comment_tokens(raw_comment):
+    """Comentário pronto para a linha de variante: [] se não sobrar texto visível."""
+    cleaned = clean_control_markers(raw_comment) if raw_comment else ""
+    return [f'<span class="cmt">{_escape_html(cleaned)}</span>'] if cleaned else []
+
 
 def get_nag_symbol(nag_int):
-    return NAG_MAP.get(nag_int, "")
+    return NAG_MAP.get(nag_int, f"${nag_int}")
+
 
 # ====================== WALKER DE JOGO (Visitor Pattern) ======================
 
@@ -481,63 +507,43 @@ class GameHtmlBuilder:
 
     def build_variation_string(self, node):
         """
-        Constrói a string texto de uma variante completa, ex: "1. d4 (1. e4 e5) 1... d5"
+        Texto de uma variante na ordem do PGN: lance, NAGs, comentário e, depois,
+        as alternativas a esse lance. Ex.: "1. d4 d5 (1... Nf6) 2. c4".
+
+        O primeiro lance de `node` não recebe alternativas aqui: elas são irmãs
+        de `node` e o chamador já as emite como variantes próprias.
         """
         tokens = []
+        needs_number = True  # pretas recebem "N..." no início, após comentário ou variante
         curr = node
-        while True:
-            # 1. O Lance
-            board = curr.parent.board()
-            san = board.san(curr.move)
-            
-            # Numeração
-            if board.turn == chess.WHITE:
-                num = f"{board.fullmove_number}."
-            else:
-                num = (f"{board.fullmove_number}..." if not tokens else "") # Só coloca reticências se for o inicio da string da variante? 
-                # Melhor: sempre colocar número se for brancas, ou se for pretas e for o primeiro lance da variante.
-                if not tokens: # Primeiro lance da variante
-                     num = f"{board.fullmove_number}..."
-                else:
-                    num = "" # Em texto corrido de variante, lances pretos não costumam ter numero se seguem brancos
-            
-            # Ajuste fino: Se o lance anterior foi impresso, e agora é preto, não precisa numero.
-            # Mas se acabamos de fechar uma sub-variante, talvez precise.
-            # Simplificação: Sempre imprimir número para White. Para Black, imprimir se for o primeiro da seq.
-            
-            token_str = ""
-            if board.turn == chess.WHITE:
-                token_str = f"{board.fullmove_number}. {san}"
-            else:
-                 token_str = (f"{board.fullmove_number}... {san}" if not tokens else san)
+        while curr is not None:
+            is_first = curr is node
+            tokens.extend(_comment_tokens(curr.starting_comment if is_first else ""))
+            tokens.append(self._variation_move_token(curr, needs_number))
 
-            # NAGs
-            for nag in curr.nags:
-                token_str += get_nag_symbol(nag)
+            comment = _comment_tokens(curr.comment)
+            tokens.extend(comment)
+            needs_number = bool(comment)
 
-            tokens.append(token_str)
-            
-            # 2. Comentário Inline
-            if curr.comment:
-                cleaned_comment = clean_control_markers(curr.comment)
-                if cleaned_comment:
-                    c = _escape_html(cleaned_comment)
-                    tokens.append(f'<span class="cmt">{c}</span>')
+            alternatives = [] if is_first else curr.parent.variations[1:]
+            for alternative in alternatives:
+                tokens.append(f"({self.build_variation_string(alternative)})")
+                needs_number = True
 
-            # 3. Sub-variantes (aninhadas neste lance)
-            if len(curr.variations) > 1:
-                # variations[0] é a linha principal desta variante
-                # variations[1...] são sub-variantes
-                for subvar in curr.variations[1:]:
-                    sub_text = self.build_variation_string(subvar)
-                    tokens.append(f"({sub_text})")
-            
-            # 4. Avançar
-            if not curr.variations:
-                break
-            curr = curr.variations[0] # Segue a main line desta variante
-            
+            curr = curr.variations[0] if curr.variations else None
         return " ".join(tokens)
+
+    @staticmethod
+    def _variation_move_token(node, needs_number):
+        board = node.parent.board()
+        san = board.san(node.move)
+        if board.turn == chess.WHITE:
+            token = f"{board.fullmove_number}. {san}"
+        elif needs_number:
+            token = f"{board.fullmove_number}... {san}"
+        else:
+            token = san
+        return token + "".join(get_nag_symbol(nag) for nag in node.nags)
 
 
     def process_game(self, game, idx, output_dir="Diagrams"):
@@ -594,21 +600,9 @@ class GameHtmlBuilder:
         while node.variations:
             # Pega o próximo lance da linha principal
             next_node = node.variations[0]
-            
-            # -- Variantes Alternativas (Nível 1) --
-            # Se houver outras variantes além da main line neste ponto
-            if len(node.variations) > 1:
-                # Flush do buffer mainline antes de imprimir variantes
-                if current_mainline_buffer:
-                    txt = " ".join(current_mainline_buffer)
-                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
-                    current_mainline_buffer = []
-                
-                # Processa variantes
-                for variant_node in node.variations[1:]:
-                    var_str = self.build_variation_string(variant_node)
-                    self.html_parts.append(f'<p class="variant">({var_str})</p>')
 
+            # Ordem do PGN: lance, NAGs, comentário e só então as variantes
+            # que substituem este lance.
             # -- Processa o lance Principal --
             board = node.board()
             san = board.san(next_node.move)
@@ -677,6 +671,16 @@ class GameHtmlBuilder:
                 # Após comentário, se o próximo for Black, vai precisar de "N..."
                 # Mas meu loop reinicia e verifica `current_mainline_buffer` vazio, então já trata.
 
+            # -- Variantes que substituem este lance --
+            if len(node.variations) > 1:
+                if current_mainline_buffer:
+                    txt = " ".join(current_mainline_buffer)
+                    self.html_parts.append(f'<p class="mainline">{txt}</p>')
+                    current_mainline_buffer = []
+                for variant_node in node.variations[1:]:
+                    var_str = self.build_variation_string(variant_node)
+                    self.html_parts.append(f'<p class="variant">({var_str})</p>')
+
             # Avançar
             node = next_node
 
@@ -688,7 +692,9 @@ class GameHtmlBuilder:
         # Resultado
         res = headers.get("Result", "*")
         if res != "*":
-             self.html_parts.append(f'<p class="mainline" style="font-weight:bold; text-align:right">{res}</p>')
+            self.html_parts.append(
+                f'<p class="mainline" style="font-weight:bold; text-align:right">{_escape_html(res)}</p>'
+            )
 
         return f'<section id="game-{idx}" class="game">\n' + "\n".join(self.html_parts) + "\n</section>"
 
@@ -797,14 +803,63 @@ def iter_pgn_games(pgn_text):
     Isso evita depender de uma tag [Event] no inicio de cada partida e aceita
     PGNs com tags em ordem incomum.
     """
-    pgn_io = io.StringIO((pgn_text or "").lstrip("\ufeff"))
+    for game, _source in iter_pgn_entries(pgn_text):
+        yield game
+
+
+def iter_pgn_entries(pgn_text):
+    """Como iter_pgn_games, mas devolve (partida, texto original da partida)."""
+    text = (pgn_text or "").lstrip("\ufeff")
+    pgn_io = io.StringIO(text)
     while True:
+        start = pgn_io.tell()
         game = chess.pgn.read_game(pgn_io)
         if game is None:
             break
         if _is_empty_default_game(game):
             continue
-        yield game
+        yield game, text[start:pgn_io.tell()].strip()
+
+
+def render_invalid_game(game, idx, source):
+    """Partida com erro de PGN: cabe\u00e7alho, aviso e o texto original intacto."""
+    headers = game.headers
+    header_html = _build_header_html(
+        idx,
+        white=headers.get("White", ""),
+        black=headers.get("Black", ""),
+        event=headers.get("Event", ""),
+        site=headers.get("Site", ""),
+        date=headers.get("Date", ""),
+        eco=headers.get("ECO", ""),
+    )
+    notice = _render_notice(
+        "Esta partida tem erro de PGN. O texto original foi preservado abaixo.",
+        tone="error",
+    )
+    return (
+        f'<section id="game-{idx}" class="game">\n{header_html}\n{notice}\n'
+        f'<pre class="pgn-source">{_escape_html(source)}</pre>\n</section>'
+    )
+
+
+def read_pgn_file(path):
+    """Lê um arquivo PGN sem descartar caracteres.
+
+    Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
+    codificação comum de exportações antigas (ChessBase, Fritz), e devolve
+    um aviso para o usuário conferir os acentos. Retorna (texto, aviso|None).
+    """
+    with open(path, "rb") as file_obj:
+        data = file_obj.read()
+    try:
+        return data.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        warning = (
+            f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
+            "Confira os acentos dos nomes e comentários."
+        )
+        return data.decode("cp1252", errors="replace"), warning
 
 
 def _game_to_pgn_text(game):
@@ -857,10 +912,12 @@ def convert_pgn(
     """
     Converte um texto PGN em HTML e ativos associados.
     """
-    indexed_games = list(enumerate(iter_pgn_games(pgn_text), start=1))
+    indexed_games = [
+        (idx, game, source) for idx, (game, source) in enumerate(iter_pgn_entries(pgn_text), start=1)
+    ]
     if selected_game_indexes is not None:
         selected = {int(index) for index in selected_game_indexes}
-        indexed_games = [(idx, game) for idx, game in indexed_games if idx in selected]
+        indexed_games = [entry for entry in indexed_games if entry[0] in selected]
 
     normalized_style = chess_diagrams.normalize_diagram_style(diagram_style)
     result = ConversionResult(diagram_style=normalized_style)
@@ -891,7 +948,7 @@ def convert_pgn(
             )
         return result
 
-    for processed_count, (count, game) in enumerate(indexed_games, start=1):
+    for processed_count, (count, game, source) in enumerate(indexed_games, start=1):
         if cancel_event is not None and cancel_event.is_set():
             result.warnings.append("Processamento cancelado pelo usuario.")
             return result
@@ -903,6 +960,12 @@ def convert_pgn(
             game_errors = getattr(game, "errors", None) or []
             for game_error in game_errors:
                 result.warnings.append(f"Partida {count}: erro de PGN: {game_error}")
+            if game_errors:
+                # Renderizar só o trecho que o parser aceitou perderia o resto da
+                # partida sem que o leitor percebesse.
+                result.summaries.append(build_game_summary(game, count))
+                result.blocks.append(render_invalid_game(game, count, source))
+                continue
 
             move_analyses = []
             if include_engine_analysis and engine_path:
@@ -1288,6 +1351,10 @@ class DocxBlockParser(HTMLParser):
             self.pre_parts = []
             return
 
+        if tag == "pre":
+            self._start_paragraph("source")
+            return
+
         if tag == "br":
             if self.capture_pre:
                 self.pre_parts.append("\n")
@@ -1310,7 +1377,7 @@ class DocxBlockParser(HTMLParser):
             self._insert_merida_pre()
             return
 
-        if tag == "p":
+        if tag in {"p", "pre"}:
             self._end_paragraph()
             return
 
@@ -1332,6 +1399,11 @@ class DocxBlockParser(HTMLParser):
             return
 
         if self.current_paragraph is None:
+            return
+
+        if self.current_kind == "source":
+            # Texto original de partida invalida: mantem as quebras de linha.
+            self.current_paragraph.add_run(data if self.current_paragraph.text else data.strip("\n"))
             return
 
         cleaned = _clean_docx_text(data)
@@ -1533,6 +1605,92 @@ def write_docx_file(docx_path, conversion_result):
 
 
 # ====================== APLICATIVO TKINTER ======================
+
+def export_book(pgn_text, path, writer, **convert_options):
+    """Converte em pasta temporaria e grava `path` com writer(path, result).
+
+    Os diagramas so existem durante a escrita: o arquivo final embute o que
+    precisa e a pasta do usuario recebe apenas `path`.
+    """
+    with tempfile.TemporaryDirectory(prefix="pgn_export_") as temp_dir:
+        result = convert_pgn(pgn_text, output_dir=temp_dir, **convert_options)
+        writer(path, result)
+    return result
+
+
+def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN"):
+    """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
+
+    Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
+    <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
+    Merida, os diagramas viravam letras soltas).
+    """
+    if not HAS_EPUB:
+        raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
+
+    diagram_style = conversion_result.diagram_style
+    if css_text is None:
+        css_text = build_css(diagram_style=diagram_style)
+
+    book = epub.EpubBook()
+    book.set_title(title)
+    book.set_language("pt")
+    book.add_item(
+        epub.EpubItem(
+            uid="style",
+            file_name="style/style.css",
+            media_type="text/css",
+            content=finalize_css(css_text, diagram_style).encode("utf-8"),
+        )
+    )
+    _add_epub_font_items(book, diagram_style)
+
+    chapters = []
+    for index, content in enumerate(conversion_result.blocks, 1):
+        summaries = conversion_result.summaries
+        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
+        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang="pt")
+        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
+        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
+        book.add_item(chapter)
+        chapters.append(chapter)
+
+    _add_epub_diagram_items(book, conversion_result.diagram_assets)
+
+    book.toc = chapters
+    book.spine = ["nav"] + chapters
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    epub.write_epub(epub_path, book)
+
+
+def _add_epub_font_items(book, diagram_style):
+    if not chess_diagrams.uses_merida_style(diagram_style):
+        return
+    for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
+        book.add_item(
+            epub.EpubItem(
+                uid=f"style_{file_name}",
+                file_name=f"style/Fonts/{file_name}",
+                media_type=chess_diagrams.get_support_file_media_type(file_name),
+                content=file_bytes,
+            )
+        )
+
+
+def _add_epub_diagram_items(book, diagram_assets):
+    added = set()
+    for asset in diagram_assets:
+        for asset_path, media_type in ((asset.svg_path, "image/svg+xml"), (asset.png_path, "image/png")):
+            file_name = "Diagrams/" + os.path.basename(asset_path)
+            if file_name in added or not os.path.isfile(asset_path):
+                continue
+            added.add(file_name)
+            with open(asset_path, "rb") as file_obj:
+                book.add_item(
+                    epub.EpubItem(uid=file_name, file_name=file_name, media_type=media_type, content=file_obj.read())
+                )
+
 
 class LegacyTkApp:
     def __init__(self):
@@ -1757,6 +1915,13 @@ class LegacyTkApp:
 
     def get_selected_diagram_style(self):
         return self.diagram_style_options[self.diagram_style_label.get()]
+
+    def _conversion_options(self):
+        return {
+            "diagram_style": self.get_selected_diagram_style(),
+            "selected_game_indexes": self.selected_game_indexes,
+            "exercise_mode": self.get_selected_exercise_mode(),
+        }
 
     def get_selected_css_preset(self):
         return self.css_preset_options.get(self.css_preset_label.get(), "classic")
@@ -2441,9 +2606,11 @@ class LegacyTkApp:
             self.remember_file_dir(arq)
             self.txt_pgn.delete("1.0", "end")
             try:
-                with open(arq, "r", encoding="utf-8", errors="ignore") as f:
-                    self.txt_pgn.insert("1.0", f.read())
+                text, warning = read_pgn_file(arq)
+                self.txt_pgn.insert("1.0", text)
                 self.status_lbl.config(text=f"Arquivo carregado: {os.path.basename(arq)}")
+                if warning:
+                    messagebox.showwarning("Codificação do arquivo", warning)
             except Exception as e:
                 messagebox.showerror("Erro", f"Não foi possível ler o arquivo: {e}")
 
@@ -2703,85 +2870,15 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_epub_") as temp_dir:
-                result = convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                )
-                book = epub.EpubBook()
-                book.set_title("Livro de Xadrez - PGN")
-                book.set_language("pt")
-
-                style = epub.EpubItem(
-                    uid="style",
-                    file_name="style/style.css",
-                    media_type="text/css",
-                    content=ensure_diagram_font_css(
-                        self.get_current_css_text(),
-                        result.diagram_style,
-                    ).encode(),
-                )
-                book.add_item(style)
-
-                if chess_diagrams.uses_merida_style(result.diagram_style):
-                    support_files = chess_diagrams.get_support_file_bytes(result.diagram_style)
-                    for file_name, file_bytes in support_files.items():
-                        book.add_item(
-                            epub.EpubItem(
-                                uid=f"style_{os.path.splitext(file_name)[0]}",
-                                file_name=f"style/Fonts/{file_name}",
-                                media_type=chess_diagrams.get_support_file_media_type(file_name),
-                                content=file_bytes,
-                            )
-                        )
-
-                caps = []
-                for i, cont in enumerate(result.blocks, 1):
-                    summary = result.summaries[i - 1] if i - 1 < len(result.summaries) else None
-                    chapter_title = summary.title if summary else f"Partida {i}"
-                    chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{i}.xhtml")
-                    chapter.content = (
-                        '<html><head><link rel="stylesheet" href="style/style.css"/>'
-                        f'</head><body>{cont}</body></html>'
-                    ).encode()
-                    book.add_item(chapter)
-                    caps.append(chapter)
-
-                added_assets = set()
-                for asset in result.diagram_assets:
-                    asset_files = [
-                        (asset.svg_path, "image/svg+xml"),
-                        (asset.png_path, "image/png"),
-                    ]
-                    for asset_path, media_type in asset_files:
-                        file_name = os.path.join(
-                            "Diagrams",
-                            os.path.basename(asset_path),
-                        ).replace("\\", "/")
-                        if file_name in added_assets or not os.path.isfile(asset_path):
-                            continue
-                        added_assets.add(file_name)
-                        with open(asset_path, "rb") as file_obj:
-                            book.add_item(
-                                epub.EpubItem(
-                                    uid=file_name,
-                                    file_name=file_name,
-                                    media_type=media_type,
-                                    content=file_obj.read(),
-                                )
-                            )
-
-                book.toc = caps
-                book.spine = ["nav"] + caps
-                book.add_item(epub.EpubNcx())
-                book.add_item(epub.EpubNav())
-
-                epub.write_epub(arq, book)
-                self.conversion_result = result
-                self.blocks = result.blocks
+            css_text = self.get_current_css_text()
+            result = export_book(
+                texto,
+                arq,
+                lambda path, book: write_epub_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
+            self.conversion_result = result
+            self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"EPUB criado: {arq}")
             
         except Exception as e:
@@ -2815,15 +2912,7 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            pasta = os.path.dirname(arq)
-            result = convert_pgn(
-                texto,
-                output_dir=pasta,
-                diagram_style=self.get_selected_diagram_style(),
-                selected_game_indexes=self.selected_game_indexes,
-                exercise_mode=self.get_selected_exercise_mode(),
-            )
-            write_docx_file(arq, result)
+            result = export_book(texto, arq, write_docx_file, **self._conversion_options())
             self.conversion_result = result
             self.blocks = result.blocks
             messagebox.showinfo("Sucesso", f"DOCX criado: {arq}")
@@ -2847,16 +2936,13 @@ class LegacyTkApp:
         self.remember_file_dir(arq)
 
         try:
-            with tempfile.TemporaryDirectory(prefix="pgn_pdf_source_") as temp_dir:
-                result = convert_pgn(
-                    texto,
-                    output_dir=temp_dir,
-                    diagram_style=self.get_selected_diagram_style(),
-                    selected_game_indexes=self.selected_game_indexes,
-                    exercise_mode=self.get_selected_exercise_mode(),
-                )
-                css_text = self.get_current_css_text() if self.css_user_modified else None
-                write_pdf_file(arq, result, css_text=css_text)
+            css_text = self.get_current_css_text() if self.css_user_modified else None
+            export_book(
+                texto,
+                arq,
+                lambda path, book: write_pdf_file(path, book, css_text=css_text),
+                **self._conversion_options(),
+            )
             messagebox.showinfo("Sucesso", f"PDF criado: {arq}")
         except Exception as exc:
             messagebox.showerror("Erro PDF", str(exc))
