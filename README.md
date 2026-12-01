@@ -221,6 +221,10 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 - `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: backend principal e ponto de entrada atual.
 - `PGN_To_HTML_2/converter.py`: API preferida para novas integrações de conversão.
 - `PGN_To_HTML_2/models.py`: modelos de resultado e assets.
+- `PGN_To_HTML_2/domain.py`: modelo de domínio imutável do livro (partida, lance, variante).
+- `PGN_To_HTML_2/pgn_parsing.py`: leitura do PGN para o modelo, numa única passada, e marcadores de comentário.
+- `PGN_To_HTML_2/game_html.py`: HTML de cada partida a partir do modelo (`GameRenderer`).
+- `PGN_To_HTML_2/nags.py`: símbolos dos NAGs.
 - `PGN_To_HTML_2/html_export.py`: CSS, HTML final e gravação do bundle HTML.
 - `PGN_To_HTML_2/pdf_export.py`: exportação PDF via Playwright/Chromium.
 - `PGN_To_HTML_2/engine_analysis.py`: análise opcional com Stockfish.
