@@ -4,7 +4,7 @@
 Uso (na raiz do repositorio, depois de rodar as ferramentas):
     python tools/ub_summary.py
 
-Separa as funcoes de interface (Tk/Qt), que dependem de widgets, das funcoes de
+Separa as funcoes de interface (janela Qt), que dependem de widgets, das funcoes de
 nucleo. O portao de qualidade do roadmap (docs/engenharia/03-roadmap.md) vale
 para o nucleo.
 """
@@ -12,7 +12,7 @@ import glob
 import re
 import sys
 
-UI_MARKERS = ("pgn_qt_window", "LegacyTkApp", "HtmlPreviewRenderer", "WebEngine", "archive.")
+UI_MARKERS = ("pgn_qt_window", "archive.")
 CRAP_LIMIT = 10.0
 
 ENTRY_RE = re.compile(

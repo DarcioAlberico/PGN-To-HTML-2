@@ -266,24 +266,6 @@ class DocxExportTests(unittest.TestCase):
             critical.assert_not_called()
             self.assertEqual(os.listdir(directory), ["livro.docx"])
 
-    def test_tk_docx_export_writes_only_the_document(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "livro.docx")
-            fake = mock.MagicMock()
-            fake.txt_pgn.get.return_value = self.PGN
-            fake.get_selected_diagram_style.return_value = "classic"
-            fake.selected_game_indexes = None
-            fake.get_selected_exercise_mode.return_value = "book"
-            fake._conversion_options = lambda: app.LegacyTkApp._conversion_options(fake)
-            with mock.patch.object(app.filedialog, "asksaveasfilename", return_value=path), \
-                 mock.patch.object(app.messagebox, "showinfo"), \
-                 mock.patch.object(app.messagebox, "showwarning"), \
-                 mock.patch.object(app.messagebox, "showerror") as error:
-                app.LegacyTkApp.salvar_docx(fake)
-            error.assert_not_called()
-            self.assertEqual(os.listdir(directory), ["livro.docx"])
-
-
 class EpubUiTests(unittest.TestCase):
     """Salvar EPUB pelas duas interfaces produz livro com o CSS ligado e so o arquivo pedido."""
 
@@ -316,24 +298,6 @@ class EpubUiTests(unittest.TestCase):
                 pgn_qt_window.App.salvar_epub(fake)
             critical.assert_not_called()
             self._assert_book(directory)
-
-    def test_tk_save_epub(self):
-        with tempfile.TemporaryDirectory() as directory:
-            fake = mock.MagicMock()
-            fake.txt_pgn.get.return_value = self.PGN
-            fake.get_selected_diagram_style.return_value = "classic"
-            fake.selected_game_indexes = None
-            fake.get_selected_exercise_mode.return_value = "book"
-            fake.get_current_css_text.return_value = html_export.build_css()
-            fake._conversion_options = lambda: app.LegacyTkApp._conversion_options(fake)
-            path = os.path.join(directory, "livro.epub")
-            with mock.patch.object(app.filedialog, "asksaveasfilename", return_value=path), \
-                 mock.patch.object(app.messagebox, "showinfo"), \
-                 mock.patch.object(app.messagebox, "showerror") as error:
-                app.LegacyTkApp.salvar_epub(fake)
-            error.assert_not_called()
-            self._assert_book(directory)
-
 
 class MeridaPngTests(unittest.TestCase):
     def test_failure_message_names_the_qt_cause(self):

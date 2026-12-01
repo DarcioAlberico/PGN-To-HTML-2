@@ -231,7 +231,7 @@ Análise, especificação e roadmap ficam em `docs/engenharia/`.
 
 ## Estrutura atual
 
-- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada da interface (abre a janela Qt); preview Qt e interface Tk legada. Reexporta a API de `converter.py`.
+- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada (abre a janela Qt) e fachada que a janela usa como `backend`. A interface Tk legada foi removida em F5 (está no histórico do Git).
 - `PGN_To_HTML_2/converter.py`: API de conversão (entrada preferida para integrações): `convert_pgn`, `export_book`, leitura de PGN, sumário e filtros.
 - `PGN_To_HTML_2/models.py`: modelos de resultado e assets.
 - `PGN_To_HTML_2/domain.py`: modelo de domínio imutável do livro (partida, lance, variante).
