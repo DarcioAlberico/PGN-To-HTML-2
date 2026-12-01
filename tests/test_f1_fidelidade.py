@@ -146,6 +146,42 @@ class EpubTests(unittest.TestCase):
                         chapter = archive.read(name).decode("utf-8")
                         self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
 
+    def _write(self, directory, pgn, **options):
+        result = app.convert_pgn(pgn, output_dir=directory, **options)
+        path = os.path.join(directory, "livro.epub")
+        app.write_epub_file(path, result)
+        return result, zipfile.ZipFile(path)
+
+    def test_chapter_titles_name_the_players_in_order(self):
+        pgn = '[White "Ana"]\n[Black "Bia"]\n\n1. e4 *\n\n[White "Caio"]\n[Black "Duda"]\n\n1. d4 *'
+        with tempfile.TemporaryDirectory() as directory:
+            _, archive = self._write(directory, pgn)
+            with archive:
+                nav = archive.read(next(n for n in archive.namelist() if n.endswith("nav.xhtml"))).decode("utf-8")
+        self.assertLess(nav.index("Ana - Bia"), nav.index("Caio - Duda"))
+
+    def test_extra_chapters_without_summary_get_numbered_titles(self):
+        pgn = '[White "Ana"]\n[Black "Bia"]\n\n1. e4 {#exercise Qual o plano?} e5 *'
+        with tempfile.TemporaryDirectory() as directory:
+            result, archive = self._write(directory, pgn, exercise_mode="both")
+            with archive:
+                nav = archive.read(next(n for n in archive.namelist() if n.endswith("nav.xhtml"))).decode("utf-8")
+        self.assertGreater(len(result.blocks), len(result.summaries))
+        self.assertIn(f"Partida {len(result.blocks)}", nav)
+
+    def test_classic_diagram_image_is_inside_the_book_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(self.PGN, output_dir=directory, diagram_style="classic")
+            result.diagram_assets.append(result.diagram_assets[0])  # mesmo ativo listado duas vezes
+            path = os.path.join(directory, "livro.epub")
+            app.write_epub_file(path, result)
+            with zipfile.ZipFile(path) as archive:
+                names = archive.namelist()
+                chapter = archive.read(next(n for n in names if n.endswith("/p1.xhtml"))).decode("utf-8")
+        image_src = re.search(r'<img[^>]+src="([^"]+)"', chapter).group(1)
+        self.assertEqual(sum(name.endswith("/" + image_src) for name in names), 1)
+        self.assertEqual(len(names), len(set(names)))
+
     def test_merida_font_referenced_by_css_is_inside_the_book(self):
         with tempfile.TemporaryDirectory() as directory:
             result = app.convert_pgn(self.PGN, output_dir=directory, diagram_style="merida")

@@ -1670,7 +1670,7 @@ def _add_epub_font_items(book, diagram_style):
     for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
         book.add_item(
             epub.EpubItem(
-                uid=f"style_{os.path.splitext(file_name)[0]}",
+                uid=f"style_{file_name}",
                 file_name=f"style/Fonts/{file_name}",
                 media_type=chess_diagrams.get_support_file_media_type(file_name),
                 content=file_bytes,
