@@ -402,11 +402,13 @@ def ensure_diagram_font_css(css_text, diagram_style):
 
 
 # Regras que valem para qualquer tema ou CSS do usuario. Sem elas, um <pre> com
-# linha longa (texto original de partida invalida) alarga a pagina no celular.
+# linha longa (texto original de partida invalida) alarga a pagina no celular,
+# e no PDF o titulo de um exercicio fica no pe de uma pagina e o diagrama na outra.
 LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 img, svg { max-width: 100%; height: auto; }
+.exercise { break-inside: avoid; }
 """
 
 

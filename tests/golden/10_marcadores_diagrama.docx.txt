@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Marcadores
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Marcadores
 [italico] 1. e4 Centro
 [align=1 imagem]

@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Numeracao
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Numeracao
 [] 1. e4
 [recuo=0.35 italico] (1. d4 d5 2. c4 (2. Nf3 Nf6) 2... e6)

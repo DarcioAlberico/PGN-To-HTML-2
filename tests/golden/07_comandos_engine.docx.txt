@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Comandos
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Comandos
 [italico] 1. e4 e5 Simetria. 2. Nf3 [%foo bar] Mantido.
 [align=1 italico] Gerado em <data>

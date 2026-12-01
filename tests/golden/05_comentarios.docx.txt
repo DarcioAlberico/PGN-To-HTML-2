@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Comentarios
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Comentarios
 [recuo=0.25 italico] Comentario antes da partida.
 [italico] 1. e4 Abre o centro. 1... e5

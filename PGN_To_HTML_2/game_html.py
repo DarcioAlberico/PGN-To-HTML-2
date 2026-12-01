@@ -109,7 +109,8 @@ def _player(name, elo):
 def heading_for(idx, white, black, event, site, date, eco="", round_="", white_elo="", black_elo="",
                 opening="", annotator=""):
     players = [p for p in (_player(white, white_elo), _player(black, black_elo)) if p]
-    title = f"({idx}) " + " – ".join(players) if players else f"({idx})"
+    # Sem jogadores, o mesmo nome do sumario e do capitulo do EPUB.
+    title = f"({idx}) " + " – ".join(players) if players else f"Partida {idx}"
     clean_eco = _clean_header_value(eco)
     if clean_eco:
         title += f" [{clean_eco}]"

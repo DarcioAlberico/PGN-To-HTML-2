@@ -508,6 +508,7 @@ def get_additional_css(style, font_href=None):
 
 .diagram--merida {{
     max-width: 100%;
+    container-type: inline-size;
 }}
 
 .diagram--merida .chess-merida-diagram {{
@@ -518,6 +519,9 @@ def get_additional_css(style, font_href=None):
     padding: 0.18em 0.22em;
     font-family: "{font_family}", monospace;
     font-size: 2.25em;
+    /* O tabuleiro tem 10 caracteres (8 casas e 2 bordas) mais o padding:
+       cerca de 10.5em. Em tela estreita, a fonte encolhe para caber. */
+    font-size: min(2.25em, 9cqi);
     line-height: 1em;
     letter-spacing: 0;
     white-space: pre;

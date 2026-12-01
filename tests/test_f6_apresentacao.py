@@ -36,6 +36,10 @@ class HeadingTests(unittest.TestCase):
         pgn = '[Event "?"]\n[Round "-"]\n[White "Ana"]\n[WhiteElo "0"]\n[Black "?"]\n[Date "????.??.??"]\n\n1. e4 *'
         self.assertEqual(heading_lines(pgn), ["(1) Ana"])
 
+    def test_game_without_players_is_named_like_in_the_table_of_contents(self):
+        self.assertEqual(heading_lines('[Event "Exercicio"]\n[ECO "C20"]\n\n1. e4 *'),
+                         ["Partida 1 [C20]", "Exercicio"])
+
     def test_pgn_dates_are_written_for_people(self):
         cases = {
             "2026.03.23": "23/03/2026",
@@ -149,6 +153,79 @@ class DocxHeadingTests(unittest.TestCase):
             app.write_docx_file(path, app.convert_pgn(pgn, output_dir=directory))
             texts = [p.text for p in app.Document(path).paragraphs]
         self.assertIn("Siciliana • Anotador: Kasparov", texts)
+
+
+def _has_web_engine():
+    try:
+        import PySide6.QtWebEngineWidgets  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(TESTS_DIR)
+
+
+def _book_in_chromium(directory, games, style, mode, target):
+    """Gera o livro pela linha de comando e o abre no Chromium (pagina_chromium.py)."""
+    import json
+    import subprocess
+    import sys
+
+    pgn = os.path.join(directory, "amostra.pgn")
+    with open(pgn, "w", encoding="utf-8") as out:
+        for name in games:
+            with open(os.path.join(TESTS_DIR, "corpus", name + ".pgn"), encoding="utf-8") as source:
+                out.write(source.read() + "\n\n")
+    html_path = os.path.join(directory, "livro.html")
+    subprocess.run([sys.executable, os.path.join(REPO_DIR, "PGN_To_HTML_2", "cli.py"), pgn, "-o", html_path,
+                    "--style", style, "--exercise-mode", "both", "--no-timestamp"], check=True, capture_output=True)
+    probe = subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), mode, html_path, target],
+                           check=True, capture_output=True, text=True, timeout=120)
+    return json.loads(probe.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(_has_web_engine(), "Qt WebEngine indisponivel")
+class PhoneWidthTests(unittest.TestCase):
+    """Livro aberto num celular (375 px): nada pode passar da largura da tela."""
+
+    def page_width(self, style):
+        with tempfile.TemporaryDirectory() as directory:
+            return _book_in_chromium(directory, ("11_exercicio", "19_opera_comentada"), style, "largura", "375")
+
+    def test_classic_book_fits_a_phone_screen(self):
+        width = self.page_width("classic")
+        self.assertLessEqual(width["scroll"], width["inner"])
+
+    @unittest.skipIf(app.chess_diagrams.get_merida_font_source_path() is None, "ChessMerida.ttf ausente")
+    def test_merida_book_fits_a_phone_screen(self):
+        width = self.page_width("merida")
+        self.assertLessEqual(width["scroll"], width["inner"])
+
+
+def _has_pymupdf():
+    try:
+        import fitz  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+@unittest.skipUnless(_has_web_engine() and _has_pymupdf(), "Qt WebEngine ou PyMuPDF indisponivel")
+class PrintedBookTests(unittest.TestCase):
+    def test_exercise_is_not_split_across_pages(self):
+        import fitz
+
+        # Nesta ordem, o exercicio comeca perto do fim de uma pagina A4.
+        with tempfile.TemporaryDirectory() as directory:
+            pdf_path = os.path.join(directory, "livro.pdf")
+            _book_in_chromium(directory, ("19_opera_comentada", "03_variantes_aninhadas", "11_exercicio"),
+                              "classic", "pdf", pdf_path)
+            with fitz.open(pdf_path) as document:
+                pages = [page.get_text() for page in document]
+        title_page = next(i for i, text in enumerate(pages) if "Exercício 1" in text)
+        self.assertIn("Como defender?", pages[title_page])
 
 
 if __name__ == "__main__":

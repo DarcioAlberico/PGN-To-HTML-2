@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Exercicio - 1-0
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Exercicio
 [] 1. e4 e5 2. Qh5
 [] 2... Nc6 3. Bc4 Nf6 4. Qxf7#

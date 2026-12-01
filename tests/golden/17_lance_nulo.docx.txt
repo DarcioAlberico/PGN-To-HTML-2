@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Nulo
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Nulo
 [] 1. e4 -- 2. d4
 [align=1 italico] Gerado em <data>
