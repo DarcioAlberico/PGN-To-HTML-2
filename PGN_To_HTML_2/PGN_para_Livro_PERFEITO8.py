@@ -31,6 +31,9 @@ try:
     from .domain import InvalidGame
     from .game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
+        compatibility_elements,
+        invalid_game_elements,
+        section_html,
         RenderedGame,
         _build_header_html,
         _clean_header_value,
@@ -75,6 +78,9 @@ except ImportError:
     from domain import InvalidGame
     from game_html import (  # noqa: F401 (reexportados para compatibilidade)
         GameRenderer,
+        compatibility_elements,
+        invalid_game_elements,
+        section_html,
         RenderedGame,
         _build_header_html,
         _clean_header_value,
@@ -555,18 +561,17 @@ def _convert_without_games(result, pgn_text, had_selection, options):
         return result
     if pgn_text and pgn_text.strip():
         result.warnings.append("Nenhuma partida PGN valida foi encontrada; tentando modo de compatibilidade.")
+        note = "O texto nao foi reconhecido como PGN valido e foi processado em modo de compatibilidade."
         result.blocks.append(
             fallback_parse_game(
                 pgn_text,
                 1,
                 output_dir=options.output_dir,
-                compatibility_note=(
-                    "O texto nao foi reconhecido como PGN valido e foi "
-                    "processado em modo de compatibilidade."
-                ),
+                compatibility_note=note,
                 diagram_style=options.diagram_style,
             )
         )
+        result.block_elements.append(compatibility_elements(note, pgn_text.strip()))
     return result
 
 
@@ -594,7 +599,9 @@ def _add_invalid_game(result, entry):
     # sem que o leitor percebesse.
     result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
     result.summaries.append(build_game_summary(entry.game, entry.index))
-    result.blocks.append(render_invalid_game(entry.game, entry.index, entry.source))
+    elements = invalid_game_elements(entry.game, entry.index, entry.source)
+    result.blocks.append(section_html(entry.index, elements))
+    result.block_elements.append(elements)
 
 
 def _analyse_entry(result, entry, options):
@@ -627,8 +634,10 @@ def _add_rendered_game(result, entry, rendered, exercise_mode):
     result.exercises.extend(rendered.exercises)
     if exercise_mode != "exercises":
         result.blocks.append(rendered.html)
+        result.block_elements.append(rendered.elements)
     if exercise_mode != "book":
         result.blocks.extend(rendered.exercise_parts)
+        result.block_elements.extend([exercise] for exercise in rendered.exercise_elements)
     result.diagram_assets.extend(rendered.diagram_assets)
     result.warnings.extend(rendered.warnings)
 
@@ -652,6 +661,7 @@ def _add_compatibility_fallback(result, entry, exc, options):
                 diagram_style=options.diagram_style,
             )
         )
+        result.block_elements.append(compatibility_elements(note, entry.source, entry.index, entry.game.headers))
     except Exception as fallback_exc:
         raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
 

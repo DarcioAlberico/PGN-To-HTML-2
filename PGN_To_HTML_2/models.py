@@ -87,3 +87,6 @@ class ConversionResult:
     diagram_assets: List[DiagramAsset] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     diagram_style: str = chess_diagrams.CLASSIC_DIAGRAM_STYLE
+    # Elementos de página (page.py) de cada bloco, na mesma ordem de blocks.
+    # O DOCX é gerado a partir deles.
+    block_elements: List[list] = field(default_factory=list)

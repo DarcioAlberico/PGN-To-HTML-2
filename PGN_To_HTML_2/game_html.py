@@ -117,6 +117,12 @@ def invalid_game_elements(game, idx, source):
     ]
 
 
+def compatibility_elements(note, source, idx=None, headers=None):
+    """Partida em modo de compatibilidade (HTML por regex): no DOCX, aviso e texto original."""
+    heading = [_heading_from_headers(idx, headers, default="")] if headers is not None else []
+    return heading + [Notice(note), Source(source)]
+
+
 def render_invalid_game(game, idx, source):
     return section_html(idx, invalid_game_elements(game, idx, source))
 
