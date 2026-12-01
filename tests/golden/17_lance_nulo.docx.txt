@@ -1,4 +1,4 @@
-[align=1 negrito] Sumario
+[align=1 negrito] Sumário
 [] 1. Partida 1 | Nulo
 []
 [align=1 negrito] (1)

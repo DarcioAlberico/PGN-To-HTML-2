@@ -1,4 +1,4 @@
-[align=1 negrito] Sumario
+[align=1 negrito] Sumário
 [] 1. Partida 1 | Exercicio - 1-0
 []
 [align=1 negrito] (1)
@@ -7,9 +7,9 @@
 [] 2... Nc6 3. Bc4 Nf6 4. Qxf7#
 [] 1-0
 []
-[align=1 negrito] Exercicio 1
+[align=1 negrito] Exercício 1
 [align=1 imagem]
 [align=1 italico] Pretas jogam
 [] Como defender?
-[] Solucao: Nc6
+[] Solução: Nc6
 [align=1 italico] Gerado em <data>

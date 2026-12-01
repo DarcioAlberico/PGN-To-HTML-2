@@ -261,7 +261,7 @@ def _find_style_path(filename):
             candidate = os.path.join(root, relative_path)
             if os.path.isfile(candidate):
                 return candidate
-    raise FileNotFoundError(f"Tema CSS nao encontrado: {filename}")
+    raise FileNotFoundError(f"Tema CSS não encontrado: {filename}")
 
 
 @lru_cache(maxsize=None)

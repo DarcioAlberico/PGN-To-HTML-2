@@ -60,8 +60,8 @@ class ExerciseTests(unittest.TestCase):
         pgn = '[Event "E"]\n\n1. e4 {#exercise Primeiro?} e5 {#exercise Segundo?} 2. Nf3 *'
         result = app.convert_pgn(pgn, exercise_mode="exercises")
         text = " ".join(visible(block) for block in result.blocks)
-        self.assertLess(text.index("Exercicio 1"), text.index("Primeiro?"))
-        self.assertLess(text.index("Exercicio 2"), text.index("Segundo?"))
+        self.assertLess(text.index("Exercício 1"), text.index("Primeiro?"))
+        self.assertLess(text.index("Exercício 2"), text.index("Segundo?"))
         self.assertEqual([item.exercise_index for item in result.exercises], [1, 2])
 
 

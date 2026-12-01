@@ -310,7 +310,7 @@ class GameRenderer:
     def _render_position_blocks(self, move, next_move):
         if move.wants_diagram:
             self._append_diagram(
-                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama apos o lance {move.move_number}"
+                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}"
             )
         if move.exercise_question is not None:
             self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "")
@@ -329,8 +329,8 @@ class GameRenderer:
                 caption=side_to_move_caption(fen),
             )
         except Exception as exc:
-            self._out.warnings.append(f"Partida {self._idx}: nao foi possivel gerar {warning_label} ({exc}).")
-            return Notice(f"Nao foi possivel gerar {warning_label} desta partida."), False
+            self._out.warnings.append(f"Partida {self._idx}: não foi possível gerar {warning_label} ({exc}).")
+            return Notice(f"Não foi possível gerar {warning_label} desta partida."), False
         asset = result.get("asset")
         if asset:
             self._out.diagram_assets.append(
@@ -354,7 +354,7 @@ class GameRenderer:
             number=number,
             figure=figure,
             question=question or "Encontre o melhor lance.",
-            solution=solution or "Solucao nao informada.",
+            solution=solution or "Solução não informada.",
         )
         html_block = to_html(exercise)
         self._out.exercise_parts.append(html_block)

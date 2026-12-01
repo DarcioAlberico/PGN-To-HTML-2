@@ -65,7 +65,7 @@ def _render_pdf_with_playwright(html_path, pdf_path):
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise RuntimeError(
-            "Exportacao PDF exige o pacote 'playwright'. Instale com "
+            "Exportação PDF exige o pacote 'playwright'. Instale com "
             "'python -m pip install playwright' e depois "
             "'python -m playwright install chromium'."
         ) from exc
@@ -82,7 +82,7 @@ def _render_pdf_with_playwright(html_path, pdf_path):
 
 def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, title="Livro de Xadrez"):
     if not conversion_result.blocks:
-        raise RuntimeError("Nao ha conteudo convertido para exportar em PDF.")
+        raise RuntimeError("Não há conteúdo convertido para exportar em PDF.")
 
     output_dir = os.path.dirname(pdf_path)
     if output_dir:
@@ -96,6 +96,6 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, ti
         pdf_renderer(html_path, pdf_path)
 
     if not os.path.exists(pdf_path):
-        raise RuntimeError("A exportacao PDF terminou sem criar o arquivo de saida.")
+        raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
 
     return pdf_path

@@ -109,7 +109,7 @@ class PgnValidationTests(unittest.TestCase):
 
     def test_text_without_games_is_reported_for_the_file(self):
         issues = pgn_validation.validate_pgn("isto nao e PGN")
-        self.assertEqual([(i.game_index, i.message) for i in issues], [(0, "Nenhuma partida PGN valida foi encontrada.")])
+        self.assertEqual([(i.game_index, i.message) for i in issues], [(0, "Nenhuma partida PGN válida foi encontrada.")])
 
     def test_errors_carry_the_number_of_their_game(self):
         issues = pgn_validation.validate_pgn(COMPLETE + "1. e4 *\n\n" + COMPLETE + "1. e4 e5 2. Bh6 *")

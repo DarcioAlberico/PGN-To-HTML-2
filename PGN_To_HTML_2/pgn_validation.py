@@ -115,7 +115,7 @@ def validate_pgn(pgn_text):
                 PgnValidationIssue(
                     game_index=game_index,
                     severity="warning",
-                    message="A partida nao contem lances na linha principal.",
+                    message="A partida não contém lances na linha principal.",
                     context=context,
                 )
             )
@@ -125,7 +125,7 @@ def validate_pgn(pgn_text):
             PgnValidationIssue(
                 game_index=0,
                 severity="error",
-                message="Nenhuma partida PGN valida foi encontrada.",
+                message="Nenhuma partida PGN válida foi encontrada.",
             )
         )
 

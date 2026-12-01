@@ -49,7 +49,7 @@ def analyze_game(
     try:
         for ply, move in enumerate(moves, start=1):
             if cancel_callback and cancel_callback():
-                raise AnalysisCancelled("Analise cancelada pelo usuario.")
+                raise AnalysisCancelled("Análise cancelada pelo usuário.")
             san = board.san(move)
             board.push(move)
             if progress_callback:
@@ -57,7 +57,7 @@ def analyze_game(
 
             info = engine.analyse(board, chess.engine.Limit(depth=depth))
             if cancel_callback and cancel_callback():
-                raise AnalysisCancelled("Analise cancelada pelo usuario.")
+                raise AnalysisCancelled("Análise cancelada pelo usuário.")
             pov_score = info.get("score")
             if pov_score is not None:
                 pov_score = pov_score.pov(chess.WHITE)

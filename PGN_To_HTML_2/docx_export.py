@@ -231,16 +231,16 @@ class DocxWriter:
 
     def _write_exercise(self, exercise):
         # No HTML a solucao fica num <details> fechado; no papel, vem rotulada.
-        self._text("header_title", f"Exercicio {exercise.number}", bold=True)
+        self._text("header_title", f"Exercício {exercise.number}", bold=True)
         self.write(exercise.figure)
         self._text("body", exercise.question)
-        self._text("body", f"Solucao: {exercise.solution}")
+        self._text("body", f"Solução: {exercise.solution}")
 
 
 def _write_table_of_contents(document, summaries):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    title_run = title.add_run("Sumario")
+    title_run = title.add_run("Sumário")
     title_run.bold = True
     title_run.font.size = Pt(14)
     for summary in summaries:
@@ -255,7 +255,7 @@ def _write_table_of_contents(document, summaries):
 def write_docx_file(docx_path, conversion_result, timestamp=True):
     """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
-        raise RuntimeError("Exportacao DOCX indisponivel: instale 'python-docx'.")
+        raise RuntimeError("Exportação DOCX indisponível: instale 'python-docx'.")
     if len(conversion_result.block_elements) != len(conversion_result.blocks):
         raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
 

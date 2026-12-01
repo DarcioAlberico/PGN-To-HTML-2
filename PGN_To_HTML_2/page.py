@@ -149,7 +149,7 @@ def _render_move_analysis_badge(analysis):
     score = analysis.display_score
     title_parts = []
     if score:
-        title_parts.append(f"Avaliacao: {score}")
+        title_parts.append(f"Avaliação: {score}")
     if analysis.best_move:
         title_parts.append(f"Melhor lance: {analysis.best_move}")
     title = _escape_html(" | ".join(title_parts))
@@ -196,11 +196,11 @@ def variation_plain_text(items):
 def _exercise_html(exercise):
     return (
         f'<section class="exercise" id="exercise-{exercise.game_index}-{exercise.number}">'
-        f'<h2>Exercicio {exercise.number}</h2>'
+        f'<h2>Exercício {exercise.number}</h2>'
         f'{to_html(exercise.figure)}'
         f'<p class="exercise-question">{_escape_html(exercise.question)}</p>'
         '<details class="exercise-solution">'
-        '<summary>Solucao</summary>'
+        '<summary>Solução</summary>'
         f'<p>{_escape_html(exercise.solution)}</p>'
         '</details>'
         '</section>'

@@ -115,7 +115,7 @@ def infer_fen_from_html_cursor(pgn_text, html_text, cursor_offset):
     games = list(enumerate(iter_pgn_games(pgn_text or ""), start=1))
     game = next((game for idx, game in games if idx == game_index), None)
     if game is None:
-        raise ValueError(f"Partida {game_index} nao encontrada no PGN atual.")
+        raise ValueError(f"Partida {game_index} não encontrada no PGN atual.")
 
     section_html = before_cursor[section_match.start():]
     mainline_text = _extract_mainline_text_before_cursor(section_html)
@@ -369,7 +369,7 @@ def convert_pgn(
     result.warnings.extend(_stray_text_warnings(book.stray_texts))
     for processed, entry in enumerate(entries, start=1):
         if cancel_event is not None and cancel_event.is_set():
-            result.warnings.append("Processamento cancelado pelo usuario.")
+            result.warnings.append("Processamento cancelado pelo usuário.")
             return result
         if progress_callback:
             progress_callback(f"Processando partida {processed}/{len(entries)}...")
@@ -398,11 +398,11 @@ def _stray_text_warnings(stray_texts):
 
 def _convert_without_games(result, pgn_text, had_selection, options):
     if had_selection:
-        result.warnings.append("Nenhuma partida foi selecionada para conversao.")
+        result.warnings.append("Nenhuma partida foi selecionada para conversão.")
         return result
     if pgn_text and pgn_text.strip():
-        result.warnings.append("Nenhuma partida PGN valida foi encontrada; tentando modo de compatibilidade.")
-        note = "O texto nao foi reconhecido como PGN valido e foi processado em modo de compatibilidade."
+        result.warnings.append("Nenhuma partida PGN válida foi encontrada; tentando modo de compatibilidade.")
+        note = "O texto não foi reconhecido como PGN válido e foi processado em modo de compatibilidade."
         result.blocks.append(
             fallback_parse_game(
                 pgn_text,
@@ -424,7 +424,7 @@ def _convert_entry(result, entry, options):
             return True
         analyses = _analyse_entry(result, entry, options)
         if analyses is None:
-            result.warnings.append("Analise Stockfish cancelada pelo usuario.")
+            result.warnings.append("Análise Stockfish cancelada pelo usuário.")
             return False
         rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses).render(
             entry.game, entry.index, output_dir=options.output_dir
@@ -464,7 +464,7 @@ def _analyse_entry(result, entry, options):
     except AnalysisCancelled:
         return None
     except Exception as engine_exc:
-        result.warnings.append(f"Partida {entry.index}: analise Stockfish ignorada ({engine_exc}).")
+        result.warnings.append(f"Partida {entry.index}: análise Stockfish ignorada ({engine_exc}).")
         return []
     result.analyses.extend(analyses)
     return analyses
@@ -486,7 +486,7 @@ def _add_rendered_game(result, entry, rendered, exercise_mode):
 
 def _add_compatibility_fallback(result, entry, exc, options):
     if _is_parse_failure(exc):
-        note = "Esta partida contem lances ilegais ou nao padrao e foi processada em modo de compatibilidade."
+        note = "Esta partida contém lances ilegais ou não padrão e foi processada em modo de compatibilidade."
     else:
         note = (
             "Esta partida foi processada em modo de compatibilidade por "

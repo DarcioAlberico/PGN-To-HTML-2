@@ -41,7 +41,7 @@ def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de
     (RNF-05).
     """
     if not HAS_EPUB:
-        raise RuntimeError("Exportacao EPUB indisponivel: instale 'ebooklib'.")
+        raise RuntimeError("Exportação EPUB indisponível: instale 'ebooklib'.")
 
     diagram_style = conversion_result.diagram_style
     if css_text is None:
