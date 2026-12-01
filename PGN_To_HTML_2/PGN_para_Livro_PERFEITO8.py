@@ -342,48 +342,68 @@ def strip_exercise_marker(comment):
     return cleaned.strip(" \t\r\n,;:-")
 
 
-def clean_control_markers(comment):
-    return strip_exercise_marker(strip_diagram_marker(comment))
+# Comandos que programas de xadrez gravam dentro do comentário. São dados para
+# máquina, não texto para o leitor.
+ENGINE_COMMAND_PATTERN = re.compile(r"\[%\s*(?:clk|emt|eval|csl|cal|mdl)\b[^\]]*\]", re.IGNORECASE)
 
-# Mapa de NAGs (Numeric Annotation Glyphs) para símbolos
+
+def strip_engine_commands(comment):
+    cleaned = ENGINE_COMMAND_PATTERN.sub("", comment or "")
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def clean_control_markers(comment):
+    return strip_exercise_marker(strip_diagram_marker(strip_engine_commands(comment)))
+
+# Mapa de NAGs (Numeric Annotation Glyphs) para símbolos.
+# NAG sem símbolo aparece como "$n": nenhuma anotação some do livro.
 NAG_MAP = {
+    0: "",   # Anotação nula
     1: "!",
     2: "?",
     3: "‼",
     4: "⁇",
     5: "!?",
     6: "?!",
-    7: "□", # Only move
-    8: "□", # Only move
+    7: "□",  # Lance único
+    8: "□",  # Lance único
+    10: "=",  # Posição igual
     11: "=",
+    12: "=",
+    13: "∞",  # Posição pouco clara
     14: "⩲",
     15: "⩱",
     16: "±",
     17: "∓",
     18: "+-",
     19: "-+",
-    22: "⨀", # Zugzwang
-    23: "⨀", # Zugzwang
-    26: "○",
+    20: "+-",  # Vantagem decisiva (esmagadora)
+    21: "-+",
+    22: "⨀",  # Zugzwang
+    23: "⨀",
+    26: "○",  # Vantagem de espaço
     27: "○",
-    32: "⟳", # Development
-    33: "⟳", # Development
-    36: "↑", 
-    37: "↑", 
-    40: "→", # Attack
-    41: "→", 
-    44: "⯹", # Compensation
-    132: "⇆", # Counterplay
-    133: "⇆", # Counterplay
-    138: "⨁", # zeitnot
-    139: "⨁", # zeitnot
-    140: "∆", # With the idea...
-    141: "∇", # Aimed against...
-    142: "⌓", # Counterplay
-}    
+    32: "⟳",  # Desenvolvimento
+    33: "⟳",
+    36: "↑",  # Iniciativa
+    37: "↑",
+    40: "→",  # Ataque
+    41: "→",
+    44: "⯹",  # Compensação
+    132: "⇆",  # Contrajogo
+    133: "⇆",
+    138: "⨁",  # Apuro de tempo
+    139: "⨁",
+    140: "∆",  # Com a ideia
+    141: "∇",  # Dirigido contra
+    142: "⌓",  # Melhor é
+    146: "N",  # Novidade
+}
+
 
 def get_nag_symbol(nag_int):
-    return NAG_MAP.get(nag_int, "")
+    return NAG_MAP.get(nag_int, f"${nag_int}")
+
 
 # ====================== WALKER DE JOGO (Visitor Pattern) ======================
 

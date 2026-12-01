@@ -42,5 +42,25 @@ class EscapeTests(unittest.TestCase):
         self.assertNotIn('" onmouseover="', badge)
 
 
+class AnnotationTests(unittest.TestCase):
+    def test_common_nags_have_symbols(self):
+        _, texts = book_text('[Event "N"]\n\n1. e4 $13 e5 $10 *')
+        self.assertIn("1. e4∞ e5=", texts[0])
+
+    def test_unknown_nag_is_shown_not_dropped(self):
+        _, texts = book_text('[Event "N"]\n\n1. e4 $250 e5 *')
+        self.assertIn("1. e4$250 e5", texts[0])
+
+    def test_clock_and_eval_commands_are_hidden(self):
+        _, texts = book_text('[Event "C"]\n\n1. e4 { [%clk 0:05:00] [%eval 0.3] bom } e5 *')
+        self.assertIn("bom", texts[0])
+        self.assertNotIn("%clk", texts[0])
+        self.assertNotIn("%eval", texts[0])
+
+    def test_unknown_command_is_kept(self):
+        _, texts = book_text('[Event "C"]\n\n1. e4 { [%foo bar] nota } e5 *')
+        self.assertIn("[%foo bar] nota", texts[0])
+
+
 if __name__ == "__main__":
     unittest.main()
