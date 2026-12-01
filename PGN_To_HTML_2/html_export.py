@@ -394,6 +394,27 @@ def ensure_diagram_font_css(css_text, diagram_style):
     return css_text.rstrip() + "\n\n" + support_css + "\n"
 
 
+# Regras que valem para qualquer tema ou CSS do usuario. Sem elas, um <pre> com
+# linha longa (texto original de partida invalida) alarga a pagina no celular.
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout */"
+LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+img, svg { max-width: 100%; height: auto; }
+"""
+
+
+def ensure_layout_css(css_text):
+    css_text = css_text or ""
+    if LAYOUT_GUARD_MARKER in css_text:
+        return css_text
+    return css_text.rstrip() + "\n\n" + LAYOUT_GUARD_CSS
+
+
+def finalize_css(css_text, diagram_style):
+    """CSS pronto para publicar: fontes de diagrama e regras de layout garantidas."""
+    return ensure_layout_css(ensure_diagram_font_css(css_text, diagram_style))
+
+
 def _escape_html(value):
     return html.escape(value or "", quote=True)
 
@@ -441,12 +462,16 @@ def gerar_html_final(
         font_href=font_href,
         preset=css_preset,
     )
-    css_text = ensure_diagram_font_css(css_text, diagram_style)
+    css_text = finalize_css(css_text, diagram_style)
     css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
     content = toc_html + "<hr>".join(blocks)
     rodape = f'<footer>Gerado em {datetime.now().strftime("%d/%m/%Y às %H:%M")}</footer>'
-    return f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Livro de Xadrez</title>{css_tag}</head><body>{content}{rodape}</body></html>'
+    return (
+        '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>Livro de Xadrez</title>{css_tag}</head><body>{content}{rodape}</body></html>'
+    )
 
 
 def write_html_bundle(html_path, conversion_result):
@@ -468,8 +493,10 @@ def write_html_bundle(html_path, conversion_result):
 
     with open(os.path.join(output_dir, "style.css"), "w", encoding="utf-8") as file_obj:
         file_obj.write(
-            build_css(
-                diagram_style=conversion_result.diagram_style,
-                font_href=font_href,
+            ensure_layout_css(
+                build_css(
+                    diagram_style=conversion_result.diagram_style,
+                    font_href=font_href,
+                )
             )
         )

@@ -113,5 +113,22 @@ class InvalidGameTests(unittest.TestCase):
         self.assertIn("2. Bh6 Nf6 3. d4", document_text)
 
 
+class HtmlDocumentTests(unittest.TestCase):
+    def test_document_declares_language_and_viewport(self):
+        document = html_export.gerar_html_final(["x"])
+        self.assertIn('<html lang="pt-BR">', document)
+        self.assertIn('name="viewport"', document)
+
+    def test_preformatted_text_wraps_in_every_preset(self):
+        for _label, preset in html_export.get_css_preset_options():
+            with self.subTest(preset=preset):
+                document = html_export.gerar_html_final(["x"], css_preset=preset)
+                self.assertRegex(document, r"pre\s*\{[^}]*white-space:\s*pre-wrap")
+
+    def test_custom_css_also_gets_wrapping_rule(self):
+        document = html_export.gerar_html_final(["x"], css_text="body { color: red; }")
+        self.assertRegex(document, r"pre\s*\{[^}]*white-space:\s*pre-wrap")
+
+
 if __name__ == "__main__":
     unittest.main()
