@@ -439,6 +439,7 @@ def _add_invalid_game(result, entry):
     # Renderizar só o trecho que o parser aceitou perderia o resto da partida
     # sem que o leitor percebesse.
     result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
+    result.invalid_games += 1
     result.summaries.append(build_game_summary(entry.game, entry.index))
     elements = invalid_game_elements(entry.game, entry.index, entry.source)
     result.blocks.append(section_html(entry.index, elements))
