@@ -106,7 +106,7 @@ O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
 - **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
 
-A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha A4 inteira, sem margens** (o restante do livro, também em A4, mantém as margens de sempre); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
+A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha A4 inteira, sem margens** (o restante do livro, também em A4, tem margens de 18 mm, iguais no PDF e no DOCX); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
 
 Na linha de comando:
 
