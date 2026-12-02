@@ -120,6 +120,32 @@ class VariantesTests(unittest.TestCase):
         self.assertIn('QToolButton[variant="chip"]', ui_theme.build_stylesheet(ui_theme.LIGHT))
         self.assertIn(f'border-left: 3px solid {ui_theme.LIGHT["accent.bg"]}', ui_theme.build_stylesheet(ui_theme.LIGHT))
 
+    def rule(self, sheet, selector_start):
+        start = sheet.index(selector_start)
+        return sheet[sheet.index("{", start) + 1:sheet.index("}", start)]
+
+    def test_cada_regra_declara_o_visual_da_variante(self):
+        sheet = ui_theme.build_stylesheet(ui_theme.LIGHT)
+        pseudo = {"normal": "", "hover": ":hover", "pressed": ":pressed", "disabled": ":disabled"}
+        for variant in ("primary", "ghost", "danger", "chip", "secondary"):
+            for state in ui_theme.BUTTON_STATES:
+                selector = (f"QPushButton{pseudo[state]} {{" if variant == "secondary"
+                            else f'QPushButton[variant="{variant}"]{pseudo[state]},')
+                body = self.rule(sheet, selector)
+                look = ui_theme.button_look(ui_theme.LIGHT, variant, state)
+                self.assertIn(f"background: {look['bg'] or 'transparent'};", body, (variant, state))
+                self.assertIn(f"color: {look['fg']};", body, (variant, state))
+                border = f"1px solid {look['border']}" if look["border"] else "none"
+                self.assertIn(f"border: {border};", body, (variant, state))
+                # Forma e peso so no estado normal (os outros herdam); peso so no primario e no perigo.
+                self.assertEqual("border-radius: 6px" in body, state == "normal", (variant, state))
+                bold = state == "normal" and variant in ("primary", "danger")
+                self.assertEqual("font-weight: 600" in body, bold, (variant, state))
+        for state in ui_theme.BUTTON_STATES:
+            body = self.rule(sheet, f"QToolBar QToolButton{pseudo[state]} {{")
+            self.assertEqual("padding: 4px 8px" in body, state == "normal", state)
+            self.assertIn(f"background: {ui_theme.button_look(ui_theme.LIGHT, 'ghost', state)['bg'] or 'transparent'};", body)
+
     def test_folha_traz_cada_variante_e_estado(self):
         sheet = ui_theme.build_stylesheet(ui_theme.LIGHT)
         for variant in ("primary", "ghost", "danger", "chip"):
