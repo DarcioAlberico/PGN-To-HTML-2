@@ -24,7 +24,8 @@ from functools import lru_cache
 
 import chess.svg
 
-WIDTH, HEIGHT = 1200, 1800  # proporcao 2:3 (livro 6 x 9 pol.; A4 com margens de 18 mm)
+WIDTH, HEIGHT = 1200, 1697  # proporcao do A4 (1:raiz de 2): a capa ocupa a folha inteira
+DY = HEIGHT - 1800  # os layouts nasceram em 1200 x 1800; o que fica no pe da pagina sobe DY
 MARGIN = 100
 
 TITLE_REQUIRED = "Informe o título do livro."
@@ -486,7 +487,7 @@ class Canvas:
         return self.settings.show_text or not self.template.layout.uses_image
 
     def svg(self, render_width=None):
-        width_attr = f' width="{render_width}" height="{render_width * 3 // 2}"' if render_width else ""
+        width_attr = f' width="{render_width}" height="{round(render_width * HEIGHT / WIDTH)}"' if render_width else ""
         label = html.escape(alt_text(self.text), quote=True)
         defs = f"<defs>{''.join(self.defs)}</defs>" if self.defs else ""
         return (
@@ -517,8 +518,9 @@ def draw_classico(c):
     y = c.subtitle(MARGIN + 40, y + 40, INNER - 80, p.muted)
     c.line(WIDTH / 2 - 120, y + 70, WIDTH / 2 + 120, y + 70, p.accent, 4)
     c.rect(WIDTH / 2 - 14, y + 56, 28, 28, p.accent)
-    c.piece("k", WIDTH / 2 - 90, 1080, 180, p.accent)
-    _bottom_block(c, 1380, p.fg, p.muted)
+    king_y = max(y + 130, 1080 + DY)
+    c.piece("k", WIDTH / 2 - 90, king_y, 180, p.accent)
+    _bottom_block(c, max(1380 + DY, king_y + 230), p.fg, p.muted)
 
 
 def draw_tabuleiro_topo(c):
@@ -528,33 +530,40 @@ def draw_tabuleiro_topo(c):
     c.rect(0, 600, WIDTH, 12, p.accent)
     y = c.title(MARGIN, 700, INNER, p.fg, align="left")
     y = c.subtitle(MARGIN, y + 36, INNER, p.muted, align="left")
-    _bottom_block(c, max(1420, y + 80), p.fg, p.muted, align="left")
+    _bottom_block(c, max(1420 + DY, y + 80), p.fg, p.muted, align="left")
 
 
 def draw_tabuleiro_canto(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.add('<g transform="translate(820,1420) rotate(45)">')
+    corner_x, corner_y = 880, 1460 - 560 * 2 ** 0.5  # ponta de cima do tabuleiro girado
+    c.add('<g transform="translate(880,1460) rotate(45)">')
     c.board(-560, -560, 8, 8, 140)
     c.add("</g>")
-    y = c.title(MARGIN, 160, INNER, p.fg, align="left")
-    y = c.subtitle(MARGIN, y + 36, INNER - 100, p.muted, align="left")
-    y = c.author(MARGIN, y + 70, INNER - 200, p.fg, align="left")
+
+    def free_width(top, height):
+        """Largura livre a esquerda da borda do tabuleiro, da linha top ate top + height."""
+        edge = corner_x - max(0, top + height - corner_y)
+        return max(240, min(INNER, edge - 50 - MARGIN))
+
+    y = c.title(MARGIN, 160, INNER, p.fg, max_lines=3, align="left")
+    y = c.subtitle(MARGIN, y + 36, free_width(y + 36, 110), p.muted, align="left")
+    y = c.author(MARGIN, y + 70, free_width(y + 70, 130), p.fg, align="left")
     if c.text.publisher:
-        c.publisher(MARGIN, y + 40, 560, p.muted, align="left")
+        c.publisher(MARGIN, y + 40, free_width(y + 40, 40), p.muted, align="left")
 
 
 def draw_faixa_central(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9)
-    c.rect(0, 560, WIDTH, 620, p.accent)
+    c.rect(0, 540, WIDTH, 600, p.accent)
     size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
                            140 * c.settings.title_scale, c.t.width_factor, 3)
     block = size * 1.08 * len(lines)
-    y = c.title(MARGIN, 560 + (620 - block) / 2 - 20, INNER, p.on_accent, max_lines=3)
-    c.subtitle(MARGIN, min(y + 24, 1110), INNER, p.on_accent, size=44)
-    _bottom_block(c, 1300, p.fg, p.muted)
+    y = c.title(MARGIN, 540 + (600 - block) / 2 - 20, INNER, p.on_accent, max_lines=3)
+    c.subtitle(MARGIN, min(y + 24, 1070), INNER, p.on_accent, size=44)
+    _bottom_block(c, 1240, p.fg, p.muted)
 
 
 def draw_faixa_lateral(c):
@@ -566,7 +575,7 @@ def draw_faixa_lateral(c):
     width = WIDTH - left - MARGIN + 20
     y = c.title(left, 320, width, p.fg, size=130, align="left")
     y = c.subtitle(left, y + 36, width, p.muted, align="left")
-    _bottom_block(c, max(1400, y + 80), p.fg, p.muted, align="left", x=left, width=width)
+    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
 
 
 def draw_cavalo(c):
@@ -595,16 +604,16 @@ def draw_minimalista(c):
 def draw_blocos(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.rect(0, 0, WIDTH, 1120, p.accent)
+    c.rect(0, 0, WIDTH, 1060, p.accent)
     c.board(WIDTH - 2 * 75 - MARGIN, MARGIN, 2, 2, 75, light=p.on_accent, dark="none")
     size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
                            150 * c.settings.title_scale, c.t.width_factor, 4)
-    top = 1120 - 80 - size * 1.08 * len(lines)
+    top = 1060 - 80 - size * 1.08 * len(lines)
     if c.text.subtitle:
         top -= 120
     y = c.title(MARGIN, top, INNER, p.on_accent, align="left")
     c.subtitle(MARGIN, y + 30, INNER, p.on_accent, align="left")
-    _bottom_block(c, 1230, p.fg, p.muted, align="left")
+    _bottom_block(c, 1170, p.fg, p.muted, align="left")
 
 
 def draw_coordenadas(c):
@@ -632,13 +641,13 @@ def draw_coordenadas(c):
 def draw_fileira_peoes(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.rect(0, 1240, WIDTH, HEIGHT - 1240, p.accent)
+    c.rect(0, 1240 + DY, WIDTH, HEIGHT - 1240 - DY, p.accent)
     for index in range(8):
-        c.piece("p", index * WIDTH / 8 + 7, 1100, 136, p.accent, p.bg)
+        c.piece("p", index * WIDTH / 8 + 7, 1100 + DY, 136, p.accent, p.bg)
     y = c.title(MARGIN, 240, INNER, p.fg)
     y = c.subtitle(MARGIN, y + 40, INNER, p.muted)
     c.line(WIDTH / 2 - 80, y + 60, WIDTH / 2 + 80, y + 60, p.accent, 5)
-    y = c.author(MARGIN, 1330, INNER, p.on_accent)
+    y = c.author(MARGIN, 1330 + DY, INNER, p.on_accent)
     if c.text.publisher:
         c.publisher(MARGIN, max(y + 50, HEIGHT - 160), INNER, p.on_accent)
 
@@ -651,28 +660,28 @@ def draw_tabuleiro_fundo(c):
     c.rect(0, HEIGHT - 26, WIDTH, 26, p.accent)
     y = c.title(MARGIN, 520, INNER, p.fg)
     y = c.subtitle(MARGIN, y + 40, INNER, p.muted)
-    _bottom_block(c, max(1360, y + 80), p.fg, p.muted)
+    _bottom_block(c, max(1360 + DY, y + 80), p.fg, p.muted)
 
 
 def draw_medalhao(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.add(f'<circle cx="{WIDTH / 2}" cy="560" r="330" fill="{p.accent}"/>')
-    c.add(f'<circle cx="{WIDTH / 2}" cy="560" r="355" fill="none" stroke="{p.accent}" stroke-width="4"/>')
-    c.piece("k", WIDTH / 2 - 210, 340, 420, p.on_accent, p.accent)
-    y = c.title(MARGIN, 990, INNER, p.fg, size=120, max_lines=3)
+    c.add(f'<circle cx="{WIDTH / 2}" cy="520" r="320" fill="{p.accent}"/>')
+    c.add(f'<circle cx="{WIDTH / 2}" cy="520" r="345" fill="none" stroke="{p.accent}" stroke-width="4"/>')
+    c.piece("k", WIDTH / 2 - 205, 305, 410, p.on_accent, p.accent)
+    y = c.title(MARGIN, 930, INNER, p.fg, size=120, max_lines=3)
     y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
-    _bottom_block(c, max(1440, y + 70), p.fg, p.muted)
+    _bottom_block(c, max(1440 + DY, y + 70), p.fg, p.muted)
 
 
 def draw_diagonal(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.add(f'<path d="M0,1180 L{WIDTH},820 L{WIDTH},{HEIGHT} L0,{HEIGHT} Z" fill="{p.accent}"/>')
-    c.add(f'<path d="M0,1130 L{WIDTH},770" stroke="{p.accent}" stroke-width="8"/>')
+    c.add(f'<path d="M0,{1180 + DY} L{WIDTH},{820 + DY} L{WIDTH},{HEIGHT} L0,{HEIGHT} Z" fill="{p.accent}"/>')
+    c.add(f'<path d="M0,{1130 + DY} L{WIDTH},{770 + DY}" stroke="{p.accent}" stroke-width="8"/>')
     y = c.title(MARGIN, 180, INNER, p.fg, align="left")
     c.subtitle(MARGIN, y + 36, INNER - 100, p.muted, align="left")
-    y = c.author(MARGIN, 1330, INNER, p.on_accent, align="right")
+    y = c.author(MARGIN, 1330 + DY, INNER, p.on_accent, align="right")
     if c.text.publisher:
         c.publisher(MARGIN, max(y + 60, HEIGHT - 170), INNER, p.on_accent, align="right")
 
@@ -689,15 +698,15 @@ def draw_colunas(c):
     c.rect(0, 760, WIDTH, 14, p.accent)
     y = c.title(MARGIN, 860, INNER, p.fg, max_lines=3)
     y = c.subtitle(MARGIN, y + 36, INNER, p.muted)
-    _bottom_block(c, max(1450, y + 70), p.fg, p.muted)
+    _bottom_block(c, max(1450 + DY, y + 70), p.fg, p.muted)
 
 
 def draw_rei_dama(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.rect(0, HEIGHT - 420, WIDTH, 420, p.accent)
-    c.piece("q", 210, 900, 460, p.fg, p.bg)
-    c.piece("k", 530, 880, 480, p.accent, p.bg)
+    c.piece("q", 210, 900 + DY, 460, p.fg, p.bg)
+    c.piece("k", 530, 880 + DY, 480, p.accent, p.bg)
     y = c.title(MARGIN, 170, INNER, p.fg)
     c.subtitle(MARGIN, y + 36, INNER, p.muted)
     y = c.author(MARGIN, HEIGHT - 330, INNER, p.on_accent)
@@ -714,10 +723,10 @@ def draw_foto_cheia(c):
     c.image(0, 0, WIDTH, HEIGHT)
     if not c.show_text():
         return
-    _overlay(c, 820, c.settings.overlay)
-    y = c.title(MARGIN, 1130, INNER, "#FFFFFF", size=130, max_lines=3, align="left")
+    _overlay(c, 820 + DY, c.settings.overlay)
+    y = c.title(MARGIN, 1130 + DY, INNER, "#FFFFFF", size=130, max_lines=3, align="left")
     y = c.subtitle(MARGIN, y + 24, INNER, "#F2F2F2", size=46, align="left")
-    y = c.author(MARGIN, max(y + 40, 1500), INNER, "#FFFFFF", size=54, align="left")
+    y = c.author(MARGIN, max(y + 40, 1500 + DY), INNER, "#FFFFFF", size=54, align="left")
     if c.text.publisher:
         c.publisher(MARGIN, max(y + 40, HEIGHT - 140), INNER, "#FFFFFF", size=32, align="left")
 
@@ -725,13 +734,13 @@ def draw_foto_cheia(c):
 def draw_foto_janela(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    c.image(MARGIN, MARGIN, INNER, 900)
-    c.frame(MARGIN - 16, MARGIN - 16, INNER + 32, 932, p.accent, 8)
+    c.image(MARGIN, MARGIN, INNER, 830)
+    c.frame(MARGIN - 16, MARGIN - 16, INNER + 32, 862, p.accent, 8)
     if not c.show_text():
         return
-    y = c.title(MARGIN, 1090, INNER, p.fg, size=110, max_lines=3)
+    y = c.title(MARGIN, 1010, INNER, p.fg, size=110, max_lines=3)
     y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=42)
-    y = c.author(MARGIN, max(1500, y + 50), INNER, p.fg, size=52)
+    y = c.author(MARGIN, max(1500 + DY, y + 50), INNER, p.fg, size=52)
     if c.text.publisher:
         c.publisher(MARGIN, max(y + 36, HEIGHT - 150), INNER, p.muted, size=32)
 
@@ -739,13 +748,13 @@ def draw_foto_janela(c):
 def draw_foto_metade(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.accent)
-    c.image(0, 0, WIDTH, 1000)
-    c.board(0, 1000, 8, 1, WIDTH / 8, opacity=1.0)
+    c.image(0, 0, WIDTH, 1000 + DY)
+    c.board(0, 1000 + DY, 8, 1, WIDTH / 8, opacity=1.0)
     if not c.show_text():
         return
-    y = c.title(MARGIN, 1210, INNER, p.on_accent, size=100, max_lines=3, align="left")
+    y = c.title(MARGIN, 1210 + DY, INNER, p.on_accent, size=100, max_lines=3, align="left")
     y = c.subtitle(MARGIN, y + 20, INNER, p.on_accent, size=40, align="left")
-    y = c.author(MARGIN, max(1560, y + 40), INNER, p.on_accent, size=48, align="left")
+    y = c.author(MARGIN, max(1560 + DY, y + 40), INNER, p.on_accent, size=48, align="left")
     if c.text.publisher:
         c.publisher(MARGIN, max(y + 30, HEIGHT - 110), INNER, p.on_accent, size=28, align="right", mark=False)
 

@@ -3,7 +3,7 @@
 
 Opcional, como o Stockfish: so aparece quando o designcraft-cli existe
 (variavel DESIGNCRAFT_CLI, a pasta padrao de instalacao ou o PATH). O PDF da
-capa (cover_raster.write_cover_pdf, RGB) e colocado num documento 6 x 9 pol.
+capa (cover_raster.write_cover_pdf, RGB) e colocado num documento A4
 com 3 mm de sangria, ampliado para cobrir a sangria, e exportado em
 PDF/X-1a:2003 (o DesignCraft converte para CMYK). Depois o proprio
 designcraft-cli valida o arquivo.
@@ -23,7 +23,7 @@ except ImportError:
     from cover_raster import write_cover_pdf
 
 DEFAULT_CLI = r"C:\Program Files\DesignCraft\designcraft-cli.exe"
-PAGE_W, PAGE_H = 432, 648  # 6 x 9 pol. em pontos
+PAGE_W, PAGE_H = 595.28, 841.89  # A4 em pontos
 BLEED = 8.5  # 3 mm em pontos
 TIMEOUT_S = 180
 

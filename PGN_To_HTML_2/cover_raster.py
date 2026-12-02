@@ -114,27 +114,42 @@ def svg_to_png_bytes(svg_text, width=WIDTH):
     return bytes(data.data())
 
 
-def write_cover_pdf(svg_text, pdf_path, title=""):
-    """Uma pagina 6 x 9 pol. (152,4 x 228,6 mm) com a capa em vetor."""
-    from PySide6.QtCore import QMarginsF, QSizeF
+def _paint_pdf(svg_text, target, title):
+    """Uma folha A4 inteira, sem margem, com a capa em vetor (target: caminho ou QIODevice)."""
+    from PySide6.QtCore import QMarginsF
     from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
 
     renderer = _renderer(svg_text)
-    writer = QPdfWriter(pdf_path)
+    writer = QPdfWriter(target)
     writer.setTitle(title)
     writer.setCreator("PGN To HTML 2")
     writer.setResolution(300)
-    writer.setPageSize(QPageSize(QSizeF(152.4, 228.6), QPageSize.Unit.Millimeter, "Capa 6x9"))
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)
     painter = QPainter(writer)
     renderer.render(painter)
     painter.end()
+
+
+def write_cover_pdf(svg_text, pdf_path, title=""):
+    _paint_pdf(svg_text, pdf_path, title)
     if not os.path.isfile(pdf_path):
         raise RuntimeError("A exportação da capa em PDF terminou sem criar o arquivo.")
 
 
+def svg_to_pdf_bytes(svg_text, title=""):
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    _paint_pdf(svg_text, buffer, title)
+    buffer.close()
+    return bytes(data.data())
+
+
 def write_cover_file(svg_text, path, title=""):
-    """Grava a capa avulsa conforme a extensao: .svg, .png (1600 x 2400 px) ou .pdf."""
+    """Grava a capa avulsa conforme a extensao: .svg, .png (1600 px de largura) ou .pdf (A4)."""
     extension = os.path.splitext(path)[1].lower()
     if extension == ".svg":
         with open(path, "w", encoding="utf-8") as file_obj:
@@ -155,4 +170,5 @@ def build_book_cover(settings, info, png_width=WIDTH):
     if errors:
         raise ValueError(" ".join(errors.values()))
     svg = render_cover_svg(settings, text)
-    return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text))
+    return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text),
+                     pdf=svg_to_pdf_bytes(svg, text.title))

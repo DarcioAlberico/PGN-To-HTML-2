@@ -45,7 +45,7 @@ except ImportError:
     import cover_print
     from cover_raster import svg_to_image, write_cover_file
 
-THUMB_W, THUMB_H = 120, 180
+THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
 PREVIEW_W = 420
 ERROR_STYLE = "color:#B00020;"
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
@@ -191,7 +191,7 @@ class CoverEditorDialog(QDialog):
         box.setContentsMargins(8, 0, 8, 0)
         self.preview_label = QLabel()
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_label.setMinimumSize(300, 450)
+        self.preview_label.setMinimumSize(300, round(300 * cover.HEIGHT / cover.WIDTH))
         self.preview_label.setAccessibleName("Prévia da capa")
         box.addWidget(self.preview_label, 1)
         self.template_name_label = QLabel()

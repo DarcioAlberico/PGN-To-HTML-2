@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
+import io
 import os
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 try:
@@ -83,9 +85,16 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
 
+    # A capa ocupa a folha A4 inteira. O Qt WebEngine ignora @page (margem
+    # zero so na primeira pagina nao funciona): o livro sai do Chromium sem a
+    # capa, com as margens de sempre, e a pagina A4 da capa entra na frente.
+    cover = getattr(info, "cover", None)
+    full_page_cover = cover is not None and bool(cover.pdf)
+    html_info = replace(info, cover=None) if full_page_cover else info
+
     with tempfile.TemporaryDirectory(prefix="pgn_pdf_") as temp_dir:
         html_path = os.path.join(temp_dir, "book.html")
-        _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=info, timestamp=timestamp)
+        _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp)
 
         pdf_renderer = renderer or default_pdf_renderer()
         pdf_renderer(html_path, pdf_path)
@@ -93,4 +102,25 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     if not os.path.exists(pdf_path):
         raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
 
+    if full_page_cover:
+        prepend_cover_page(pdf_path, cover.pdf, info)
     return pdf_path
+
+
+def prepend_cover_page(pdf_path, cover_pdf, info):
+    """Poe a pagina da capa antes do livro, mantendo links internos e metadados."""
+    from pypdf import PdfReader, PdfWriter
+
+    book = PdfReader(pdf_path)
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(cover_pdf)))
+    writer.append(book)
+    metadata = {key: value for key, value in (book.metadata or {}).items() if isinstance(value, str)}
+    metadata["/Title"] = info.title
+    if info.author:
+        metadata["/Author"] = info.author
+    writer.add_metadata(metadata)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    with open(pdf_path, "wb") as file_obj:
+        file_obj.write(buffer.getvalue())

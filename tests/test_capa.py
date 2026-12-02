@@ -112,6 +112,22 @@ class SvgTests(unittest.TestCase):
                 self.assertEqual(root.get("role"), "img")
                 self.assertIn("Ana Souza", root.get("aria-label"))
 
+    def test_cover_has_the_a4_proportion(self):
+        self.assertAlmostEqual(cover.HEIGHT / cover.WIDTH, 297 / 210, places=3)
+
+    def test_long_texts_stay_inside_the_sheet_in_every_layout(self):
+        # Com a altura do A4 (menor que a de 2:3), nada pode escorregar para fora da folha.
+        text = cover.CoverText("Manual completo de finais de torre, peão e rei para torneios",
+                               "Maria Aparecida dos Santos Figueiredo",
+                               "Mais de duzentas posições comentadas com exercícios resolvidos",
+                               "Editora Xeque-Mate Livros")
+        for layout in cover.LAYOUTS:
+            template = next(t for t in cover.list_templates() if t.layout.id == layout.id)
+            _svg, root = self.render(template.id, text=text)
+            for node in root.iter(SVG_NS + "text"):
+                with self.subTest(layout=layout.id, text=node.text):
+                    self.assertLess(float(node.get("y")), cover.HEIGHT - 10)
+
     def test_text_is_escaped(self):
         svg, _root = self.render(cover.default_template_id())
         self.assertNotIn("<práticos>", svg)
@@ -203,7 +219,16 @@ class RasterTests(unittest.TestCase):
 
         svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
         png = cover_raster.svg_to_png_bytes(svg, 300)
-        self.assertEqual(Image.open(io.BytesIO(png)).size, (300, 450))
+        self.assertEqual(Image.open(io.BytesIO(png)).size, (300, 424))  # A4: 1 por raiz de 2
+
+    def test_cover_pdf_page_is_a_whole_a4_sheet(self):
+        from pypdf import PdfReader
+
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+        page = PdfReader(io.BytesIO(cover_raster.svg_to_pdf_bytes(svg, "Finais"))).pages[0]
+        width_mm, height_mm = (float(value) * 25.4 / 72 for value in (page.mediabox.width, page.mediabox.height))
+        self.assertAlmostEqual(width_mm, 210, delta=0.5)
+        self.assertAlmostEqual(height_mm, 297, delta=0.5)
 
     def test_font_lists_become_one_installed_family_for_qt(self):
         installed = {"georgia": "Georgia", "arial": "Arial"}
@@ -344,6 +369,57 @@ class ExportCoverTests(unittest.TestCase):
         self.assertEqual(len(document.inline_shapes), 1)
         self.assertIn("Ana Souza", document.inline_shapes[0]._inline.docPr.get("descr"))
         self.assertEqual(document.core_properties.subject, "200 posições")
+
+    def test_docx_cover_fills_an_a4_sheet_and_the_book_keeps_its_page(self):
+        from docx import Document
+        from docx.shared import Mm
+
+        plain, with_cover = (os.path.join(self.folder, name) for name in ("sem.docx", "com.docx"))
+        common = ["--title", "Finais", "--author", "Ana Souza", "--no-timestamp"]
+        self.assertEqual(self.run_cli(self.pgn, "-o", plain, *common)[0], cli.EXIT_OK)
+        self.assertEqual(self.run_cli(self.pgn, "-o", with_cover, *common, "--cover",
+                                      cover.default_template_id())[0], cli.EXIT_OK)
+        original = Document(plain).sections[0]
+        cover_section, body = Document(with_cover).sections
+        self.assertEqual((round(cover_section.page_width.mm), round(cover_section.page_height.mm)), (210, 297))
+        self.assertEqual((cover_section.top_margin, cover_section.left_margin), (0, 0))
+        self.assertEqual((body.page_width, body.page_height, body.top_margin, body.left_margin),
+                         (original.page_width, original.page_height, original.top_margin, original.left_margin))
+        picture = Document(with_cover).inline_shapes[0]
+        self.assertLessEqual(picture.height, Mm(297))
+        self.assertGreater(picture.width, Mm(209))
+
+    @unittest.skipUnless(__import__("qt_pdf").available(), "Qt WebEngine indisponivel")
+    def test_pdf_cover_fills_the_first_a4_sheet_without_margins(self):
+        import fitz
+
+        pgn = os.path.join(self.folder, "duas.pgn")
+        with open(pgn, "w", encoding="utf-8") as file_obj:
+            file_obj.write(PGN + '\n[Event "Dois"]\n[White "Caio"]\n[Black "Dora"]\n\n1. d4 d5 *\n')
+        path = os.path.join(self.folder, "livro.pdf")
+        template = "medalhao.noite.classica"  # fundo escuro: margem branca apareceria nos cantos
+        code, _out, err = self.run_cli(pgn, "-o", path, "--title", "Finais", "--author", "Ana Souza",
+                                       "--cover", template)
+        self.assertEqual(code, cli.EXIT_OK, err)
+        document = fitz.open(path)
+        self.addCleanup(document.close)
+        first = document[0]
+        self.assertAlmostEqual(first.rect.width * 25.4 / 72, 210, delta=0.5)
+        self.assertAlmostEqual(first.rect.height * 25.4 / 72, 297, delta=0.5)
+        pixmap = first.get_pixmap(dpi=30)
+        background = tuple(int(cover.PALETTES[11].bg[i:i + 2], 16) for i in (1, 3, 5))
+        for x, y in ((1, 1), (pixmap.width - 2, 1), (1, pixmap.height - 2), (pixmap.width - 2, pixmap.height - 2)):
+            with self.subTest(canto=(x, y)):
+                self.assertTrue(all(abs(a - b) <= 8 for a, b in zip(pixmap.pixel(x, y), background, strict=True)))
+        self.assertIn("Ana Souza", first.get_text())
+        self.assertEqual(document.metadata["title"], "Finais")
+        # O livro continua com as margens de 18 mm: nenhum texto colado na borda da pagina 2.
+        words = document[1].get_text("words")
+        self.assertTrue(words and min(word[0] for word in words) > 40)
+        # Links do sumario (destinos nomeados do Chromium) seguem apontando para o livro, nao para a capa.
+        internal = (fitz.LINK_GOTO, fitz.LINK_NAMED)
+        targets = [link["page"] for page in document for link in page.get_links() if link.get("kind") in internal]
+        self.assertTrue(targets and all(target >= 1 for target in targets))
 
     def test_same_input_same_epub_with_cover(self):
         args = ["--title", "Finais", "--author", "Ana", "--cover", cover.default_template_id(), "--no-timestamp"]
