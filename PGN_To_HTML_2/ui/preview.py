@@ -126,7 +126,8 @@ class PreviewMixin:
 
     def _inject_viewer_helper_style(self, html_text):
         mode = self.viewer_mode_combo.currentData() if hasattr(self, "viewer_mode_combo") else "normal"
-        return preview_html.inject_helper_style(html_text, mode)
+        return preview_html.inject_helper_style(html_text, mode, desk=self.ui_scheme["preview.desk"],
+                                                 outline=self.ui_scheme["preview.sync.outline"])
 
     def _inject_source_line_markers(self, html_text):
         return preview_html.inject_source_line_markers(html_text)
@@ -307,7 +308,7 @@ class PreviewMixin:
         cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         selection = QTextEdit.ExtraSelection()
         selection.cursor = cursor
-        selection.format.setBackground(QColor("#fff3a3"))
+        selection.format.setBackground(QColor(self.ui_scheme["editor.line.sync"]))
         selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
         self.txt_html.setExtraSelections([selection])
         self.txt_html.setTextCursor(cursor)
@@ -383,15 +384,18 @@ class PreviewMixin:
 
     def on_window_resized(self, width):
         """Faixas de largura com histerese de 40 px: abaixo de ~1000 a previa vira aba;
-        abaixo de ~1200 o painel do livro se recolhe (Ctrl+1 o traz de volta)."""
-        if self.preview_placement == "side" and width < 980:
+        abaixo de ~1200 o painel do livro se recolhe (Ctrl+1 o traz de volta). Com texto
+        grande o ponto sobe (panel_hide_below, G4 4.6): o painel nunca força a janela a crescer."""
+        tab_below = self.preview_tab_below()
+        if self.preview_placement == "side" and width < tab_below:
             self.set_preview_placement("tab")
-        elif self.preview_placement == "tab" and width > 1020:
+        elif self.preview_placement == "tab" and width > tab_below + 40:
             self.set_preview_placement("side")
         forced = getattr(self, "_panel_forced", False)
-        if width < 1180 and not forced:
+        hide_below = self.panel_hide_below()
+        if width < hide_below and not forced:
             self.book_panel.hide()
-        elif width > 1220 and not getattr(self, "_panel_user_closed", False):
+        elif width > hide_below + 40 and not getattr(self, "_panel_user_closed", False):
             self._panel_forced = False
             self.book_panel.show()
         self.toolbar_show_panel.setVisible(self.book_panel.isHidden())

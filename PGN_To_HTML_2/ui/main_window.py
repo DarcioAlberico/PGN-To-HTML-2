@@ -16,7 +16,8 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
     from app_settings import get_settings_path
     from worker import BackgroundWorker
-from .widgets import MainWindow, APP_TITLE, build_stylesheet
+from .widgets import MainWindow, APP_TITLE
+from .appearance import AppearanceMixin
 from .layout import LayoutMixin
 from .settings import SettingsMixin
 from .editing import EditingMixin
@@ -28,7 +29,8 @@ from .games import GamesMixin
 from .jobs import JobsMixin
 
 
-class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin, JobsMixin):
+class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
+          JobsMixin, AppearanceMixin):
     def __init__(self, backend):
         self.backend = backend
         self.qt_app = QApplication.instance() or QApplication(sys.argv)
@@ -39,7 +41,6 @@ class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin,
         self._css_baseline = ""  # ultimo CSS posto pelo programa (tema ou livro gerado)
         self._css_exported = None  # CSS gravado na ultima exportacao HTML
         self._cancel_requested = False
-        self.window.setStyleSheet(build_stylesheet())
         self._initial_size()
         self.project_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         self.settings_path = get_settings_path()
@@ -104,6 +105,7 @@ class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin,
         self.queue_timer.timeout.connect(self.check_queue)
 
         self._build_ui()
+        self._build_appearance()  # depois da janela montada: modo de cor, icones, tamanho do texto (G4)
         for document in (self.txt_pgn.document(), self.txt_html.document()):
             document.modificationChanged.connect(self.update_title)
         self.txt_css.textChanged.connect(self.update_title)

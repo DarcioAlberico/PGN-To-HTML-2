@@ -78,6 +78,11 @@ def reset_window(window):
 
     window.worker.wait(60)
     window.check_queue()
+    # Aparencia (G4): modo de cor do sistema (claro, offscreen) e texto a 100%.
+    if window.user_settings.get("color_mode") != "system" or window.qt_app.styleSheet() == "":
+        window.set_color_mode("system", save=False)
+    if window.user_settings.get("ui_text_scale") != 100:
+        window.set_text_scale(100, save=False)
     window.conversion_result = None
     window._result_key = None
     window.selected_game_indexes = None

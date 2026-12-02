@@ -347,6 +347,7 @@ def build_stylesheet(scheme=None, arrows=None):
         + f'QLabel[role="warning"] {{ color: {colors["warning.fg"]}; }}\n'
         + f'QLabel[role="success"] {{ color: {colors["success.fg"]}; }}\n'
         + f'QLabel[role="note"] {{ color: {colors["text.secondary"]}; }}\n'
+        + f'QPushButton[swatch="custom"] {{ border: 2px solid {colors["text.primary"]}; }}\n'
         + f"QFrame#preview_banner {{ background: {colors['bg.subtle']}; border: 1px solid {colors['border.default']};"
           f" border-radius: 6px; }}\n"
     )

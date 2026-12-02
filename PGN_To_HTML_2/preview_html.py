@@ -75,7 +75,7 @@ def format_for_editor(html_text):
 
 _MODE_CSS = {
     "a4": (
-        "html{background:#9aa5b1;}"
+        "html{background:@DESK@;}"
         "body{background:#fff;max-width:794px;min-height:1123px;"
         "margin:28px auto;padding:56px;box-shadow:0 3px 18px rgba(0,0,0,.24);}"
     ),
@@ -87,15 +87,17 @@ _MODE_CSS = {
 }
 
 
-def inject_helper_style(html_text, mode="normal"):
-    """Destaque da linha sincronizada e moldura do modo simulado (Folha A4, Tela estreita)."""
+def inject_helper_style(html_text, mode="normal", desk="#9AA5B1", outline="#B7791F"):
+    """Destaque da linha sincronizada e moldura do modo simulado (Folha A4, Tela estreita).
+    desk e outline: tokens preview.desk e preview.sync.outline do modo de cor (G4); o livro
+    em si nao escurece."""
     if HELPER_STYLE_ID in html_text:
         return html_text
     helper_style = (
         f'<style id="{HELPER_STYLE_ID}">'
-        '[data-source-selected="1"]{outline:2px solid #eab308;'
+        f'[data-source-selected="1"]{{outline:2px solid {outline};'
         'background:rgba(255,243,163,0.25);}'
-        f'{_MODE_CSS.get(mode, "")}'
+        f'{_MODE_CSS.get(mode, "").replace("@DESK@", desk)}'
         '</style>'
     )
     if _HEAD_END.search(html_text):

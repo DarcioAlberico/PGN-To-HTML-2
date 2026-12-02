@@ -16,7 +16,7 @@ import shutil
 from dataclasses import replace
 
 from PySide6.QtCore import QAbstractListModel, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -47,11 +47,18 @@ except ImportError:
 
 THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
 PREVIEW_W = 420
-ERROR_STYLE = "color:#B00020;"
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
 COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
 PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
+
+
+def set_style_property(widget, name, value):
+    """Papel lido pela folha unica da aplicacao (ui_theme.build_stylesheet, G4); repolir aplica na hora.
+    Antes havia cores fixas por widget, que nao seguiam o modo escuro."""
+    widget.setProperty(name, value)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
 
 
 def _plain_text(text):
@@ -143,7 +150,10 @@ class CoverEditorDialog(QDialog):
         box = QVBoxLayout(panel)
         box.setContentsMargins(0, 0, 0, 0)
         title = QLabel(f"Modelos sugeridos ({len(cover.list_templates())})")
-        title.setStyleSheet("font-weight:700; font-size:11pt;")
+        font = title.font()
+        font.setPointSizeF(font.pointSizeF() * 12 / 9)  # font.title (§5.2), proporcional ao tamanho do texto
+        font.setWeight(QFont.Weight.DemiBold)
+        title.setFont(font)
         box.addWidget(title)
 
         filters = QFormLayout()
@@ -201,7 +211,7 @@ class CoverEditorDialog(QDialog):
         self.contrast_label = QLabel()
         self.contrast_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.contrast_label.setWordWrap(True)
-        self.contrast_label.setStyleSheet("color:#8A5300;")
+        set_style_property(self.contrast_label, "role", "warning")
         box.addWidget(self.contrast_label)
         return panel
 
@@ -219,7 +229,7 @@ class CoverEditorDialog(QDialog):
         self.title_error = QLabel()
         self.author_error = QLabel()
         for label in (self.title_error, self.author_error):
-            label.setStyleSheet(ERROR_STYLE)
+            set_style_property(label, "role", "error")
             label.setWordWrap(True)
         self.title_edit.setPlaceholderText("obrigatório")
         self.author_edit.setPlaceholderText("obrigatório")
@@ -233,7 +243,7 @@ class CoverEditorDialog(QDialog):
         form.addRow("&Editora", self.publisher_edit)
         note = QLabel("* obrigatório: título e autor aparecem na capa e nos metadados do livro.")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#555;")
+        set_style_property(note, "role", "note")
         form.addRow(note)
         for edit in (self.title_edit, self.subtitle_edit, self.author_edit, self.publisher_edit):
             edit.textChanged.connect(self.on_text_changed)
@@ -378,10 +388,10 @@ class CoverEditorDialog(QDialog):
         palette = cover.resolve_palette(self.current_template(), self.settings)
         for name, label in COLOR_FIELDS:
             color = getattr(palette, name)
-            border = "#000" if getattr(self.settings, name) else "#999"
+            # O fundo e a cor escolhida (dado, nao tema); a borda vem da folha: grossa se personalizada.
+            set_style_property(self.color_buttons[name], "swatch", "custom" if getattr(self.settings, name) else "model")
             self.color_buttons[name].setStyleSheet(
-                f"QPushButton {{ background:{color}; color:{cover.readable_on(color)}; "
-                f"border:2px solid {border}; padding:4px 8px; }}"
+                f"QPushButton {{ background:{color}; color:{cover.readable_on(color)}; padding:4px 8px; }}"
             )
             self.color_buttons[name].setToolTip(f"{label}: {color}" + (" (personalizada)" if getattr(
                 self.settings, name) else " (do modelo)"))
@@ -393,7 +403,7 @@ class CoverEditorDialog(QDialog):
             message = errors.get(field, "")
             label.setText(message)
             label.setVisible(bool(message))
-            edit.setStyleSheet("QLineEdit { border:2px solid #B00020; }" if message else "")
+            set_style_property(edit, "invalid", "true" if message else "false")
             edit.setAccessibleDescription(message)
         self.ok_button.setEnabled(not errors)
         self.ok_button.setToolTip("Preencha o título e o autor." if errors else "")
