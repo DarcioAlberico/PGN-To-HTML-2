@@ -143,5 +143,13 @@ class TextoAlternativoTests(unittest.TestCase):
         self.assertIn('alt="Diagrama após 1. e4. Pretas jogam."', html_text)
 
 
+
+class FenInvalidaTests(unittest.TestCase):
+    def test_fen_invalida_cai_no_campo_de_quem_joga(self):
+        self.assertEqual(chess_diagrams.position_caption("xx b"), "Pretas jogam")
+        self.assertEqual(chess_diagrams.position_caption("isto-nao-e-fen"), "Brancas jogam")
+        self.assertEqual(chess_diagrams.position_caption(""), "Brancas jogam")
+
+
 if __name__ == "__main__":
     unittest.main()

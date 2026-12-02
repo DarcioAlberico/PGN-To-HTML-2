@@ -62,5 +62,12 @@ class TextHelperTests(unittest.TestCase):
         self.assertIsNone(parse_progress("0/0"))
 
 
+
+class ProgressEdgeTests(unittest.TestCase):
+    def test_vale_o_ultimo_n_m_e_total_um(self):
+        self.assertEqual(parse_progress("partida 3/9, lance 7/80"), (7, 80))
+        self.assertEqual(parse_progress("1/1"), (1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

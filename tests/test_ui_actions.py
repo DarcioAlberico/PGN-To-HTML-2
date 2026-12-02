@@ -85,5 +85,19 @@ class ActionTableTests(unittest.TestCase):
             ui_actions.by_id("nao-existe")
 
 
+
+class MnemonicTests(unittest.TestCase):
+    def test_casos_de_borda(self):
+        self.assertEqual(ui_actions.mnemonic("&Abrir"), "a")
+        self.assertEqual(ui_actions.mnemonic("Abrir &PGN"), "p")
+        self.assertIsNone(ui_actions.mnemonic("Fim&"))
+        self.assertIsNone(ui_actions.mnemonic("Rock && roll"))
+        self.assertEqual(ui_actions.mnemonic("Rock && &roll"), "r")
+        self.assertEqual(ui_actions.mnemonic("A&&&B"), "b")
+        self.assertEqual(ui_actions.mnemonic("&&&x"), "x")
+        self.assertIsNone(ui_actions.mnemonic(""))
+        self.assertEqual(ui_actions.mnemonic("a&b"), "b")
+
+
 if __name__ == "__main__":
     unittest.main()

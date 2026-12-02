@@ -58,5 +58,14 @@ class ThemePresetTests(unittest.TestCase):
         self.assertEqual(theme_presets.preset_files("classic", "flat"), ("comments-flat.css",))
 
 
+    def test_sufixo_sem_tema_conhecido_e_erro(self):
+        for key in ("xyz-plain", "xyz-flat-comments", "-plain"):
+            with self.subTest(key=key):
+                self.assertFalse(theme_presets.is_preset(key))
+                with self.assertRaises(ValueError):
+                    theme_presets.split_preset(key)
+        self.assertTrue(theme_presets.is_preset("tactics-plain"))
+
+
 if __name__ == "__main__":
     unittest.main()

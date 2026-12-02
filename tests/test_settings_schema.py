@@ -85,5 +85,30 @@ class DriftTests(unittest.TestCase):
         self.assertEqual(schema.INLINE_COMMENT_DEFAULT, game_html.INLINE_COMMENT_MAX)
 
 
+
+class LimitesTests(unittest.TestCase):
+    """Mutacao: limites dos validadores e entradas invalidas."""
+
+    def test_limites_inclusivos(self):
+        self.assertEqual(schema.load({"engine_depth": 1})["engine_depth"], 1)
+        self.assertEqual(schema.load({"engine_depth": 30})["engine_depth"], 30)
+        self.assertEqual(schema.load({"engine_depth": 0})["engine_depth"], 12)
+        self.assertEqual(schema.load({"engine_depth": 31})["engine_depth"], 12)
+        self.assertEqual(schema.load({"inline_comment_max": 0})["inline_comment_max"], 0)
+        self.assertEqual(schema.load({"inline_comment_max": 1000})["inline_comment_max"], 1000)
+        self.assertEqual(schema.load({"engine_depth": True})["engine_depth"], 12)
+
+    def test_recentes_descartam_vazio_e_nao_texto(self):
+        self.assertEqual(schema.load({"recent_files": ["", 5, None, "C:/a.pgn"]})["recent_files"], ["C:/a.pgn"])
+
+    def test_dump_sem_valores_usa_os_padroes(self):
+        data = schema.dump({})
+        defaults = schema.defaults()
+        self.assertEqual({k: v for k, v in data.items()}, defaults)
+
+    def test_base64_invalido_nao_e_aceito_pela_metade(self):
+        self.assertEqual(schema.decode_bytes("YWJj!!"), b"")
+
+
 if __name__ == "__main__":
     unittest.main()
