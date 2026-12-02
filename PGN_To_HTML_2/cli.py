@@ -4,6 +4,10 @@
     python PGN_To_HTML_2/cli.py partidas.pgn -o livro.html [--style merida]
         [--title "Meu livro"] [--author "Nome"] [--footer "Texto"] [--inline-limit 120]
         [--exercise-mode book|exercises|both] [--no-timestamp]
+        [--subtitle "Texto"] [--publisher "Editora"] [--cover MODELO] [--cover-image capa.jpg]
+    python PGN_To_HTML_2/cli.py --list-covers
+
+A capa (--cover ou --cover-image) exige título e autor.
 
 O formato vem da extensão do arquivo de saída. Os avisos vão para o stderr.
 Códigos de saída: 0 sem avisos; 2 com avisos (o livro é gravado mesmo assim);
@@ -12,10 +16,12 @@ Códigos de saída: 0 sem avisos; 2 com avisos (o livro é gravado mesmo assim);
 import argparse
 import os
 import sys
+from dataclasses import replace
 
 try:
     from . import chess_diagrams
     from .game_html import INLINE_COMMENT_MAX
+    from . import cover
     from .models import BookInfo
     from .converter import convert_pgn, export_book, read_pgn_file
     from .docx_export import write_docx_file
@@ -24,6 +30,7 @@ try:
 except ImportError:
     import chess_diagrams
     from game_html import INLINE_COMMENT_MAX
+    import cover
     from models import BookInfo
     from converter import convert_pgn, export_book, read_pgn_file
     from docx_export import write_docx_file
@@ -67,7 +74,10 @@ WRITERS = {".html": _write_html, ".htm": _write_html, ".docx": _write_docx, ".ep
 class _Options:
     def __init__(self, args):
         self.timestamp = not args.no_timestamp
-        self.info = BookInfo(title=args.title, author=args.author, footer=args.footer)
+        self.info = BookInfo(title=args.title, author=args.author, footer=args.footer,
+                             subtitle=args.subtitle, publisher=args.publisher)
+        if args.cover or args.cover_image:
+            self.info = replace(self.info, cover=_build_cover(args, self.info))
         self.conversion = {
             "diagram_style": chess_diagrams.normalize_diagram_style(args.style),
             "exercise_mode": args.exercise_mode,
@@ -75,10 +85,39 @@ class _Options:
         }
 
 
+def _cover_settings(args):
+    if args.cover and cover.get_template(args.cover) is None:
+        raise ValueError(f"modelo de capa desconhecido: {args.cover} (veja --list-covers)")
+    template_id = args.cover or next(t.id for t in cover.list_templates() if t.layout.id == "foto-cheia")
+    if args.cover_image:
+        problem = cover.check_image(args.cover_image)
+        if problem:
+            raise ValueError(f"{problem} ({args.cover_image})")
+    return cover.CoverSettings(template_id=template_id, image_path=args.cover_image or "")
+
+
+def _build_cover(args, info):
+    errors = cover.cover_errors(info.title, info.author)
+    if errors:
+        raise ValueError("a capa exige título e autor: " + " ".join(errors.values()))
+    try:
+        from .cover_raster import build_book_cover
+    except ImportError:
+        from cover_raster import build_book_cover
+    return build_book_cover(_cover_settings(args), info)
+
+
+def _list_covers():
+    for template in cover.list_templates():
+        image = " (com imagem)" if template.layout.uses_image else ""
+        print(f"{template.id}	{template.name}{image}")
+    return EXIT_OK
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="pgn-to-html", description="Converte PGN em livro de xadrez.")
-    parser.add_argument("entrada", help="arquivo PGN")
-    parser.add_argument("-o", "--output", required=True, help="arquivo de saída (.html, .epub, .docx ou .pdf)")
+    parser.add_argument("entrada", nargs="?", help="arquivo PGN")
+    parser.add_argument("-o", "--output", help="arquivo de saída (.html, .epub, .docx ou .pdf)")
     parser.add_argument("--style", default="classic", help="estilo de diagrama: classic, merida ou font:<arquivo>")
     parser.add_argument("--title", default=BookInfo.title, help="título do livro")
     parser.add_argument("--author", default="", help="autor do livro (metadados do HTML, EPUB, DOCX e PDF)")
@@ -87,11 +126,22 @@ def build_parser():
                         help=f"comentário de até N caracteres fica no parágrafo de lances (padrão {INLINE_COMMENT_MAX}; 0: nunca)")
     parser.add_argument("--exercise-mode", default="book", choices=["book", "exercises", "both"])
     parser.add_argument("--no-timestamp", action="store_true", help="sem data de geração: saída reproduzível")
+    parser.add_argument("--subtitle", default="", help="subtítulo do livro (capa e metadados)")
+    parser.add_argument("--publisher", default="", help="editora (capa e metadados)")
+    parser.add_argument("--cover", default="", metavar="MODELO", help="modelo de capa (veja --list-covers)")
+    parser.add_argument("--cover-image", default="", metavar="IMAGEM",
+                        help="imagem da capa (PNG, JPEG...); sem --cover, usa o modelo de foto em página inteira")
+    parser.add_argument("--list-covers", action="store_true", help="lista os modelos de capa e sai")
     return parser
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.list_covers:
+        return _list_covers()
+    if not args.entrada or not args.output:
+        parser.error("informe o arquivo PGN e a saída (-o)")
     try:
         writer = WRITERS.get(os.path.splitext(args.output)[1].lower())
         if writer is None:

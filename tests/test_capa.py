@@ -1,0 +1,444 @@
+# -*- coding: utf-8 -*-
+"""Criador e editor de capas: catalogo, SVG, campos obrigatorios, exportacoes, CLI e editor."""
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import replace
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import cli
+import cover
+import html_export
+from models import BookCover, BookInfo
+
+try:
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication([])  # widgets no mesmo processo (test_qt_app)
+    import cover_dialog
+    import cover_raster
+except ImportError:  # PySide6 ausente
+    cover_raster = cover_dialog = None
+
+SVG_NS = "{http://www.w3.org/2000/svg}"
+TEXT = cover.CoverText("Finais <práticos> & cia", "Ana Souza", "200 posições", "Editora Xeque")
+PGN = '[Event "Ok"]\n[White "Ana"]\n[Black "Bia"]\n\n1. e4 e5 *\n'
+
+
+def make_image(path, size=(800, 600)):
+    from PIL import Image
+
+    Image.new("RGB", size, (40, 90, 160)).save(path)
+    return path
+
+
+class CatalogTests(unittest.TestCase):
+    def test_hundreds_of_templates_with_unique_ids(self):
+        templates = cover.list_templates()
+        self.assertGreaterEqual(len(templates), 1000)
+        self.assertEqual(len({t.id for t in templates}), len(templates))
+        self.assertEqual(len(templates), len(cover.LAYOUTS) * len(cover.PALETTES) * len(cover.TYPEPAIRS))
+
+    def test_first_page_of_the_gallery_shows_every_layout(self):
+        first = cover.list_templates()[: len(cover.LAYOUTS)]
+        self.assertEqual({t.layout.id for t in first}, {layout.id for layout in cover.LAYOUTS})
+        self.assertGreater(len({t.palette.id for t in first}), 10)
+
+    def test_templates_with_image_are_offered(self):
+        self.assertGreaterEqual(sum(t.layout.uses_image for t in cover.list_templates()), 100)
+
+    def test_every_palette_has_readable_text(self):
+        for palette in cover.PALETTES:
+            with self.subTest(palette=palette.id):
+                self.assertGreaterEqual(cover.contrast(palette.fg, palette.bg), 4.5)
+                self.assertGreaterEqual(cover.contrast(palette.on_accent, palette.accent), 4.5)
+                self.assertGreaterEqual(cover.contrast(palette.muted, palette.bg), 4.5)
+
+    def test_board_letters_are_readable_on_their_column(self):
+        # Achado da auditoria do FigCraft (color.contrast): letras a-h a 2,3:1 no layout "colunas".
+        for palette in cover.PALETTES:
+            template_id = f"colunas.{palette.id}.classica"
+            root = ET.fromstring(cover.render_cover_svg(cover.CoverSettings(template_id=template_id), TEXT))
+            letters = [n for n in root.iter(SVG_NS + "text") if (n.text or "") in "abcdefgh" and n.text]
+            self.assertEqual(len(letters), 8)
+            for index, node in enumerate(letters):
+                column = palette.dark if index % 2 else palette.light
+                with self.subTest(palette=palette.id, letter=node.text):
+                    self.assertGreaterEqual(cover.contrast(node.get("fill"), column), 3.0)
+
+    def test_custom_accent_keeps_the_text_on_it_readable(self):
+        template = cover.list_templates()[0]
+        for accent in ("#FFFF00", "#000080", "#808080"):
+            palette = cover.resolve_palette(template, cover.CoverSettings(template_id=template.id, accent=accent))
+            self.assertGreaterEqual(cover.contrast(palette.on_accent, palette.accent), 4.5)
+
+
+class RequiredFieldsTests(unittest.TestCase):
+    def test_title_and_author_are_required(self):
+        self.assertEqual(cover.cover_errors("", ""), {"title": cover.TITLE_REQUIRED, "author": cover.AUTHOR_REQUIRED})
+        self.assertEqual(set(cover.cover_errors("Livro", "   ")), {"author"})
+        self.assertEqual(set(cover.cover_errors("  ", "Ana")), {"title"})
+
+    def test_publisher_and_subtitle_are_optional(self):
+        self.assertEqual(cover.cover_errors("Livro", "Ana"), {})
+
+    @unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+    def test_book_cover_is_refused_without_author(self):
+        with self.assertRaisesRegex(ValueError, "autor"):
+            cover_raster.build_book_cover(cover.CoverSettings(), BookInfo(title="Livro", author=""))
+
+
+class SvgTests(unittest.TestCase):
+    def render(self, template_id, text=TEXT, **settings):
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=template_id, **settings), text)
+        return svg, ET.fromstring(svg)
+
+    def test_every_layout_draws_valid_svg_with_title_and_author(self):
+        for layout in cover.LAYOUTS:
+            template = next(t for t in cover.list_templates() if t.layout.id == layout.id)
+            with self.subTest(layout=layout.id):
+                svg, root = self.render(template.id)
+                texts = " ".join("".join(node.itertext()) for node in root.iter(SVG_NS + "text")).lower()
+                self.assertIn("finais", texts)
+                self.assertIn("ana souza", texts)
+                self.assertIn("editora xeque", texts)
+                self.assertEqual(root.get("role"), "img")
+                self.assertIn("Ana Souza", root.get("aria-label"))
+
+    def test_text_is_escaped(self):
+        svg, _root = self.render(cover.default_template_id())
+        self.assertNotIn("<práticos>", svg)
+        self.assertIn("&lt;práticos&gt; &amp; cia", svg)
+
+    def test_long_title_is_wrapped_within_the_line_limit(self):
+        size, lines = cover.fit_text("Uma coleção muito longa de finais de torre e peão " * 3, 1000, 150, 0.56, 4)
+        self.assertLessEqual(len(lines), 4)
+        self.assertTrue(all(len(line) * size * 0.56 <= 1000 + size for line in lines))
+
+    def test_user_image_is_embedded_cropped_to_the_box(self):
+        import base64
+
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            image = make_image(os.path.join(folder, "foto.png"))
+            template = next(t for t in cover.list_templates() if t.layout.id == "foto-cheia")
+            svg, root = self.render(template.id, image_path=image)
+        uri = next(node for node in root.iter(SVG_NS + "image")).get("{http://www.w3.org/1999/xlink}href")
+        self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+        embedded = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
+        self.assertEqual(embedded.size, (cover.WIDTH, cover.HEIGHT))
+
+    def test_missing_image_falls_back_to_the_sample_background(self):
+        template = next(t for t in cover.list_templates() if t.layout.id == "foto-cheia")
+        _svg, root = self.render(template.id, image_path="nao-existe.png")
+        self.assertEqual(list(root.iter(SVG_NS + "image")), [])
+
+    def test_text_over_own_cover_image_can_be_turned_off(self):
+        template = next(t for t in cover.list_templates() if t.layout.id == "capa-propria")
+        _svg, root = self.render(template.id, show_text=False)
+        self.assertEqual(list(root.iter(SVG_NS + "text")), [])
+
+    def test_check_image_rejects_files_that_are_not_images(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = os.path.join(folder, "capa.png")
+            with open(fake, "w", encoding="utf-8") as file_obj:
+                file_obj.write("isto nao e imagem")
+            self.assertIn("Não foi possível", cover.check_image(fake))
+            self.assertEqual(cover.check_image(make_image(os.path.join(folder, "ok.png"))), "")
+        self.assertIn("não encontrado", cover.check_image("nao-existe.png"))
+
+
+class SettingsTests(unittest.TestCase):
+    def test_round_trip(self):
+        settings = cover.CoverSettings(template_id=cover.list_templates()[5].id, bg="#112233", title_scale=1.2,
+                                       align="left", overlay=0.3, show_text=False)
+        self.assertEqual(cover.CoverSettings.from_dict(settings.to_dict()), settings)
+
+    def test_bad_values_fall_back_to_defaults(self):
+        settings = cover.CoverSettings.from_dict({"template_id": "nao-existe", "bg": "vermelho", "title_scale": "x",
+                                                  "align": "torto", "overlay": 9, "image_path": 3})
+        self.assertEqual(settings.template_id, cover.default_template_id())
+        self.assertEqual((settings.bg, settings.title_scale, settings.align, settings.overlay, settings.image_path),
+                         ("", 1.0, "", 0.9, ""))
+        self.assertIsNone(cover.CoverSettings.from_dict(None))
+
+
+class HtmlCoverTests(unittest.TestCase):
+    COVER = BookCover(svg='<svg xmlns="http://www.w3.org/2000/svg"><title>Capa</title></svg>', alt="Capa")
+
+    def test_cover_comes_before_the_table_of_contents(self):
+        document = html_export.gerar_html_final(["<p>partida</p>"], info=BookInfo(cover=self.COVER), timestamp=False)
+        self.assertLess(document.index('class="book-cover"'), document.index("<p>partida</p>"))
+        self.assertIn("break-after:page", document)
+
+    def test_without_cover_the_book_is_unchanged(self):
+        args = (["<p>partida</p>"],)
+        self.assertEqual(html_export.gerar_html_final(*args, timestamp=False),
+                         html_export.gerar_html_final(*args, info=BookInfo(), timestamp=False))
+        self.assertNotIn("book-cover", html_export.gerar_html_final(*args, timestamp=False))
+
+    def test_replace_cover_keeps_the_rest_of_the_document(self):
+        plain = html_export.gerar_html_final(["<p>editado à mão</p>"], timestamp=False)
+        with_cover = html_export.replace_cover_html(plain, self.COVER)
+        self.assertEqual(with_cover.count('class="book-cover"'), 1)
+        other = replace(self.COVER, svg='<svg xmlns="http://www.w3.org/2000/svg"><title>Outra</title></svg>')
+        swapped = html_export.replace_cover_html(with_cover, other)
+        self.assertEqual(swapped.count('class="book-cover"'), 1)
+        self.assertIn("Outra", swapped)
+        self.assertEqual(html_export.replace_cover_html(swapped, None), plain)
+
+
+@unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+class RasterTests(unittest.TestCase):
+    def test_png_has_the_cover_proportion(self):
+        from PIL import Image
+
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+        png = cover_raster.svg_to_png_bytes(svg, 300)
+        self.assertEqual(Image.open(io.BytesIO(png)).size, (300, 450))
+
+    def test_font_lists_become_one_installed_family_for_qt(self):
+        installed = {"georgia": "Georgia", "arial": "Arial"}
+        self.assertEqual(cover_raster.pick_family("'Palatino Linotype', Georgia, serif", installed), "Georgia")
+        self.assertEqual(cover_raster.pick_family("serif", installed), "Georgia")
+        self.assertEqual(cover_raster.pick_family("'Fonte Rara'", installed), "Arial")
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+        families = set(__import__("re").findall(r'font-family="([^"]*)"', cover_raster.qt_font_families(svg)))
+        self.assertTrue(families and all("," not in family for family in families))
+
+    def test_cover_file_formats(self):
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, magic in (("c.png", b"\x89PNG"), ("c.pdf", b"%PDF"), ("c.svg", b"<?xml")):
+                path = os.path.join(folder, name)
+                cover_raster.write_cover_file(svg, path, title=TEXT.title)
+                with open(path, "rb") as file_obj:
+                    self.assertTrue(file_obj.read(8).startswith(magic), name)
+            with self.assertRaises(ValueError):
+                cover_raster.write_cover_file(svg, os.path.join(folder, "c.gif"))
+
+
+@unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+class PrintPdfTests(unittest.TestCase):
+    """PDF para grafica pelo DesignCraft (cover_print)."""
+
+    SVG = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+
+    def test_commands_put_the_cover_over_the_bleed_and_ask_for_pdfx1a(self):
+        import cover_print
+
+        args = cover_print.build_commands(r"C:\tmp\capa.pdf", r"C:\out\grafica.pdf", "Finais", "Ana")
+        commands = dict(arg.split("=", 1) for arg in args[2::2])
+        place = json.loads(commands["file.place"])
+        bleed = cover_print.BLEED
+        self.assertEqual((place["x"], place["width"]), (-bleed, cover_print.PAGE_W + 2 * bleed))
+        self.assertEqual(place["path"], "C:/tmp/capa.pdf")
+        export = json.loads(commands["file.exportPdf"])
+        self.assertEqual((export["standard"], export["bleed"]), ("x1a", True))
+
+    def test_designcraft_is_found_by_the_environment_variable(self):
+        import cover_print
+
+        with tempfile.TemporaryDirectory() as folder:
+            fake = os.path.join(folder, "designcraft-cli.exe")
+            open(fake, "wb").close()
+            self.assertEqual(cover_print.find_designcraft({"DESIGNCRAFT_CLI": fake}), fake)
+
+    def test_missing_designcraft_is_a_clear_error(self):
+        import cover_print
+
+        with mock.patch.object(cover_print, "find_designcraft", return_value=""), \
+                self.assertRaisesRegex(RuntimeError, "DesignCraft"):
+            cover_print.write_print_pdf(self.SVG, "x.pdf")
+
+    def test_refused_validation_is_reported(self):
+        import cover_print
+
+        calls = []
+
+        def runner(_cli, args):
+            calls.append(args[0])
+            if args[0] == "run":
+                out = json.loads(dict(a.split("=", 1) for a in args[2::2])["file.exportPdf"])["path"]
+                with open(out, "wb") as file_obj:
+                    file_obj.write(b"%PDF-1.4")
+                return 0, ""
+            return 1, "RGB fills on page 1"
+
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(RuntimeError, "validação"):
+            cover_print.write_print_pdf(self.SVG, os.path.join(folder, "g.pdf"), cli="designcraft", runner=runner)
+        self.assertEqual(calls, ["run", "validate-pdf"])
+
+    @unittest.skipUnless(os.path.isfile(r"C:\Program Files\DesignCraft\designcraft-cli.exe"), "DesignCraft ausente")
+    def test_real_designcraft_produces_a_valid_pdfx1a(self):
+        import cover_print
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = cover_print.write_print_pdf(self.SVG, os.path.join(folder, "grafica.pdf"), "Finais", "Ana")
+            with open(path, "rb") as file_obj:
+                self.assertTrue(file_obj.read(5).startswith(b"%PDF"))
+
+
+@unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+class ExportCoverTests(unittest.TestCase):
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self._folder.cleanup)
+        self.folder = self._folder.name
+        self.pgn = os.path.join(self.folder, "entrada.pgn")
+        with open(self.pgn, "w", encoding="utf-8") as file_obj:
+            file_obj.write(PGN)
+
+    def run_cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_cli_refuses_a_cover_without_author(self):
+        code, _out, err = self.run_cli(self.pgn, "-o", os.path.join(self.folder, "l.html"),
+                                       "--cover", cover.default_template_id())
+        self.assertEqual(code, cli.EXIT_ERROR)
+        self.assertIn("exige título e autor", err)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "l.html")))
+
+    def test_cli_lists_the_templates(self):
+        code, out, _err = self.run_cli("--list-covers")
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(len(out.splitlines()), len(cover.list_templates()))
+
+    def test_cli_rejects_unknown_template(self):
+        code, _out, err = self.run_cli(self.pgn, "-o", os.path.join(self.folder, "l.html"), "--author", "Ana",
+                                       "--cover", "nao-existe")
+        self.assertEqual(code, cli.EXIT_ERROR)
+        self.assertIn("--list-covers", err)
+
+    def test_html_epub_and_docx_get_the_cover(self):
+        from docx import Document
+
+        image = make_image(os.path.join(self.folder, "foto.png"))
+        common = ["--title", "Finais", "--author", "Ana Souza", "--publisher", "Editora Xeque",
+                  "--subtitle", "200 posições", "--cover-image", image, "--no-timestamp"]
+        for name in ("l.html", "l.epub", "l.docx"):
+            code, _out, err = self.run_cli(self.pgn, "-o", os.path.join(self.folder, name), *common)
+            self.assertEqual(code, cli.EXIT_OK, err)
+        with open(os.path.join(self.folder, "l.html"), encoding="utf-8") as file_obj:
+            page = file_obj.read()
+        self.assertIn('<section class="book-cover">', page)
+        self.assertIn("data:image/jpeg;base64,", page)
+        with zipfile.ZipFile(os.path.join(self.folder, "l.epub")) as archive:
+            opf = archive.read("EPUB/content.opf").decode("utf-8")
+            self.assertIn("EPUB/cover.png", archive.namelist())
+        self.assertIn('properties="cover-image"', opf)
+        self.assertIn("<dc:publisher>Editora Xeque</dc:publisher>", opf)
+        self.assertLess(opf.index('idref="cover"'), opf.index('idref="nav"'))
+        document = Document(os.path.join(self.folder, "l.docx"))
+        self.assertEqual(len(document.inline_shapes), 1)
+        self.assertIn("Ana Souza", document.inline_shapes[0]._inline.docPr.get("descr"))
+        self.assertEqual(document.core_properties.subject, "200 posições")
+
+    def test_same_input_same_epub_with_cover(self):
+        args = ["--title", "Finais", "--author", "Ana", "--cover", cover.default_template_id(), "--no-timestamp"]
+        outputs = []
+        for name in ("a.epub", "b.epub"):
+            path = os.path.join(self.folder, name)
+            self.assertEqual(self.run_cli(self.pgn, "-o", path, *args)[0], cli.EXIT_OK)
+            with open(path, "rb") as file_obj:
+                outputs.append(file_obj.read())
+        self.assertEqual(outputs[0], outputs[1])
+
+
+@unittest.skipIf(cover_dialog is None, "PySide6 indisponivel")
+class CoverEditorTests(unittest.TestCase):
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self._folder.cleanup)
+        self.folder = self._folder.name
+
+    def dialog(self, info=None, settings=None):
+        info = info or BookInfo(title="Finais", author="")
+        dialog = cover_dialog.CoverEditorDialog(None, info, settings, self.folder, os.path.join(self.folder, "capas"))
+        self.addCleanup(dialog.deleteLater)
+        return dialog
+
+    def test_use_cover_needs_title_and_author(self):
+        dialog = self.dialog()
+        self.assertFalse(dialog.ok_button.isEnabled())
+        self.assertEqual(dialog.author_error.text(), cover.AUTHOR_REQUIRED)
+        dialog.accept_cover()
+        self.assertIsNone(dialog.accepted_settings)
+        dialog.author_edit.setText("Ana Souza")
+        self.assertTrue(dialog.ok_button.isEnabled())
+        dialog.title_edit.setText("   ")
+        self.assertFalse(dialog.ok_button.isEnabled())
+        self.assertEqual(dialog.title_error.text(), cover.TITLE_REQUIRED)
+
+    def test_accept_returns_texts_and_chosen_template(self):
+        dialog = self.dialog()
+        dialog.author_edit.setText("Ana Souza")
+        dialog.publisher_edit.setText("Editora Xeque")
+        chosen = dialog.model.index(7)
+        dialog.gallery.setCurrentIndex(chosen)
+        dialog.accept_cover()
+        self.assertEqual(dialog.accepted_settings.template_id, chosen.data(cover_dialog.Qt.ItemDataRole.UserRole))
+        self.assertEqual(dialog.accepted_info, cover.CoverText("Finais", "Ana Souza", "", "Editora Xeque"))
+
+    def test_filters_narrow_the_gallery(self):
+        dialog = self.dialog()
+        self.assertEqual(dialog.model.rowCount(), len(cover.list_templates()))
+        dialog.layout_filter.setCurrentIndex(dialog.layout_filter.findData("medalhao"))
+        dialog.palette_filter.setCurrentIndex(dialog.palette_filter.findData("noite"))
+        self.assertEqual(dialog.model.rowCount(), len(cover.TYPEPAIRS))
+        dialog.layout_filter.setCurrentIndex(0)
+        dialog.palette_filter.setCurrentIndex(0)
+        dialog.image_only_check.setChecked(True)
+        self.assertTrue(all(t.layout.uses_image for t in dialog.model.templates))
+
+    def test_imported_image_is_copied_and_switches_to_a_photo_template(self):
+        dialog = self.dialog()
+        image = make_image(os.path.join(self.folder, "foto.png"))
+        self.assertTrue(dialog.set_image(image))
+        self.assertTrue(dialog.current_template().layout.uses_image)
+        self.assertTrue(dialog.settings.image_path.startswith(os.path.join(self.folder, "capas")))
+        self.assertTrue(os.path.isfile(dialog.settings.image_path))
+        dialog.remove_image()
+        self.assertEqual(dialog.settings.image_path, "")
+
+    def test_invalid_image_is_refused_with_a_message(self):
+        dialog = self.dialog()
+        fake = os.path.join(self.folder, "capa.png")
+        with open(fake, "w", encoding="utf-8") as file_obj:
+            file_obj.write("x")
+        with mock.patch.object(cover_dialog.QMessageBox, "warning") as warning:
+            self.assertFalse(dialog.set_image(fake))
+        warning.assert_called_once()
+        self.assertEqual(dialog.settings.image_path, "")
+
+    def test_adjustments_reach_the_settings_and_reset(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id=cover.default_template_id()))
+        dialog.scale_slider.setValue(130)
+        dialog.align_combo.setCurrentIndex(dialog.align_combo.findData("right"))
+        self.assertEqual((dialog.settings.title_scale, dialog.settings.align), (1.3, "right"))
+        dialog.settings = replace(dialog.settings, fg="#EEEEEE", bg="#FFFFFF")
+        dialog.update_preview()
+        self.assertIn("Contraste", dialog.contrast_label.text())
+        dialog.reset_adjustments()
+        self.assertEqual((dialog.settings.title_scale, dialog.settings.align, dialog.settings.fg), (1.0, "", ""))
+
+    def test_existing_cover_can_be_removed(self):
+        dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
+                             cover.CoverSettings(template_id=cover.default_template_id()))
+        dialog.remove_cover()
+        self.assertTrue(dialog.removed)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,604 @@
+# -*- coding: utf-8 -*-
+"""Criador e editor de capas (janela Qt).
+
+Galeria com todos os modelos (cover.list_templates), filtros por estilo,
+paleta e tipografia, previa grande e o formulario: titulo e autor
+obrigatorios, subtitulo e editora opcionais, imagem do usuario e ajustes de
+cor, fonte, tamanho e alinhamento. "Usar esta capa" so habilita com titulo e
+autor preenchidos.
+
+As miniaturas sao desenhadas sob demanda (so as visiveis) com o titulo e o
+autor digitados, e guardadas ate o texto ou a imagem mudarem.
+"""
+import hashlib
+import os
+import shutil
+from dataclasses import replace
+
+from PySide6.QtCore import QAbstractListModel, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QColorDialog,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListView,
+    QMessageBox,
+    QPushButton,
+    QSlider,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
+
+try:
+    from . import cover, cover_print
+    from .cover_raster import svg_to_image, write_cover_file
+except ImportError:
+    import cover
+    import cover_print
+    from cover_raster import svg_to_image, write_cover_file
+
+THUMB_W, THUMB_H = 120, 180
+PREVIEW_W = 420
+ERROR_STYLE = "color:#B00020;"
+IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
+COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
+EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
+PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
+
+
+def _plain_text(text):
+    return " ".join(text.split())
+
+
+class TemplateModel(QAbstractListModel):
+    """Modelos filtrados; a miniatura vem de thumbnail(template) na hora de pintar."""
+
+    def __init__(self, thumbnail, parent=None):
+        super().__init__(parent)
+        self.thumbnail = thumbnail
+        self.templates = []
+
+    def rowCount(self, parent=None):
+        return 0 if parent is not None and parent.isValid() else len(self.templates)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        template = self.templates[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return template.layout.name
+        if role == Qt.ItemDataRole.DecorationRole:
+            return self.thumbnail(template)
+        if role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleTextRole):
+            return template.name
+        if role == Qt.ItemDataRole.UserRole:
+            return template.id
+        return None
+
+    def set_templates(self, templates):
+        self.beginResetModel()
+        self.templates = list(templates)
+        self.endResetModel()
+
+    def refresh_thumbnails(self):
+        if self.templates:
+            self.dataChanged.emit(self.index(0), self.index(len(self.templates) - 1),
+                                  [Qt.ItemDataRole.DecorationRole])
+
+    def row_of(self, template_id):
+        for row, template in enumerate(self.templates):
+            if template.id == template_id:
+                return row
+        return -1
+
+
+class CoverEditorDialog(QDialog):
+    """Resultado depois de exec(): accepted_info (title, author, subtitle, publisher),
+    accepted_settings (CoverSettings) ou removed=True."""
+
+    def __init__(self, parent, info, settings=None, last_dir="", image_store_dir=""):
+        super().__init__(parent)
+        self.setWindowTitle("Capa do livro")
+        self.resize(1320, 800)
+        self.last_dir = last_dir or os.path.expanduser("~")
+        self.image_store_dir = image_store_dir
+        self.had_cover = settings is not None
+        self.settings = replace(settings) if settings else cover.CoverSettings(template_id=cover.default_template_id())
+        self.accepted_info = None
+        self.accepted_settings = None
+        self.removed = False
+        self._thumbs = {}
+        self._installed_fonts = {name.lower() for name in QFontDatabase.families()}
+
+        self.preview_timer = QTimer(self, singleShot=True, interval=80, timeout=self.update_preview)
+        self.thumbs_timer = QTimer(self, singleShot=True, interval=400, timeout=self.refresh_thumbnails)
+
+        layout = QVBoxLayout(self)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(self._build_gallery())
+        splitter.addWidget(self._build_preview())
+        splitter.addWidget(self._build_form(info))
+        splitter.setSizes([560, 440, 320])
+        layout.addWidget(splitter, 1)
+        layout.addLayout(self._build_buttons())
+
+        self.apply_filters()
+        self.sync_controls()
+        self.validate()
+        self.update_preview()
+
+    # ------------------------------------------------------------ montagem
+
+    def _build_gallery(self):
+        panel = QWidget()
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(0, 0, 0, 0)
+        title = QLabel(f"Modelos sugeridos ({len(cover.list_templates())})")
+        title.setStyleSheet("font-weight:700; font-size:11pt;")
+        box.addWidget(title)
+
+        filters = QFormLayout()
+        self.layout_filter = self._filter_combo("Todos os estilos", [(l.name, l.id) for l in cover.LAYOUTS])
+        self.palette_filter = self._filter_combo("Todas as paletas", [(p.name, p.id) for p in cover.PALETTES])
+        self.type_filter = self._filter_combo("Todas as tipografias", [(t.name, t.id) for t in cover.TYPEPAIRS])
+        filters.addRow("&Estilo:", self.layout_filter)
+        filters.addRow("&Paleta:", self.palette_filter)
+        filters.addRow("Ti&pografia:", self.type_filter)
+        self.image_only_check = QCheckBox("Só modelos com imagem")
+        self.image_only_check.toggled.connect(self.apply_filters)
+        filters.addRow("", self.image_only_check)
+        box.addLayout(filters)
+
+        self.count_label = QLabel()
+        box.addWidget(self.count_label)
+
+        self.model = TemplateModel(self.thumbnail, self)
+        self.gallery = QListView()
+        self.gallery.setAccessibleName("Modelos de capa")
+        self.gallery.setViewMode(QListView.ViewMode.IconMode)
+        self.gallery.setIconSize(QSize(THUMB_W, THUMB_H))
+        self.gallery.setGridSize(QSize(THUMB_W + 22, THUMB_H + 40))
+        self.gallery.setResizeMode(QListView.ResizeMode.Adjust)
+        self.gallery.setMovement(QListView.Movement.Static)
+        self.gallery.setUniformItemSizes(True)
+        self.gallery.setWordWrap(True)
+        self.gallery.setSpacing(4)
+        self.gallery.setModel(self.model)
+        self.gallery.selectionModel().currentChanged.connect(self.on_template_selected)
+        box.addWidget(self.gallery, 1)
+        return panel
+
+    def _filter_combo(self, all_label, items):
+        combo = QComboBox()
+        combo.addItem(all_label, "")
+        for label, value in items:
+            combo.addItem(label, value)
+        combo.currentIndexChanged.connect(self.apply_filters)
+        return combo
+
+    def _build_preview(self):
+        panel = QWidget()
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(8, 0, 8, 0)
+        self.preview_label = QLabel()
+        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_label.setMinimumSize(300, 450)
+        self.preview_label.setAccessibleName("Prévia da capa")
+        box.addWidget(self.preview_label, 1)
+        self.template_name_label = QLabel()
+        self.template_name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.template_name_label.setWordWrap(True)
+        box.addWidget(self.template_name_label)
+        self.contrast_label = QLabel()
+        self.contrast_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.contrast_label.setWordWrap(True)
+        self.contrast_label.setStyleSheet("color:#8A5300;")
+        box.addWidget(self.contrast_label)
+        return panel
+
+    def _build_form(self, info):
+        panel = QWidget()
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(0, 0, 0, 0)
+
+        texts = QGroupBox("Textos da capa")
+        form = QFormLayout(texts)
+        self.title_edit = QLineEdit(info.title or "")
+        self.subtitle_edit = QLineEdit(getattr(info, "subtitle", "") or "")
+        self.author_edit = QLineEdit(info.author or "")
+        self.publisher_edit = QLineEdit(getattr(info, "publisher", "") or "")
+        self.title_error = QLabel()
+        self.author_error = QLabel()
+        for label in (self.title_error, self.author_error):
+            label.setStyleSheet(ERROR_STYLE)
+            label.setWordWrap(True)
+        self.title_edit.setPlaceholderText("obrigatório")
+        self.author_edit.setPlaceholderText("obrigatório")
+        self.publisher_edit.setPlaceholderText("opcional")
+        self.subtitle_edit.setPlaceholderText("opcional")
+        form.addRow("&Título *", self.title_edit)
+        form.addRow("", self.title_error)
+        form.addRow("&Subtítulo", self.subtitle_edit)
+        form.addRow("&Autor *", self.author_edit)
+        form.addRow("", self.author_error)
+        form.addRow("&Editora", self.publisher_edit)
+        note = QLabel("* obrigatório: título e autor aparecem na capa e nos metadados do livro.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#555;")
+        form.addRow(note)
+        for edit in (self.title_edit, self.subtitle_edit, self.author_edit, self.publisher_edit):
+            edit.textChanged.connect(self.on_text_changed)
+        box.addWidget(texts)
+
+        image_box = QGroupBox("Imagem")
+        image_layout = QVBoxLayout(image_box)
+        row = QHBoxLayout()
+        self.import_button = QPushButton("&Importar imagem…")
+        self.import_button.clicked.connect(self.import_image)
+        self.remove_image_button = QPushButton("Remover imagem")
+        self.remove_image_button.clicked.connect(self.remove_image)
+        row.addWidget(self.import_button)
+        row.addWidget(self.remove_image_button)
+        image_layout.addLayout(row)
+        self.image_label = QLabel()
+        self.image_label.setWordWrap(True)
+        image_layout.addWidget(self.image_label)
+        self.show_text_check = QCheckBox("Escrever título e autor sobre a imagem")
+        self.show_text_check.toggled.connect(self.on_adjustment_changed)
+        image_layout.addWidget(self.show_text_check)
+        overlay_row = QHBoxLayout()
+        overlay_row.addWidget(QLabel("Escurecer sob o texto:"))
+        self.overlay_slider = QSlider(Qt.Orientation.Horizontal)
+        self.overlay_slider.setRange(0, 90)
+        self.overlay_slider.setAccessibleName("Escurecer a imagem sob o texto")
+        self.overlay_slider.valueChanged.connect(self.on_adjustment_changed)
+        overlay_row.addWidget(self.overlay_slider)
+        image_layout.addLayout(overlay_row)
+        box.addWidget(image_box)
+
+        custom = QGroupBox("Personalizar")
+        custom_form = QFormLayout(custom)
+        colors = QHBoxLayout()
+        self.color_buttons = {}
+        for name, label in COLOR_FIELDS:
+            button = QPushButton(label)
+            button.setAccessibleName(f"Cor: {label}")
+            button.clicked.connect(lambda _checked=False, field=name, text=label: self.choose_color(field, text))
+            colors.addWidget(button)
+            self.color_buttons[name] = button
+        custom_form.addRow("Cores:", colors)
+        self.font_combo = QComboBox()
+        self.font_combo.addItem("(a do modelo)", "")
+        for family in cover.TITLE_FONTS:
+            if family.lower() in self._installed_fonts:
+                self.font_combo.addItem(family, family)
+        self.font_combo.currentIndexChanged.connect(self.on_adjustment_changed)
+        custom_form.addRow("&Fonte do título:", self.font_combo)
+        self.scale_slider = QSlider(Qt.Orientation.Horizontal)
+        self.scale_slider.setRange(50, 160)
+        self.scale_slider.setAccessibleName("Tamanho do título em porcentagem")
+        self.scale_slider.valueChanged.connect(self.on_adjustment_changed)
+        self.scale_label = QLabel()
+        scale_row = QHBoxLayout()
+        scale_row.addWidget(self.scale_slider)
+        scale_row.addWidget(self.scale_label)
+        custom_form.addRow("Tamanho do título:", scale_row)
+        self.align_combo = QComboBox()
+        for label, value in (("(o do modelo)", ""), ("Esquerda", "left"), ("Centro", "center"), ("Direita", "right")):
+            self.align_combo.addItem(label, value)
+        self.align_combo.currentIndexChanged.connect(self.on_adjustment_changed)
+        custom_form.addRow("A&linhamento:", self.align_combo)
+        reset = QPushButton("Restaurar o modelo")
+        reset.clicked.connect(self.reset_adjustments)
+        custom_form.addRow("", reset)
+        box.addWidget(custom)
+        box.addStretch(1)
+        return panel
+
+    def _build_buttons(self):
+        row = QHBoxLayout()
+        export_button = QPushButton("E&xportar capa…")
+        export_button.setToolTip("Grava só a capa em PNG, SVG ou PDF"
+                                 + (" (ou PDF/X-1a para gráfica)" if cover_print.find_designcraft() else ""))
+        export_button.clicked.connect(self.export_cover)
+        row.addWidget(export_button)
+        if self.had_cover:
+            remove_button = QPushButton("Livro sem capa")
+            remove_button.clicked.connect(self.remove_cover)
+            row.addWidget(remove_button)
+        row.addStretch(1)
+        self.status_label = QLabel()
+        row.addWidget(self.status_label)
+        row.addStretch(1)
+        cancel = QPushButton("Cancelar")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        self.ok_button = QPushButton("&Usar esta capa")
+        self.ok_button.setDefault(True)
+        self.ok_button.clicked.connect(self.accept_cover)
+        row.addWidget(self.ok_button)
+        return row
+
+    # ------------------------------------------------------------ estado
+
+    def cover_text(self):
+        return cover.CoverText(
+            title=_plain_text(self.title_edit.text()),
+            author=_plain_text(self.author_edit.text()),
+            subtitle=_plain_text(self.subtitle_edit.text()),
+            publisher=_plain_text(self.publisher_edit.text()),
+        )
+
+    def _sample_text(self):
+        """Texto da previa: com titulo ou autor vazios, um exemplo no lugar (a capa final exige os dois)."""
+        text = self.cover_text()
+        return replace(text, title=text.title or "Título do livro", author=text.author or "Nome do autor")
+
+    def current_template(self):
+        return cover.get_template(self.settings.template_id) or cover.list_templates()[0]
+
+    def sync_controls(self):
+        """Controles a partir de self.settings (sem disparar redesenhos em cascata)."""
+        widgets = (self.show_text_check, self.overlay_slider, self.font_combo, self.scale_slider, self.align_combo)
+        for widget in widgets:
+            widget.blockSignals(True)
+        try:
+            self.show_text_check.setChecked(self.settings.show_text)
+            self.overlay_slider.setValue(round(self.settings.overlay * 100))
+            index = self.font_combo.findData(self.settings.title_family)
+            self.font_combo.setCurrentIndex(max(index, 0))
+            self.scale_slider.setValue(round(self.settings.title_scale * 100))
+            self.align_combo.setCurrentIndex(max(self.align_combo.findData(self.settings.align), 0))
+        finally:
+            for widget in widgets:
+                widget.blockSignals(False)
+        self.scale_label.setText(f"{self.scale_slider.value()}%")
+        self._sync_image_controls()
+        self._sync_color_buttons()
+
+    def _sync_image_controls(self):
+        has_image = bool(self.settings.image_path)
+        self.image_label.setText(os.path.basename(self.settings.image_path) if has_image else
+                                 "Nenhuma imagem. Os modelos com foto mostram um fundo de exemplo.")
+        self.remove_image_button.setEnabled(has_image)
+        uses_image = self.current_template().layout.uses_image
+        self.show_text_check.setEnabled(uses_image)
+        self.overlay_slider.setEnabled(uses_image and self.settings.show_text)
+
+    def _sync_color_buttons(self):
+        palette = cover.resolve_palette(self.current_template(), self.settings)
+        for name, label in COLOR_FIELDS:
+            color = getattr(palette, name)
+            border = "#000" if getattr(self.settings, name) else "#999"
+            self.color_buttons[name].setStyleSheet(
+                f"QPushButton {{ background:{color}; color:{cover.readable_on(color)}; "
+                f"border:2px solid {border}; padding:4px 8px; }}"
+            )
+            self.color_buttons[name].setToolTip(f"{label}: {color}" + (" (personalizada)" if getattr(
+                self.settings, name) else " (do modelo)"))
+
+    def validate(self):
+        errors = cover.cover_errors(self.title_edit.text(), self.author_edit.text())
+        for field, edit, label in (("title", self.title_edit, self.title_error),
+                                   ("author", self.author_edit, self.author_error)):
+            message = errors.get(field, "")
+            label.setText(message)
+            label.setVisible(bool(message))
+            edit.setStyleSheet("QLineEdit { border:2px solid #B00020; }" if message else "")
+            edit.setAccessibleDescription(message)
+        self.ok_button.setEnabled(not errors)
+        self.ok_button.setToolTip("Preencha o título e o autor." if errors else "")
+        return not errors
+
+    # ------------------------------------------------------------ galeria
+
+    def thumbnail(self, template):
+        key = (template.id, self._thumb_key())
+        icon = self._thumbs.get(key)
+        if icon is None:
+            settings = cover.CoverSettings(template_id=template.id, image_path=self.settings.image_path)
+            svg = cover.render_cover_svg(settings, self._sample_text())
+            image = svg_to_image(svg, THUMB_W * 2)
+            pixmap = QPixmap.fromImage(image)
+            pixmap.setDevicePixelRatio(2.0)
+            icon = QIcon(pixmap)
+            icon.addPixmap(pixmap, QIcon.Mode.Selected)  # sem o tom azul da selecao sobre a capa
+            self._thumbs[key] = icon
+        return icon
+
+    def _thumb_key(self):
+        return (self._sample_text(), self.settings.image_path)
+
+    def refresh_thumbnails(self):
+        key = self._thumb_key()
+        self._thumbs = {k: v for k, v in self._thumbs.items() if k[1] == key}
+        self.model.refresh_thumbnails()
+
+    def filtered_templates(self):
+        layout_id = self.layout_filter.currentData()
+        palette_id = self.palette_filter.currentData()
+        type_id = self.type_filter.currentData()
+        image_only = self.image_only_check.isChecked()
+        return [
+            template
+            for template in cover.list_templates()
+            if (not layout_id or template.layout.id == layout_id)
+            and (not palette_id or template.palette.id == palette_id)
+            and (not type_id or template.typepair.id == type_id)
+            and (not image_only or template.layout.uses_image)
+        ]
+
+    def apply_filters(self, *_args):
+        templates = self.filtered_templates()
+        self.model.set_templates(templates)
+        self.count_label.setText(f"{len(templates)} modelo(s)" if templates else "Nenhum modelo com esses filtros.")
+        self.select_in_gallery(self.settings.template_id)
+
+    def select_in_gallery(self, template_id):
+        row = self.model.row_of(template_id)
+        if row < 0:
+            return
+        index = self.model.index(row)
+        self.gallery.selectionModel().blockSignals(True)
+        self.gallery.setCurrentIndex(index)
+        self.gallery.selectionModel().blockSignals(False)
+        self.gallery.scrollTo(index)
+
+    def on_template_selected(self, current, _previous):
+        template_id = current.data(Qt.ItemDataRole.UserRole) if current.isValid() else None
+        if not template_id or template_id == self.settings.template_id:
+            return
+        # As cores personalizadas valem para um modelo; ao trocar, volta-se as do novo modelo.
+        self.settings = replace(self.settings, template_id=template_id, bg="", fg="", accent="")
+        self.sync_controls()
+        self.preview_timer.start()
+
+    # ------------------------------------------------------------ edicao
+
+    def on_text_changed(self, *_args):
+        self.validate()
+        self.preview_timer.start()
+        self.thumbs_timer.start()
+
+    def on_adjustment_changed(self, *_args):
+        self.settings = replace(
+            self.settings,
+            show_text=self.show_text_check.isChecked(),
+            overlay=self.overlay_slider.value() / 100,
+            title_family=self.font_combo.currentData() or "",
+            title_scale=self.scale_slider.value() / 100,
+            align=self.align_combo.currentData() or "",
+        )
+        self.scale_label.setText(f"{self.scale_slider.value()}%")
+        self._sync_image_controls()
+        self.preview_timer.start()
+
+    def choose_color(self, field, label):
+        palette = cover.resolve_palette(self.current_template(), self.settings)
+        color = QColorDialog.getColor(QColor(getattr(palette, field)), self, f"Cor: {label}")
+        if not color.isValid():
+            return
+        self.settings = replace(self.settings, **{field: color.name().upper()})
+        self._sync_color_buttons()
+        self.preview_timer.start()
+
+    def reset_adjustments(self):
+        self.settings = cover.CoverSettings(template_id=self.settings.template_id, image_path=self.settings.image_path)
+        self.sync_controls()
+        self.preview_timer.start()
+
+    def import_image(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Importar imagem da capa", self.last_dir, IMAGE_FILTER)
+        if path:
+            self.set_image(path)
+
+    def set_image(self, path):
+        problem = cover.check_image(path)
+        if problem:
+            QMessageBox.warning(self, "Imagem da capa", problem)
+            return False
+        self.last_dir = os.path.dirname(path)
+        stored = self._store_image(path)
+        template = self.current_template()
+        if not template.layout.uses_image:
+            # A imagem so aparece nos modelos com foto: passa para um deles, com a mesma paleta e fonte.
+            template_id = f"foto-cheia.{template.palette.id}.{template.typepair.id}"
+            self.settings = replace(self.settings, template_id=template_id, bg="", fg="", accent="")
+            self.select_in_gallery(template_id)
+        self.settings = replace(self.settings, image_path=stored)
+        self.status_label.setText("Imagem importada: os modelos com foto usam a sua imagem.")
+        self.sync_controls()
+        self.refresh_thumbnails()
+        self.preview_timer.start()
+        return True
+
+    def _store_image(self, path):
+        """Copia a imagem para a pasta do programa, para a capa nao quebrar se o original sumir."""
+        if not self.image_store_dir:
+            return os.path.abspath(path)
+        try:
+            with open(path, "rb") as file_obj:
+                digest = hashlib.sha1(file_obj.read()).hexdigest()[:16]
+            os.makedirs(self.image_store_dir, exist_ok=True)
+            target = os.path.join(self.image_store_dir, digest + os.path.splitext(path)[1].lower())
+            if not os.path.isfile(target):
+                shutil.copyfile(path, target)
+            return target
+        except OSError:
+            return os.path.abspath(path)
+
+    def remove_image(self):
+        self.settings = replace(self.settings, image_path="")
+        self.status_label.setText("")
+        self.sync_controls()
+        self.refresh_thumbnails()
+        self.preview_timer.start()
+
+    def update_preview(self):
+        template = self.current_template()
+        svg = cover.render_cover_svg(self.settings, self._sample_text())
+        pixmap = QPixmap.fromImage(svg_to_image(svg, PREVIEW_W * 2))
+        pixmap.setDevicePixelRatio(2.0)
+        self.preview_label.setPixmap(pixmap)
+        self.template_name_label.setText(template.name)
+        self.preview_label.setToolTip(cover.alt_text(self._sample_text()))
+        self.contrast_label.setText(self._contrast_warning(template))
+
+    def _contrast_warning(self, template):
+        if template.layout.uses_image or not (self.settings.bg or self.settings.fg):
+            return ""
+        palette = cover.resolve_palette(template, self.settings)
+        ratio = cover.contrast(palette.fg, palette.bg)
+        if ratio >= 4.5:
+            return ""
+        return f"Contraste do texto {ratio:.1f}:1, abaixo de 4,5:1: pode ficar difícil de ler.".replace(".", ",", 1)
+
+    # ------------------------------------------------------------ saida
+
+    def accept_cover(self):
+        if not self.validate():
+            self.title_edit.setFocus() if self.title_error.text() else self.author_edit.setFocus()
+            return
+        self.accepted_info = self.cover_text()
+        self.accepted_settings = replace(self.settings)
+        self.accept()
+
+    def remove_cover(self):
+        self.removed = True
+        self.accepted_info = self.cover_text()
+        self.accept()
+
+    def export_cover(self):
+        if not self.validate():
+            QMessageBox.warning(self, "Capa do livro", "Preencha o título e o autor antes de exportar a capa.")
+            return
+        designcraft = cover_print.find_designcraft()
+        filters = EXPORT_FILTERS + (";;" + PRINT_FILTER if designcraft else "")
+        path, chosen = QFileDialog.getSaveFileName(self, "Exportar capa", os.path.join(self.last_dir, "capa.png"),
+                                                   filters)
+        if not path:
+            return
+        text = self.cover_text()
+        svg = cover.render_cover_svg(self.settings, text)
+        try:
+            if chosen == PRINT_FILTER:
+                self.status_label.setText("Gerando o PDF para gráfica no DesignCraft...")
+                self.repaint()
+                cover_print.write_print_pdf(svg, path, text.title, text.author, cli=designcraft)
+            else:
+                write_cover_file(svg, path, title=text.title)
+        except Exception as exc:  # erro de disco, de formato ou do DesignCraft: mostrar e seguir
+            self.status_label.setText("")
+            QMessageBox.critical(self, "Exportar capa", str(exc))
+            return
+        self.last_dir = os.path.dirname(path)
+        self.status_label.setText(f"Capa exportada: {os.path.basename(path)}")

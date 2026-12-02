@@ -40,14 +40,18 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 try:
-    from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    from . import cover
+    from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from .game_html import INLINE_COMMENT_MAX
+    from .html_export import replace_cover_html
     from .models import BookInfo
     from .ui_messages import result_message, status_text
     from .worker import BackgroundWorker
 except ImportError:
-    from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    import cover
+    from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from game_html import INLINE_COMMENT_MAX
+    from html_export import replace_cover_html
     from models import BookInfo
     from ui_messages import result_message, status_text
     from worker import BackgroundWorker
@@ -279,6 +283,11 @@ class App:
         }
         self.user_settings = self.load_user_settings()
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
+        # Capa (cover.py): escolhas do editor de capas; None = livro sem capa.
+        self.cover_settings = cover.CoverSettings.from_dict(self.user_settings.get("cover"))
+        self.book_subtitle = str(self.user_settings.get("book_subtitle") or "")
+        self.book_publisher = str(self.user_settings.get("book_publisher") or "")
+        self._cover_cache = (None, None)  # (chave, BookCover)
 
         self.html_viewer_timer = QTimer()
         self.html_viewer_timer.setSingleShot(True)
@@ -579,14 +588,96 @@ class App:
         self.book_footer_edit.editingFinished.connect(self.save_user_settings)
         self.inline_limit_spin.valueChanged.connect(self.save_user_settings)
         row.addWidget(QLabel("caracteres"))
+        self.cover_button = QPushButton("&Capa…")
+        self.cover_button.setToolTip("Criar ou editar a capa do livro (título e autor obrigatórios)")
+        self.cover_button.clicked.connect(self.open_cover_editor)
+        row.addWidget(self.cover_button)
+        self.cover_status_lbl = QLabel()
+        row.addWidget(self.cover_status_lbl)
+        self.update_cover_status()
         row.addStretch(1)
         return row
 
-    def get_book_info(self):
+    # ------------------------------------------------------------ capa
+
+    def update_cover_status(self):
+        if self.cover_settings is None:
+            self.cover_status_lbl.setText("sem capa")
+            return
+        template = cover.get_template(self.cover_settings.template_id)
+        self.cover_status_lbl.setText(f"capa: {template.layout.name}" if template else "capa")
+
+    def cover_missing_fields(self):
+        """Mensagens dos campos obrigatorios da capa que faltam ([] sem capa ou completa)."""
+        if self.cover_settings is None:
+            return []
+        title = self.book_title_edit.text() if hasattr(self, "book_title_edit") else ""
+        return list(cover.cover_errors(title, self.book_author_edit.text()).values())
+
+    def current_book_cover(self):
+        """BookCover das escolhas atuais (guardada enquanto nada muda); None sem capa ou incompleta."""
+        if self.cover_settings is None or self.cover_missing_fields():
+            return None
+        info = BookInfo(title=self.get_book_title(), author=self.book_author_edit.text().strip(),
+                        subtitle=self.book_subtitle, publisher=self.book_publisher)
+        image = self.cover_settings.image_path
+        mtime = os.path.getmtime(image) if image and os.path.isfile(image) else None
+        key = (tuple(sorted(self.cover_settings.to_dict().items())), info, mtime)
+        if self._cover_cache[0] != key:
+            try:
+                from .cover_raster import build_book_cover
+            except ImportError:
+                from cover_raster import build_book_cover
+            self._cover_cache = (key, build_book_cover(self.cover_settings, info))
+        return self._cover_cache[1]
+
+    def require_cover_text(self):
+        """Com capa, titulo e autor sao obrigatorios: avisa, abre o editor e devolve False."""
+        missing = self.cover_missing_fields()
+        if not missing:
+            return True
+        QMessageBox.warning(self.window, "Capa do livro",
+                            "A capa exige título e autor.\n\n" + "\n".join(missing))
+        self.open_cover_editor()
+        return not self.cover_missing_fields()
+
+    def open_cover_editor(self):
+        try:
+            from .cover_dialog import CoverEditorDialog
+        except ImportError:
+            from cover_dialog import CoverEditorDialog
+        info = BookInfo(title=self.book_title_edit.text().strip(), author=self.book_author_edit.text().strip(),
+                        subtitle=self.book_subtitle, publisher=self.book_publisher)
+        dialog = CoverEditorDialog(self.window, info, self.cover_settings, self.last_dir,
+                                   os.path.join(get_user_config_dir(), "capas"))
+        if not dialog.exec():
+            return False
+        self.apply_cover_choice(dialog.accepted_info, None if dialog.removed else dialog.accepted_settings)
+        self.last_dir = self.resolve_existing_dir(dialog.last_dir)
+        return True
+
+    def apply_cover_choice(self, text, settings):
+        """Resultado do editor: textos do livro, capa (None = sem capa) e a capa no HTML ja gerado."""
+        self.book_title_edit.setText(text.title)
+        self.book_author_edit.setText(text.author)
+        self.book_subtitle = text.subtitle
+        self.book_publisher = text.publisher
+        self.cover_settings = settings
+        self.update_cover_status()
+        self.save_user_settings()
+        html_text = self.txt_html.toPlainText() if hasattr(self, "txt_html") else ""
+        if html_text.strip():
+            self.set_html_text(replace_cover_html(self.get_current_html_text(), self.current_book_cover()))
+        self.status_lbl.setText("Capa atualizada." if settings else "Livro sem capa.")
+
+    def get_book_info(self, with_cover=True):
         return BookInfo(
             title=self.get_book_title(),
             author=self.book_author_edit.text().strip(),
             footer=self.book_footer_edit.text().strip(),
+            subtitle=self.book_subtitle,
+            publisher=self.book_publisher,
+            cover=self.current_book_cover() if with_cover else None,
         )
 
     def load_user_settings(self):
@@ -602,7 +693,7 @@ class App:
         return {}
 
     def settings_data(self):
-        info = self.get_book_info()
+        info = self.get_book_info(with_cover=False)
         return {
             "engine_enabled": self.engine_enabled_checkbox.isChecked(),
             "engine_path": self.engine_path_edit.text().strip(),
@@ -612,6 +703,9 @@ class App:
             "book_author": info.author,
             "book_footer": info.footer,
             "inline_comment_max": self.inline_limit_spin.value(),
+            "book_subtitle": self.book_subtitle,
+            "book_publisher": self.book_publisher,
+            "cover": self.cover_settings.to_dict() if self.cover_settings else None,
         }
 
     def save_user_settings(self, *_args):
@@ -1699,6 +1793,8 @@ class App:
         if not self.txt_html.toPlainText().strip():
             QMessageBox.warning(self.window, "Aviso", "Processe o PGN primeiro.")
             return
+        if not self.require_cover_text():
+            return
 
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
@@ -1727,6 +1823,8 @@ class App:
             "EPUB (*.epub)",
         )
         if not arq:
+            return
+        if not self.require_cover_text():
             return
         self.remember_file_dir(arq)
 
@@ -1765,6 +1863,8 @@ class App:
         )
         if not arq:
             return
+        if not self.require_cover_text():
+            return
         self.remember_file_dir(arq)
         info = self.get_book_info()
         self._export(texto, arq, lambda path, book: self.backend.write_docx_file(path, book, info=info), "DOCX")
@@ -1782,6 +1882,8 @@ class App:
             "PDF (*.pdf)",
         )
         if not arq:
+            return
+        if not self.require_cover_text():
             return
         self.remember_file_dir(arq)
         css_text = self.get_current_css_text() if self.css_user_modified else None
