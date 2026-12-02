@@ -1,7 +1,2 @@
-python-chess
-PySide6
-ebooklib
-python-docx
-Pillow
-fonttools
-playwright
+# As dependencias ficam no pyproject.toml. Este arquivo instala o programa a partir do repositorio.
+-e .

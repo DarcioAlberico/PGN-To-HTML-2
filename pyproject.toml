@@ -1,4 +1,40 @@
-# Configuracao de ferramentas. As dependencias continuam em requirements*.txt.
+# Pacote instalavel (F8.1) e configuracao das ferramentas.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pgn-to-html"
+version = "2.0.0"
+description = "Converte partidas PGN em livro de xadrez: HTML, EPUB, DOCX e PDF"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "chess>=1.11",
+    "PySide6>=6.6",
+    "EbookLib>=0.18",
+    "python-docx>=1.1",
+    "Pillow>=10",
+    "fonttools>=4.40",
+]
+
+[project.optional-dependencies]
+# Reserva para o PDF quando nao ha Qt WebEngine (o padrao e o Qt do proprio programa).
+playwright = ["playwright"]
+dev = ["pytest", "coverage", "hypothesis", "ruff", "PyMuPDF", "pyinstaller"]
+
+[project.scripts]
+pgn-to-html = "PGN_To_HTML_2.cli:main"
+
+[project.gui-scripts]
+pgn-to-html-gui = "PGN_To_HTML_2.PGN_para_Livro_PERFEITO8:main"
+
+[tool.setuptools]
+packages = ["PGN_To_HTML_2"]
+
+[tool.setuptools.package-data]
+PGN_To_HTML_2 = ["Fonts/*.ttf", "styles/*.css"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["PGN_To_HTML_2"]

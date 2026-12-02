@@ -72,6 +72,69 @@ class PackagedFontTests(unittest.TestCase):
         self.assertEqual(os.path.dirname(chess_diagrams.get_merida_font_source_path()), package_fonts)
 
 
+@unittest.skipUnless(os.environ.get("PGN_TESTES_LENTOS"), "defina PGN_TESTES_LENTOS=1 para rodar")
+class InstalledPackageTests(unittest.TestCase):
+    """Wheel instalado numa venv fora do repositório, comandos rodando de outra pasta.
+
+    A venv usa os pacotes já instalados no Python (--system-site-packages) para
+    não baixar PySide6 de novo; o próprio programa entra só pelo wheel.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+
+        cls._folder = tempfile.TemporaryDirectory()
+        root = cls._folder.name
+        run = lambda *args: subprocess.run(args, check=True, capture_output=True, text=True, timeout=600)  # noqa: E731
+        run(sys.executable, "-m", "pip", "wheel", REPO_DIR, "--no-deps", "--no-build-isolation", "-w", root)
+        wheel = next(os.path.join(root, n) for n in os.listdir(root) if n.endswith(".whl"))
+        run(sys.executable, "-m", "venv", "--system-site-packages", os.path.join(root, "venv"))
+        cls.scripts = os.path.join(root, "venv", "Scripts")
+        run(os.path.join(cls.scripts, "python.exe"), "-m", "pip", "install", "--no-deps", "--no-index", wheel)
+        cls.work = os.path.join(root, "trabalho")
+        os.makedirs(cls.work)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._folder.cleanup()
+
+    def command(self, *args):
+        import subprocess
+
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return subprocess.run(args, cwd=self.work, env=env, capture_output=True, text=True, timeout=300)
+
+    def test_package_and_fonts_come_from_the_venv(self):
+        probe = self.command(os.path.join(self.scripts, "python.exe"), "-c",
+                             "import PGN_To_HTML_2.chess_diagrams as c; print(c.__file__); "
+                             "print(c.get_merida_font_source_path())")
+        package_file, font = probe.stdout.split()
+        self.assertTrue(package_file.startswith(self.scripts.rsplit(os.sep, 1)[0]), package_file)
+        self.assertTrue(font.startswith(os.path.dirname(package_file)), font)
+
+    def test_command_line_writes_every_format(self):
+        from docx import Document
+
+        source = os.path.join(REPO_DIR, "tests", "corpus", "10_marcadores_diagrama.pgn")
+        cli = os.path.join(self.scripts, "pgn-to-html.exe")
+        for name, style in (("livro.html", "merida"), ("livro.epub", "merida"), ("livro.docx", "classic"),
+                            ("livro.pdf", "classic")):
+            with self.subTest(saida=name):
+                result = self.command(cli, source, "-o", name, "--style", style)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        pictures = Document(os.path.join(self.work, "livro.docx")).inline_shapes
+        self.assertGreater(len(pictures), 0)
+
+    def test_window_entry_point_imports_as_a_package(self):
+        probe = self.command(os.path.join(self.scripts, "python.exe"), "-c",
+                             "from PGN_To_HTML_2.PGN_para_Livro_PERFEITO8 import main; print(callable(main))")
+        self.assertEqual(probe.stdout.strip(), "True", probe.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.scripts, "pgn-to-html-gui.exe")))
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 

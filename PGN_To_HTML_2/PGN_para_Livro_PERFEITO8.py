@@ -64,7 +64,14 @@ if HAS_DOCX:
     from docx import Document  # noqa: F401 (testes e integracoes leem o DOCX gerado)
 
 
-if __name__ == "__main__":
-    from pgn_qt_window import App as QtApp
+def main():
+    """Abre a janela (comando pgn-to-html-gui). Esta fachada e o backend dela."""
+    try:
+        from .pgn_qt_window import App
+    except ImportError:  # rodando como script: python PGN_para_Livro_PERFEITO8.py
+        from pgn_qt_window import App
+    return App(sys.modules[__name__]).run()
 
-    sys.exit(QtApp(sys.modules[__name__]).run())
+
+if __name__ == "__main__":
+    sys.exit(main())
