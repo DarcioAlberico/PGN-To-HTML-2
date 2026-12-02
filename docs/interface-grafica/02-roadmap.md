@@ -28,7 +28,7 @@ Ordem: o G1 resolve o que exclui usuários e o que perde trabalho; o G5 vem logo
 
 | # | Unidade | Tam. | Verificação |
 |---|---|---|---|
-| 0.0 | **Pré-requisitos** (R5-11, R5-13): `melhorias/pendencias` integrado em `main`; tag `v2-ui-antiga` e o `.exe` atual guardados (base da comparação no G6); `docs/interface-grafica/` versionado; referências a `tools/check.py` trocadas pelas ferramentas reais (`ub_summary`, crapper, dryer, mutator) | P | `git tag` mostra a tag; o `.exe` antigo abre |
+| 0.0 | **Pré-requisitos** (R5-11, R5-13): tag `v2-ui-antiga` e o `.exe` atual guardados (base da comparação no G6); `docs/interface-grafica/` versionado; referências a `tools/check.py` trocadas pelas ferramentas reais (`ub_summary`, crapper, dryer, mutator) | P | `git tag` mostra a tag; o `.exe` antigo abre |
 | 0.1 | **`conftest.py` robusto** (UI-RNF-09, R3-02, R3-07, R3-11): `QT_QPA_FONTDIR`, fonte do app fixada antes do `QApplication`, `APPDATA` temporário, `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`, fixture de **uma janela por sessão** com reset, nunca destruída | M | Suíte atual verde; nenhum teste lê as preferências reais; a suíte sai com código 0 |
 | 0.2 | **Testes de caracterização** do que o G2 vai mover (R5-01): clique na prévia → linha do HTML; linha → rolagem; prévia parcial (M25); `build_viewer_html`; filtro e seleção do diálogo de partidas; preset → CSS; diagrama no cursor (incluindo o caso A27, que deve falhar e fica `xfail` com o ID); validação | G | Cobertura de `pgn_qt_window` ≥ 80% nas funções listadas (hoje o arquivo tem 56%) |
 | 0.3 | `ui_theme.py` com os tokens de §5.1–5.3 e `tests/test_ui_theme.py` com o contraste de **cada par usado** (lista explícita), nos dois esquemas | P | Teste falha ao trocar um valor à mão |
