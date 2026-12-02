@@ -14,6 +14,7 @@ import chess.pgn
 
 import PGN_para_Livro_PERFEITO8 as app
 from models import MoveAnalysis
+from conftest import SCRATCH_DIR
 
 
 def visible(html_text):
@@ -28,12 +29,12 @@ FEN_A = "8/8/8/8/8/8/8/K6k w - - 0 1"
 
 class HeaderTests(unittest.TestCase):
     def test_only_white_known_has_no_dangling_dash(self):
-        block = app.convert_pgn('[White "Ana"]\n\n1. e4 *').blocks[0]
+        block = app.convert_pgn('[White "Ana"]\n\n1. e4 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn("(1) Ana", visible(block))
         self.assertNotIn("Ana –", visible(block))
 
     def test_both_players_are_joined_by_dash(self):
-        block = app.convert_pgn('[White "Ana"]\n[Black "Bia"]\n\n1. e4 *').blocks[0]
+        block = app.convert_pgn('[White "Ana"]\n[Black "Bia"]\n\n1. e4 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn("(1) Ana – Bia", visible(block))
 
 
@@ -49,7 +50,7 @@ class DiagramTests(unittest.TestCase):
             self.assertEqual(len(contents), 2)
 
     def test_setup_without_fen_draws_no_diagram_and_no_warning(self):
-        result = app.convert_pgn('[Event "D"]\n[SetUp "1"]\n\n1. e4 *')
+        result = app.convert_pgn('[Event "D"]\n[SetUp "1"]\n\n1. e4 *', output_dir=SCRATCH_DIR)
         self.assertNotIn("<img", result.blocks[0])
         self.assertNotIn("diagram", result.blocks[0])
         self.assertEqual(result.warnings, [])
@@ -58,7 +59,7 @@ class DiagramTests(unittest.TestCase):
 class ExerciseTests(unittest.TestCase):
     def test_exercises_are_numbered_in_order(self):
         pgn = '[Event "E"]\n\n1. e4 {#exercise Primeiro?} e5 {#exercise Segundo?} 2. Nf3 *'
-        result = app.convert_pgn(pgn, exercise_mode="exercises")
+        result = app.convert_pgn(pgn, exercise_mode="exercises", output_dir=SCRATCH_DIR)
         text = " ".join(visible(block) for block in result.blocks)
         self.assertLess(text.index("Exercício 1"), text.index("Primeiro?"))
         self.assertLess(text.index("Exercício 2"), text.index("Segundo?"))
@@ -95,7 +96,7 @@ class ConvertOptionsTests(unittest.TestCase):
 
     def test_progress_counts_from_one_to_total(self):
         messages = []
-        app.convert_pgn(self.PGN, progress_callback=messages.append)
+        app.convert_pgn(self.PGN, progress_callback=messages.append, output_dir=SCRATCH_DIR)
         self.assertEqual(messages, ["Processando partida 1/2...", "Processando partida 2/2..."])
 
     def test_engine_path_alone_does_not_start_analysis(self):
@@ -104,7 +105,7 @@ class ConvertOptionsTests(unittest.TestCase):
             self.PGN,
             engine_path="stockfish.exe",
             include_engine_analysis=False,
-            engine_factory=lambda path: calls.append(path),
+            engine_factory=lambda path: calls.append(path), output_dir=SCRATCH_DIR
         )
         self.assertEqual(calls, [])
         self.assertEqual(result.analyses, [])
@@ -120,7 +121,7 @@ class FilterTests(unittest.TestCase):
 class CursorFenTests(unittest.TestCase):
     def test_cursor_after_comment_counts_moves_of_previous_paragraphs(self):
         pgn = '[Event "C"]\n\n1. e4 {centro} 1... e5 2. Nf3 *'
-        html_text = app.convert_pgn(pgn).blocks[0]
+        html_text = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
         fen = app.infer_fen_from_html_cursor(pgn, html_text, html_text.index("Nf3") + 3)
         board = chess.Board()
         for san in ("e4", "e5", "Nf3"):
@@ -129,7 +130,7 @@ class CursorFenTests(unittest.TestCase):
 
     def test_cursor_in_second_game_uses_second_game(self):
         pgn = '[Event "A"]\n\n1. e4 *\n\n[Event "B"]\n\n1. d4 d5 *'
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
         html_text = "\n".join(result.blocks)
         fen = app.infer_fen_from_html_cursor(pgn, html_text, html_text.index("d5") + 2)
         board = chess.Board()

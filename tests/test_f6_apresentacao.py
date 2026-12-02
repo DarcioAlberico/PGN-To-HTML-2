@@ -10,10 +10,11 @@ from unittest import mock
 
 import PGN_para_Livro_PERFEITO8 as app
 from game_html import format_pgn_date
+from conftest import SCRATCH_DIR
 
 
 def heading_lines(pgn):
-    block = app.convert_pgn(pgn).blocks[0]
+    block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
     header = re.search(r'<div class="headers">(.*?)</div></div>', block, re.S).group(0)
     return [html_module.unescape(t) for t in re.findall(r"<div(?: class=\"info\")?>([^<]*)</div>", header)]
 
@@ -61,22 +62,22 @@ END = "8/8/8/4k3/8/8/4P3/4K3 {side} - - 0 1"
 
 class DiagramCaptionTests(unittest.TestCase):
     def test_initial_diagram_appears_without_setup_tag(self):
-        block = app.convert_pgn(f'[Event "D"]\n[FEN "{END.format(side="w")}"]\n\n1. Kd2 *').blocks[0]
+        block = app.convert_pgn(f'[Event "D"]\n[FEN "{END.format(side="w")}"]\n\n1. Kd2 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn("<img", block)
 
     def test_caption_says_who_is_to_move(self):
         for side, caption in (("w", "Brancas jogam"), ("b", "Pretas jogam")):
             with self.subTest(lado=side):
                 pgn = f'[Event "D"]\n[SetUp "1"]\n[FEN "{END.format(side=side)}"]\n\n*'
-                block = app.convert_pgn(pgn).blocks[0]
+                block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
                 self.assertRegex(block, rf'(?s)<div class="diagram[^"]*">.*<p class="diagram-caption">{caption}</p></div>')
 
     def test_marker_diagram_after_white_move_says_black_to_move(self):
-        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *').blocks[0]
+        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn('<p class="diagram-caption">Pretas jogam</p>', block)
 
     def test_merida_diagram_has_caption_too(self):
-        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
+        block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida", output_dir=SCRATCH_DIR).blocks[0]
         self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><p class="diagram-caption">Pretas jogam</p></div>')
 
     def test_caption_of_a_fen_without_side_to_move_is_white(self):
@@ -89,14 +90,14 @@ class DiagramCaptionTests(unittest.TestCase):
         # RNF-09: o texto alternativo diz a FEN e quem joga, nos dois estilos.
         fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         label = f"Diagrama, posição FEN {fen}. Pretas jogam"
-        classic = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *').blocks[0]
+        classic = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn(f'alt="{label}"', classic)
-        merida = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
+        merida = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida", output_dir=SCRATCH_DIR).blocks[0]
         self.assertRegex(merida, rf'<pre class="chess-merida-diagram" role="img" aria-label="{re.escape(label)}"')
 
     def test_failed_diagram_becomes_a_notice_without_analysis_links(self):
         with mock.patch("chess_diagrams.render_diagram_html", side_effect=OSError("disco cheio")):
-            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *')
+            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=SCRATCH_DIR)
         block = result.blocks[0]
         self.assertIn("Não foi possível gerar o diagrama após o lance 1 desta partida.", block)
         self.assertNotIn("analysis-links", block)
@@ -104,7 +105,7 @@ class DiagramCaptionTests(unittest.TestCase):
         self.assertTrue(any("disco cheio" in warning for warning in result.warnings))
 
     def test_exercise_without_question_or_solution_gets_default_texts(self):
-        result = app.convert_pgn('[Event "E"]\n\n1. e4 e5 2. Qh5 {#exercise} *', exercise_mode="both")
+        result = app.convert_pgn('[Event "E"]\n\n1. e4 e5 2. Qh5 {#exercise} *', exercise_mode="both", output_dir=SCRATCH_DIR)
         exercise = html_module.unescape(result.exercise_blocks[0])
         self.assertIn('<p class="exercise-question">Encontre o melhor lance.</p>', exercise)
         self.assertIn("<p>Solução não informada.</p>", exercise)
@@ -151,31 +152,31 @@ def paragraphs(block):
 
 class InlineCommentTests(unittest.TestCase):
     def test_short_comment_stays_in_the_move_paragraph(self):
-        block = app.convert_pgn('[Event "C"]\n\n1. e4 {bom lance} 1... e5 2. Nf3 *').blocks[0]
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {bom lance} 1... e5 2. Nf3 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual(paragraphs(block), [("mainline", "1. e4 bom lance 1... e5 2. Nf3")])
         self.assertIn('<span class="cmt">bom lance</span>', block)
 
     def test_long_comment_keeps_its_own_paragraph(self):
         long_text = "uma ideia " * 13  # 130 caracteres
-        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{long_text}}} 1... e5 *').blocks[0]
+        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{long_text}}} 1... e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual([cls for cls, _ in paragraphs(block)], ["mainline", "comment", "mainline"])
 
     def test_comment_of_exactly_120_characters_is_inline(self):
         text = "x" * 120
-        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{text}}} 1... e5 *').blocks[0]
+        block = app.convert_pgn(f'[Event "C"]\n\n1. e4 {{{text}}} 1... e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual([cls for cls, _ in paragraphs(block)], ["mainline"])
 
     def test_clock_only_comment_does_not_break_the_paragraph(self):
-        block = app.convert_pgn('[Event "C"]\n\n1. e4 {[%clk 0:05:00]} e5 2. Nf3 *').blocks[0]
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {[%clk 0:05:00]} e5 2. Nf3 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual(paragraphs(block), [("mainline", "1. e4 e5 2. Nf3")])
 
     def test_short_comment_with_diagram_closes_the_paragraph_after_the_text(self):
-        block = app.convert_pgn('[Event "C"]\n\n1. e4 {Centro #diagram} e5 *').blocks[0]
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 {Centro #diagram} e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual(paragraphs(block), [("mainline", "1. e4 Centro"), ("mainline", "1... e5")])
         self.assertLess(block.index("Centro"), block.index("<img"))
 
     def test_short_comment_before_a_move_is_inline_too(self):
-        block = app.convert_pgn('[Event "C"]\n\n1. e4 ({so isto}) {e mais} 1... e5 *').blocks[0]
+        block = app.convert_pgn('[Event "C"]\n\n1. e4 ({so isto}) {e mais} 1... e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual(paragraphs(block)[0], ("mainline", "1. e4 so isto e mais 1... e5"))
 
     @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")

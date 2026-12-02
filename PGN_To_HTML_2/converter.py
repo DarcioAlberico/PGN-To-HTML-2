@@ -332,7 +332,7 @@ class _ConvertOptions:
 
 def convert_pgn(
     pgn_text,
-    output_dir=".",
+    output_dir,  # obrigatoria: os diagramas sao gravados em <output_dir>/Diagrams
     progress_callback: Callable[[str], None] | None = None,
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
     selected_game_indexes=None,

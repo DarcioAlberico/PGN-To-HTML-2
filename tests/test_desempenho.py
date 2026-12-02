@@ -17,6 +17,7 @@ import chess
 import chess.pgn
 
 import PGN_para_Livro_PERFEITO8 as app
+from conftest import SCRATCH_DIR
 
 GAMES = 300
 PLIES = 120
@@ -48,7 +49,7 @@ class ConversionPerformanceTests(unittest.TestCase):
     def test_convert_300_games(self):
         pgn = synthetic_pgn()
         started = time.perf_counter()
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
         elapsed = time.perf_counter() - started
 
         line = f"{datetime.datetime.now():%Y-%m-%d %H:%M} convert_pgn {GAMES}x{PLIES} semente {SEED}: {elapsed:.2f} s"

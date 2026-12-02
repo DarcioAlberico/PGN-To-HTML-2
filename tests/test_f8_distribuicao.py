@@ -295,6 +295,18 @@ class LicenseTests(unittest.TestCase):
         self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
 
 
+class OutputFolderTests(unittest.TestCase):
+    """convert_pgn grava diagramas: a pasta tem de ser escolhida por quem chama."""
+
+    def test_conversion_without_a_folder_is_refused(self):
+        import converter
+
+        before = set(os.listdir(os.getcwd()))
+        with self.assertRaisesRegex(TypeError, "output_dir"):
+            converter.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *')
+        self.assertEqual(set(os.listdir(os.getcwd())), before)
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 

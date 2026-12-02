@@ -14,3 +14,14 @@ if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 
 logging.getLogger("chess.pgn").setLevel(logging.CRITICAL)
+
+
+# Pasta de saida dos testes que so olham o resultado da conversao em memoria.
+# convert_pgn exige a pasta (grava diagramas); antes, o padrao "." deixava
+# Diagrams/ na raiz do repositorio.
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+
+SCRATCH_DIR = tempfile.mkdtemp(prefix="pgn_testes_")
+atexit.register(shutil.rmtree, SCRATCH_DIR, True)
