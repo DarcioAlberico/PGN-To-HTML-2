@@ -862,11 +862,14 @@ class ThemeAndCssTests(WindowCase):
             w.load_css_file()
         self.assertEqual(w.txt_css.toPlainText(), "x{}")
         missing = os.path.join(self.folder.name, "nao.css")
-        with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(missing, "")):
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(missing, "")), \
+                mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
             w.load_css_file()
-        self.critical.assert_called_once()
-        self.assertEqual(self.critical.call_args[0][1], "Erro CSS")
-        self.assertIn("nao.css", self.critical.call_args[0][2])
+        # G3 (3.4): erro no padrao o-que/por-que/o-que-fazer, detalhes recolhidos.
+        message = show_error.call_args[0][0]
+        self.assertEqual(message.title, "Não foi possível abrir o CSS")
+        self.assertIn("nao.css", message.text)
+        self.assertIn("FileNotFoundError", message.details)
         self.assertEqual(w.txt_css.toPlainText(), "x{}")
 
     def test_save_css_file_writes_the_current_css(self):
@@ -904,9 +907,10 @@ class ThemeAndCssTests(WindowCase):
         self.assertEqual(self.warning.call_args[0][1:], ("Sem CSS", "Não há CSS para salvar."))
         bad = os.path.join(self.folder.name, "nao_existe", "x.css")
         w.set_css_text("z{}")
-        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")):
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")), \
+                mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
             w.save_css_file()
-        self.assertEqual(self.critical.call_args[0][1], "Erro CSS")
+        self.assertEqual(show_error.call_args[0][0].title, "Não foi possível salvar o CSS")
 
 
 # ======================================================================= 5

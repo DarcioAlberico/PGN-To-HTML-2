@@ -141,3 +141,43 @@ def problems_from_validation(issues, pgn_text=None):
             line = _move_line(pgn_text, line, issue.message)
         problems.append(Problem(issue.severity, game, line, issue.message))
     return problems
+
+
+# ---------------------------------------------------------------- erros (Interface Grafica 3.4)
+
+# acao -> (verbo, titulo, leitura ou escrita)
+_ACTIONS = {
+    "open_pgn": ("abrir", "Não foi possível abrir o PGN", "leitura"),
+    "save_pgn": ("salvar", "Não foi possível salvar o PGN", "escrita"),
+    "export": ("exportar", "Não foi possível exportar o livro", "escrita"),
+    "open_css": ("abrir", "Não foi possível abrir o CSS", "leitura"),
+    "save_css": ("salvar", "Não foi possível salvar o CSS", "escrita"),
+    "browser": ("abrir no navegador", "Não foi possível abrir o livro no navegador", "escrita"),
+    "task": ("", "A tarefa falhou", "escrita"),
+}
+_NO_SPACE = 28  # errno.ENOSPC
+
+
+def _cause(exc, access):
+    """(por que, o que fazer) pelo tipo do erro."""
+    if isinstance(exc, FileNotFoundError):
+        return "O arquivo ou a pasta não existe mais.", "Confira o caminho e tente de novo."
+    if isinstance(exc, PermissionError):
+        todo = ("Feche-o em outros programas e tente de novo." if access == "leitura"
+                else "Feche-o em outros programas ou escolha outra pasta e tente de novo.")
+        return f"O arquivo está em uso ou sem permissão de {access}.", todo
+    if isinstance(exc, UnicodeError):
+        return "O arquivo não está numa codificação de texto conhecida.", "Salve-o como UTF-8 e tente de novo."
+    if isinstance(exc, OSError) and exc.errno == _NO_SPACE:
+        return "O disco está cheio.", "Libere espaço e tente de novo."
+    return "Ocorreu um erro inesperado.", "Tente de novo; se repetir, guarde os detalhes abaixo."
+
+
+def error_message(action, name, exc):
+    """Erro que impede a acao: o que aconteceu + por que + o que fazer; detalhes tecnicos a parte.
+    exc pode ser a excecao ou o texto que o worker devolveu."""
+    verb, title, access = _ACTIONS[action]
+    what = f"Não foi possível {verb} {name}." if verb else f"{title}."
+    why, todo = _cause(exc, access)
+    details = exc if isinstance(exc, str) else f"{type(exc).__name__}: {exc}"
+    return ResultMessage("error", title, f"{what} {why} {todo}", details)

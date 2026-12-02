@@ -11,8 +11,10 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QPlainText
 
 try:
     from .. import preview_html
+    from ..ui_messages import error_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import preview_html
+    from ui_messages import error_message
 from .widgets import APP_TITLE, _utf16_len
 from . import widgets
 
@@ -268,7 +270,7 @@ class EditingMixin:
             self.apply_css_changes()
             self.status_lbl.setText(f"CSS carregado: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro CSS", str(exc))
+            self.show_error(error_message("open_css", os.path.basename(arq), exc))
 
     def save_css_file(self):
         css_text = self.get_current_css_text()
@@ -289,7 +291,7 @@ class EditingMixin:
                 file_obj.write(css_text)
             self.status_lbl.setText(f"CSS salvo: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro CSS", str(exc))
+            self.show_error(error_message("save_css", os.path.basename(arq), exc))
 
     def current_editor(self):
         """Editor da aba da Fonte em uso (PGN, HTML ou CSS)."""

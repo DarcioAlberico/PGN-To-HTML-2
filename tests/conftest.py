@@ -173,3 +173,18 @@ def pytest_unconfigure(config):
         kernel32.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
         kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code)
     os._exit(code)
+
+
+@pytest.fixture(autouse=True)
+def _sem_caixas_modais():
+    """Rede de seguranca: nenhuma caixa modal (QMessageBox().exec()) trava a suite.
+    Os testes que olham o que seria mostrado substituem App.show_error ou App.ask."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        yield
+        return
+    from unittest import mock
+
+    from PySide6.QtWidgets import QMessageBox
+
+    with mock.patch.object(QMessageBox, "exec", return_value=0):
+        yield

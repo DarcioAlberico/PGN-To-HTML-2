@@ -8,9 +8,9 @@ import time
 from PySide6.QtWidgets import QMessageBox
 
 try:
-    from ..ui_messages import parse_progress, problems_from_result, result_message, status_text
+    from ..ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    from ui_messages import parse_progress, problems_from_result, result_message, status_text
+    from ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
 
 
 class JobsMixin:
@@ -76,11 +76,19 @@ class JobsMixin:
             if kind == "error":
                 self.status_lbl.setText("Falha na tarefa.")
                 self.announce("Falha na tarefa.", assertive=True)
-                QMessageBox.critical(self.window, "Erro", data)
+                self.show_error(error_message("task", "", data))
             elif handler is not None:
                 handler(data)
         if not self.worker.busy and not self._job_handlers:
             self.queue_timer.stop()
+
+    def show_error(self, message):
+        """Erro que impede a acao (UI-RF-05, 3.4): o que aconteceu, por que e o que fazer;
+        os detalhes tecnicos ficam recolhidos em "Mostrar detalhes"."""
+        box = QMessageBox(QMessageBox.Icon.Critical, message.title, message.text, parent=self.window)
+        box.setDetailedText(message.details)
+        self.announce(message.text, assertive=True)
+        box.exec()
 
     def show_result(self, message):
         """Nem sucesso nem aviso abrem caixa (UI-RF-05, 3.2): o status diz o resultado e os

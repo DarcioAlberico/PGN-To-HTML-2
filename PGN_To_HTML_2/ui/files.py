@@ -13,8 +13,10 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
     from .. import settings_schema
+    from ..ui_messages import error_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
+    from ui_messages import error_message
 
 
 class FilesMixin:
@@ -124,7 +126,7 @@ class FilesMixin:
             if warning:
                 QMessageBox.warning(self.window, "Codificação do arquivo", warning)
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro", f"Não foi possível ler o arquivo: {exc}")
+            self.show_error(error_message("open_pgn", os.path.basename(arq), exc))
 
     def preview(self):
         if not self.txt_html.toPlainText().strip():
@@ -136,7 +138,7 @@ class FilesMixin:
             self.write_current_html_bundle(html_path)
             webbrowser.open("file://" + html_path)
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro no Preview", str(exc))
+            self.show_error(error_message("browser", "o livro", exc))
 
     def salvar_html(self):
         if not self.txt_html.toPlainText().strip():
@@ -162,7 +164,7 @@ class FilesMixin:
             self._set_default_export("HTML")
             self.mark_exported(arq, f"Livro exportado: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro ao Salvar", str(exc))
+            self.show_error(error_message("export", os.path.basename(arq), exc))
 
     def salvar_epub(self):
         if not self.backend.HAS_EPUB:
@@ -267,9 +269,7 @@ class FilesMixin:
             with open(path, "w", encoding="utf-8", newline="\n") as file_obj:
                 file_obj.write(self.txt_pgn.toPlainText())
         except OSError as exc:
-            QMessageBox.critical(self.window, "Não foi possível salvar o PGN",
-                                 f"Não foi possível gravar {os.path.basename(path)}. Verifique se a pasta "
-                                 f"existe e se você tem permissão de escrita.\n\n{exc}")
+            self.show_error(error_message("save_pgn", os.path.basename(path), exc))
             return
         self.current_pgn_path = path
         self.remember_file_dir(path)

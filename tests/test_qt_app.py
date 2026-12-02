@@ -263,10 +263,12 @@ class QtWindowTests(unittest.TestCase):
         def broken(progress, cancel):
             raise OSError("disco cheio")
 
-        self.app._start_job("Gravando...", broken, lambda result: None)
-        self.finish()
-        self.critical.assert_called_once()
-        self.assertIn("disco cheio", self.critical.call_args[0][2])
+        with mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
+            self.app._start_job("Gravando...", broken, lambda result: None)
+            self.finish()
+        message = show_error.call_args[0][0]
+        self.assertEqual(message.title, "A tarefa falhou")
+        self.assertIn("disco cheio", message.details)
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
 
     def test_preview_reuses_the_session_folder(self):
