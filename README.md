@@ -56,6 +56,7 @@ pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 - `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
 - `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
+- `--subtitle`, `--publisher`, `--cover MODELO`, `--cover-image IMAGEM`: capa (veja [Capa](#capa)); `--list-covers` lista os modelos.
 - Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
 - Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
 
@@ -94,6 +95,26 @@ Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor 
 ```
 
 O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
+
+## Capa
+
+O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
+
+- **1.330 modelos sugeridos**: 19 estilos (clássico emoldurado, tabuleiro no topo, cavalo monumental, medalhão do rei, corte diagonal, colunas a–h, foto em página inteira, foto emoldurada...) × 14 paletas × 5 tipografias. Filtros por estilo, paleta e tipografia; as miniaturas já mostram o título e o autor digitados.
+- **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF). A imagem é recortada para a capa e entra nos 280 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
+- **Textos**: título e autor são **obrigatórios** (o botão "Usar esta capa" só habilita com os dois); subtítulo e editora são opcionais. Os quatro vão também para os metadados (EPUB: `dc:publisher`; DOCX: assunto).
+- **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
+- **Exportar capa…**: só a capa, em PNG (1600 × 2400), SVG ou PDF (6 × 9 pol.). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
+
+No livro, a capa é a primeira página: no HTML e no PDF em vetor (SVG), no EPUB como imagem de capa (`cover-image`) e no DOCX como figura com texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
+
+Na linha de comando:
+
+```powershell
+pgn-to-html partidas.pgn -o livro.epub --title "Finais" --author "Ana Souza" --publisher "Editora Xeque" --cover medalhao.noite.classica
+pgn-to-html partidas.pgn -o livro.pdf --title "Finais" --author "Ana Souza" --cover-image foto.jpg
+pgn-to-html --list-covers
+```
 
 ## Exportação PDF
 
@@ -171,6 +192,7 @@ Pacote `PGN_To_HTML_2/`:
 | `qt_pdf.py` | Impressão em PDF com o Qt WebEngine, num processo filho |
 | `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
 | `cli.py` | Linha de comando |
+| `cover.py`, `cover_raster.py`, `cover_dialog.py`, `cover_print.py` | Capa: catálogo de modelos e SVG; PNG/PDF pelo QtSvg; editor de capas; PDF/X-1a pelo DesignCraft (opcional) |
 | `pgn_qt_window.py`, `worker.py`, `ui_messages.py` | Janela Qt, tarefas em segundo plano (uma por vez) e mensagens de resultado |
 | `PGN_para_Livro_PERFEITO8.py` | Abre a janela (`main`) e é a fachada que ela usa como backend |
 | `engine_analysis.py`, `pgn_validation.py`, `nags.py` | Stockfish, validação de PGN, símbolos dos NAGs |
