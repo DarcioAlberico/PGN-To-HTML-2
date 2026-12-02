@@ -190,7 +190,8 @@ class QtWindowTests(unittest.TestCase):
         with mock.patch.object(pgn_qt_window.QMessageBox, "warning") as warning, \
                 mock.patch.object(pgn_qt_window.App, "open_cover_editor") as editor:
             path = self.export_docx()
-        self.assertIn("exige título e autor", warning.call_args[0][2])
+        warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertIn("exige título e autor", self.app.status_lbl.text())
         editor.assert_called_once()
         self.assertFalse(os.path.exists(path))
 

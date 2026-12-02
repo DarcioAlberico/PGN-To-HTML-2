@@ -164,6 +164,15 @@ class EstadoVazioEFormatosTests(unittest.TestCase):
         self.assertFalse(self.app.pgn_edited())
         self.assertEqual(self.app.status_lbl.text(), "Exemplo aberto: a Partida da Ópera (Morphy, 1858).")
 
+    def test_capa_sem_titulo_avisa_no_status_e_abre_o_editor(self):
+        self.app.book_title_edit.setText("")
+        with mock.patch.object(pgn_qt_window.App, "cover_missing_fields", return_value=["Falta o título."]), \
+                mock.patch.object(pgn_qt_window.App, "open_cover_editor") as editor:
+            self.assertFalse(self.app.require_cover_text())
+        self.warning.assert_not_called()
+        editor.assert_called_once()
+        self.assertEqual(self.app.status_lbl.text(), "A capa exige título e autor. Falta o título.")
+
     def test_docx_indisponivel_explica_sem_pip_no_executavel(self):
         with mock.patch.object(self.app.backend, "HAS_DOCX", False), mock.patch.object(sys, "frozen", True, create=True):
             self.app.salvar_docx()
