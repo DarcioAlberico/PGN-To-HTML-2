@@ -18,6 +18,9 @@ import os
 import tempfile
 import unittest
 
+from unittest import mock
+
+import figurines
 import PGN_para_Livro_PERFEITO8 as app
 from models import BookInfo
 
@@ -113,7 +116,11 @@ class GoldenTests(unittest.TestCase):
 
     def test_full_page(self):
         # 5.1 (R5-06): um caso do corpus como pagina inteira, com titulo, autor, sumario e CSS.
-        with tempfile.TemporaryDirectory() as directory:
+        # O CSS cita a fonte dos figurinos; a SemFig, quando existe, fica so na maquina (fora do
+        # repositorio). O golden usa a que vem no repositorio, para dar o mesmo em qualquer checkout.
+        repository_font_only = (figurines.FIGURINE_FONT_FILENAME,)
+        with mock.patch.object(figurines, "FIGURINE_FONT_FILENAMES", repository_font_only), \
+                tempfile.TemporaryDirectory() as directory:
             result, _warning = convert_case(FULL_PAGE_CASE, directory)
             page = app.gerar_html_final(result.blocks, diagram_style=result.diagram_style, summaries=result.summaries,
                                         info=BookInfo(title="Partidas de Morphy", author="Paul Morphy"),

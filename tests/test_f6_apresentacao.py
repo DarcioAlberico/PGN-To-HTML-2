@@ -16,8 +16,8 @@ from conftest import SCRATCH_DIR
 
 def heading_lines(pgn):
     block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
-    header = re.search(r'<div class="headers">(.*?)</div></div>', block, re.S).group(0)
-    return [html_module.unescape(t) for t in re.findall(r"<div(?: class=\"info\")?>([^<]*)</div>", header)]
+    header = re.search(r'<header class="headers game-header">(.*?)</header>', block, re.S).group(1)
+    return [html_module.unescape(t) for t in re.findall(r'<(?:h2 class="game-title"|p class="info")>([^<]*)</', header)]
 
 
 class HeadingTests(unittest.TestCase):

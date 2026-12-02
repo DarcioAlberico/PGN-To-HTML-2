@@ -12,7 +12,7 @@ import tempfile
 
 try:
     from . import chess_diagrams
-    from .html_export import footer_lines, toc_meta_parts
+    from .html_export import footer_lines, title_page_lines, toc_meta_parts
     from .models import BookInfo
     from .qt_pdf import PAGE_MARGIN_MM
     from .reproducible import freeze_zip_timestamps
@@ -36,7 +36,7 @@ try:
     from .figurines import figurine_parts
 except ImportError:
     import chess_diagrams
-    from html_export import footer_lines, toc_meta_parts
+    from html_export import footer_lines, title_page_lines, toc_meta_parts
     from models import BookInfo
     from qt_pdf import PAGE_MARGIN_MM
     from reproducible import freeze_zip_timestamps
@@ -311,6 +311,32 @@ def _write_cover(document, cover):
         setattr(body, name, value)
 
 
+TITLE_PAGE_STYLE = {  # classe da folha de rosto do HTML -> (tamanho em pt, italico)
+    "book-subtitle": (16, True),
+    "book-author": (16, False),
+    "book-meta": (11, False),
+    "book-publisher": (11, False),
+}
+
+
+def _write_title_page(document, info, game_count):
+    """Folha de rosto, como no HTML (D5): titulo, subtitulo, autor, partidas e editora; depois, pagina nova."""
+    title = document.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title.paragraph_format.space_before = Pt(120)
+    run = title.add_run(info.title)
+    run.bold = True
+    run.font.size = Pt(28)
+    for css_class, text in title_page_lines(info, game_count):
+        size, italic = TITLE_PAGE_STYLE[css_class]
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        line = paragraph.add_run(text)
+        line.italic = italic
+        line.font.size = Pt(size)
+    document.add_page_break()
+
+
 def _write_table_of_contents(document, summaries):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -371,6 +397,7 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
     document = _new_document(info)
     with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
         _write_cover(document, info.cover)
+        _write_title_page(document, info, len(conversion_result.summaries))
         if conversion_result.summaries:
             _write_table_of_contents(document, conversion_result.summaries)
         _write_games(document, conversion_result, temp_dir)

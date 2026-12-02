@@ -1,3 +1,6 @@
+[align=1 negrito] Livro de Xadrez
+[align=1] 1 partida
+[]
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Comentarios
 []

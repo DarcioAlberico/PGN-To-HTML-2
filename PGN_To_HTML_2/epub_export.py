@@ -5,12 +5,12 @@ import os
 
 try:
     from . import chess_diagrams
-    from .html_export import build_css, finalize_css
+    from .html_export import build_css, finalize_css, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
 except ImportError:
     import chess_diagrams
-    from html_export import build_css, finalize_css
+    from html_export import build_css, finalize_css, title_page_html
     from models import BookInfo
     from reproducible import FIXED_DATETIME, freeze_zip_timestamps
 
@@ -60,7 +60,8 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
         book.add_metadata("DC", "publisher", info.publisher)
     if info.subtitle:
         book.add_metadata("DC", "description", info.subtitle)
-    book.set_language("pt")
+    book.set_language(LANGUAGE)
+    _add_accessibility_metadata(book)
     has_cover = _add_epub_cover(book, info.cover)
     book.add_item(
         epub.EpubItem(
@@ -76,7 +77,7 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     for index, content in enumerate(conversion_result.blocks, 1):
         summaries = conversion_result.summaries
         chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
-        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang="pt")
+        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang=LANGUAGE)
         chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
         chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
         book.add_item(chapter)
@@ -85,12 +86,44 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     _add_epub_diagram_items(book, conversion_result.diagram_assets)
 
     book.toc = chapters
-    book.spine = (["cover"] if has_cover else []) + ["nav"] + chapters
+    title_page = _add_title_page(book, info, len(conversion_result.summaries))
+    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
     if not timestamp:
         freeze_zip_timestamps(epub_path)
+
+
+LANGUAGE = "pt-BR"
+# Metadados de acessibilidade do EPUB (UI-RF-20, B13; EPUB Accessibility 1.1).
+ACCESSIBILITY_METADATA = (
+    ("schema:accessMode", "textual"),
+    ("schema:accessMode", "visual"),
+    ("schema:accessModeSufficient", "textual"),
+    ("schema:accessibilityFeature", "alternativeText"),
+    ("schema:accessibilityFeature", "tableOfContents"),
+    ("schema:accessibilityFeature", "readingOrder"),
+    ("schema:accessibilityHazard", "none"),
+    ("schema:accessibilitySummary",
+     "Livro de partidas de xadrez. Cada diagrama tem texto alternativo com o lance e quem joga; "
+     "o sumário e a ordem de leitura seguem as partidas."),
+)
+
+
+def _add_accessibility_metadata(book):
+    for prop, value in ACCESSIBILITY_METADATA:
+        book.add_metadata(None, "meta", value, {"property": prop})
+
+
+def _add_title_page(book, info, game_count):
+    """Folha de rosto como primeira pagina de leitura (D5)."""
+    page = epub.EpubHtml(uid="folha-de-rosto", title="Folha de rosto", file_name="folha-de-rosto.xhtml",
+                         lang=LANGUAGE)
+    page.content = f"<html><head></head><body>{title_page_html(info, game_count)}</body></html>".encode("utf-8")
+    page.add_link(href="style/style.css", rel="stylesheet", type="text/css")
+    book.add_item(page)
+    return page
 
 
 def _add_epub_cover(book, cover):

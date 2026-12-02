@@ -206,7 +206,7 @@ def variation_plain_text(items):
 def _exercise_html(exercise):
     return (
         f'<section class="exercise" id="exercise-{exercise.game_index}-{exercise.number}">'
-        f'<h2>Exercício {exercise.number}</h2>'
+        f'<h3>Exercício {exercise.number}</h3>'
         f'{to_html(exercise.figure)}'
         f'<p class="exercise-question">{_escape_html(exercise.question)}</p>'
         '<details class="exercise-solution">'
@@ -218,8 +218,10 @@ def _exercise_html(exercise):
 
 
 def _heading_html(heading):
-    lines = "".join(f'<div class="info">{_escape_html(line)}</div>' for line in (heading.info, heading.extra) if line)
-    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{lines}</div>'
+    """Cabecalho da partida como titulo de verdade (h2), mantendo as classes do CSS (UI-RF-20, B02)."""
+    lines = "".join(f'<p class="info">{_escape_html(line)}</p>' for line in (heading.info, heading.extra) if line)
+    return (f'<header class="headers game-header"><h2 class="game-title">{_escape_html(heading.title)}</h2>'
+            f'{lines}</header>')
 
 
 def _move_token_html(token):

@@ -335,7 +335,7 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(len(result.blocks), 1)
             self.assertIn('class="exercise"', result.blocks[0])
             self.assertIn("Brancas jogam", result.blocks[0])
-            self.assertNotIn('class="headers"', result.blocks[0])
+            self.assertNotIn('class="headers', result.blocks[0])
 
     def test_exercise_mode_both_outputs_book_and_exercises(self):
         pgn = """[Event "ExerciseBoth"]
@@ -349,7 +349,7 @@ class ConversionTests(unittest.TestCase):
             result = app.convert_pgn(pgn, output_dir=temp_dir, exercise_mode="both")
 
             self.assertEqual(len(result.blocks), 2)
-            self.assertIn('class="headers"', result.blocks[0])
+            self.assertIn('<header class="headers game-header">', result.blocks[0])
             self.assertIn('class="exercise"', result.blocks[1])
 
     def test_engine_analysis_is_optional_and_renders_badge(self):
@@ -534,7 +534,7 @@ class ConversionTests(unittest.TestCase):
             with open(html_path, "r", encoding="utf-8") as file_obj:
                 html_text = file_obj.read()
 
-            self.assertIn('<nav class="toc">', html_text)
+            self.assertIn('<nav class="toc" aria-labelledby="toc-title">', html_text)
             self.assertIn('href="#game-1"', html_text)
             self.assertIn('href="#game-2"', html_text)
             self.assertIn('id="game-1"', html_text)
