@@ -250,6 +250,24 @@ class FrozenPrintingTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs.get("creationflags"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+class PackagedThemeTests(unittest.TestCase):
+    """Os temas CSS também são recursos do pacote, como as fontes."""
+
+    def test_themes_come_from_the_package(self):
+        import html_export
+
+        package_styles = os.path.join(os.path.dirname(os.path.abspath(html_export.__file__)), "styles")
+        self.assertEqual(html_export._find_style_path("modern.css"), os.path.join(package_styles, "modern.css"))
+        with self.assertRaisesRegex(FileNotFoundError, "Tema CSS não encontrado: nao_existe.css"):
+            html_export._find_style_path("nao_existe.css")
+        with tempfile.TemporaryDirectory() as elsewhere:  # nada de procurar fora do pacote
+            os.makedirs(os.path.join(elsewhere, "styles"))
+            open(os.path.join(elsewhere, "styles", "modern.css"), "w").close()
+            with mock.patch.object(sys, "_MEIPASS", elsewhere, create=True):
+                self.assertEqual(html_export._find_style_path("modern.css"),
+                                 os.path.join(package_styles, "modern.css"))
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 
