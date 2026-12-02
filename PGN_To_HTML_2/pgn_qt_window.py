@@ -84,6 +84,7 @@ except ImportError:
 
 
 VIEWER_LINE_CLICK_PREFIX = "CODEx_VIEWER_LINE:"
+VIEWER_CONTEXT_PREFIX = "CODEx_VIEWER_CONTEXT:"  # clique direito: linha para o menu de contexto (2.4)
 
 
 def _build_dom_click_bridge_script():
@@ -92,9 +93,9 @@ def _build_dom_click_bridge_script():
     if (window.__codexViewerClickBridgeInstalled) return true;
     window.__codexViewerClickBridgeInstalled = true;
 
-    document.addEventListener('click', (event) => {{
+    const lineAt = (event) => {{
         let el = event.target;
-        if (!el) return;
+        if (!el) return 0;
 
         let tagged = el.closest('[data-source-line]');
         if (!tagged) {{
@@ -113,9 +114,17 @@ def _build_dom_click_bridge_script():
             tagged = best;
         }}
 
-        if (!tagged) return;
-        const line = parseInt(tagged.getAttribute('data-source-line'), 10) || 0;
+        if (!tagged) return 0;
+        return parseInt(tagged.getAttribute('data-source-line'), 10) || 0;
+    }};
+
+    document.addEventListener('click', (event) => {{
+        const line = lineAt(event);
         if (line > 0) console.info('{VIEWER_LINE_CLICK_PREFIX}' + line);
+    }}, true);
+    document.addEventListener('contextmenu', (event) => {{
+        const line = lineAt(event);
+        if (line > 0) console.info('{VIEWER_CONTEXT_PREFIX}' + line);
     }}, true);
 
     return true;
@@ -134,8 +143,15 @@ class ClickAwareWebEnginePage(QWebEnginePage):
     def __init__(self, line_click_callback=None, parent=None):
         super().__init__(parent)
         self.line_click_callback = line_click_callback
+        self.context_line_callback = None
 
     def javaScriptConsoleMessage(self, level, message, line_number, source_id):
+        if self.context_line_callback and isinstance(message, str) and message.startswith(VIEWER_CONTEXT_PREFIX):
+            try:
+                self.context_line_callback(int(message[len(VIEWER_CONTEXT_PREFIX):]))
+            except (TypeError, ValueError):
+                pass
+            return
         if self.line_click_callback and isinstance(message, str) and message.startswith(VIEWER_LINE_CLICK_PREFIX):
             try:
                 self.line_click_callback(int(message[len(VIEWER_LINE_CLICK_PREFIX):]))
@@ -153,6 +169,14 @@ class ClickAwareWebEngineView(QWebEngineView):
 
     def install_click_bridge(self):
         self.page().runJavaScript(_build_dom_click_bridge_script())
+
+    menu_filler = None  # funcao(menu) que acrescenta as acoes da janela ao menu de contexto
+
+    def contextMenuEvent(self, event):
+        menu = self.createStandardContextMenu()
+        if self.menu_filler is not None:
+            self.menu_filler(menu)
+        menu.exec(event.globalPos())
 
 
 class HtmlEditorHighlighter(QSyntaxHighlighter):
@@ -258,6 +282,18 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
 
 class ClickAwarePlainTextEdit(QPlainTextEdit):
     leftClicked = Signal()
+    extra_actions = ()  # acoes da janela no fim do menu de contexto (Inserir diagrama aqui, 2.4)
+
+    def build_context_menu(self):
+        menu = self.createStandardContextMenu()
+        if self.extra_actions:
+            menu.addSeparator()
+            for action in self.extra_actions:
+                menu.addAction(action)
+        return menu
+
+    def contextMenuEvent(self, event):
+        self.build_context_menu().exec(event.globalPos())
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
@@ -418,6 +454,7 @@ class App:
         self._preview_failed = False
         self._generated_inputs = None
         self._banner_action = None
+        self._preview_context_line = None
         self.user_settings = settings_schema.load(self.load_user_settings())
         self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
@@ -511,6 +548,9 @@ class App:
         insert = self.actions["insert_diagram"]
         for widget in (self.txt_html, self.viewer_tab):
             widget.addAction(insert)
+        self.txt_html.extra_actions = (insert,)
+        self.html_view.menu_filler = self.fill_preview_menu
+        self.html_view.page().context_line_callback = self.on_viewer_context_line
         self.window.resize_hook = self.on_window_resized
         self.window.drop_hook = self.open_dropped
         self.window.setAcceptDrops(True)
@@ -829,7 +869,7 @@ class App:
         pgn_layout.addWidget(self.txt_pgn, 1)
         self.left_tabs.addTab(pgn_tab, "PGN")
 
-        html_tab = QWidget()
+        html_tab = self.html_tab = QWidget()
         html_layout = QVBoxLayout(html_tab)
         html_layout.setContentsMargins(8, 8, 8, 8)
         html_layout.setSpacing(6)
@@ -1609,6 +1649,36 @@ class App:
             self.scroll_viewer_to_source_line(self.pending_scroll_line)
         if self.pending_scroll_anchor is not None:
             self.scroll_viewer_to_anchor(self.pending_scroll_anchor)
+
+    def on_viewer_context_line(self, line_number):
+        self._preview_context_line = line_number
+
+    def fill_preview_menu(self, menu):
+        """Menu de contexto da previa (2.4): inserir diagrama depois do lance e mostrar no HTML."""
+        line = self._preview_context_line or self.pending_scroll_line
+        usable = bool(line) and bool(self.txt_html.toPlainText().strip())
+        menu.addSeparator()
+        insert = menu.addAction("Inserir diagrama depois deste lance")
+        insert.setEnabled(usable)
+        insert.triggered.connect(lambda: self.insert_diagram_after_line(line))
+        show = menu.addAction("Mostrar no HTML")
+        show.setEnabled(usable)
+        show.triggered.connect(lambda: self.show_in_html(line))
+
+    def insert_diagram_after_line(self, line_number):
+        """Diagrama no fim da linha do HTML que corresponde ao lance; a aba da fonte nao muda."""
+        block = self.txt_html.document().findBlockByNumber(line_number - 1)
+        if not block.isValid():
+            return
+        cursor = QTextCursor(block)
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        self.txt_html.setTextCursor(cursor)
+        self.gerar_diagrama_no_html()
+
+    def show_in_html(self, line_number):
+        self.left_tabs.setCurrentWidget(self.html_tab)
+        self.highlight_html_line(line_number)
+        self.txt_html.setFocus()
 
     def on_html_viewer_line_click(self, line_number):
         self.highlight_html_line(line_number)

@@ -119,5 +119,6 @@ def reset_window(window):
     window._generating = False
     window._preview_failed = False
     window._generated_inputs = None
+    window._preview_context_line = None
     window.update_title()
     window.update_preview_banner()

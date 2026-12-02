@@ -616,6 +616,51 @@ class EstruturaTests(unittest.TestCase):
         self.app.toolbar_show_panel.trigger()
         self.assertFalse(self.app.book_panel.isHidden())
 
+    # ------------------------------------------------------------ 2.4 inserir diagrama pelos menus
+
+    def book_lines(self):
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        return self.app.txt_html.toPlainText().splitlines()
+
+    def test_menu_de_contexto_da_previa(self):
+        from PySide6.QtWidgets import QMenu
+        lines = self.book_lines()
+        line = next(n for n, text in enumerate(lines, start=1) if "2. Nf3" in text)
+        self.app.on_viewer_context_line(line)  # clique direito numa linha da previa
+        menu = QMenu()
+        self.app.fill_preview_menu(menu)
+        texts = [action.text() for action in menu.actions() if action.text()]
+        self.assertEqual(texts[-2:], ["Inserir diagrama depois deste lance", "Mostrar no HTML"])
+        self.app.show_in_html(line)
+        self.assertIs(self.app.left_tabs.currentWidget().isAncestorOf(self.app.txt_html), True)
+        self.assertEqual(self.app.txt_html.textCursor().blockNumber() + 1, line)
+        self.app.left_tabs.setCurrentIndex(0)
+        self.app.insert_diagram_after_line(line)
+        after = self.app.txt_html.toPlainText().splitlines()
+        self.assertEqual(after[line - 1], lines[line - 1])  # a linha do lance fica intacta
+        self.assertIn('class="diagram"', "\n".join(after[line:line + 4]))
+        self.assertEqual(self.app.left_tabs.currentIndex(), 0)  # inserir pela previa nao troca de aba
+
+    def test_previa_sem_linha_desliga_as_acoes(self):
+        from PySide6.QtWidgets import QMenu
+        self.app._preview_context_line = None
+        self.app.pending_scroll_line = None
+        menu = QMenu()
+        self.app.fill_preview_menu(menu)
+        self.assertFalse(any(a.isEnabled() for a in menu.actions() if a.text().startswith(("Inserir", "Mostrar"))))
+
+    def test_menu_de_contexto_do_html_tem_inserir_diagrama(self):
+        menu = self.app.txt_html.build_context_menu()
+        self.assertIn(self.app.actions["insert_diagram"], menu.actions())
+
+    def test_ponte_da_previa_entrega_o_clique_direito(self):
+        page = self.app.html_view.page()
+        page.javaScriptConsoleMessage(0, pgn_qt_window.VIEWER_CONTEXT_PREFIX + "7", 1, "x")
+        self.assertEqual(self.app._preview_context_line, 7)
+        self.assertIn("contextmenu", pgn_qt_window._build_dom_click_bridge_script())
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()
