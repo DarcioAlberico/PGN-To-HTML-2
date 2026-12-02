@@ -6,15 +6,9 @@ import re
 import shutil
 import sys
 from functools import lru_cache
-from io import BytesIO
 
 import chess
 import chess.svg
-
-try:
-    import cairosvg
-except ImportError:
-    cairosvg = None
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -359,27 +353,25 @@ def generate_svg(fen, svg_path, size=360):
 
 
 def generate_png(svg_code, png_path, size=360):
-    if cairosvg is not None:
-        cairosvg.svg2png(
-            bytestring=svg_code.encode("utf-8"),
-            write_to=png_path,
-            output_width=size,
-            output_height=size,
-        )
-        return
+    """PNG do diagrama (o DOCX nao aceita SVG), desenhado pelo QtSvg.
 
-    if Image is None:
-        raise RuntimeError(
-            "Nao foi possivel gerar PNG: instale 'cairosvg' ou 'Pillow'."
-        )
+    O Qt ja e dependencia do programa; o Cairo (cairosvg) pedia uma DLL nativa
+    que o pip nao instala. Nao precisa de QApplication.
+    """
+    from PySide6.QtCore import QByteArray, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
 
-    try:
-        image = Image.open(BytesIO(svg_code.encode("utf-8")))
-        image.save(png_path)
-    except Exception as exc:
-        raise RuntimeError(
-            "Nao foi possivel converter SVG para PNG sem 'cairosvg'."
-        ) from exc
+    renderer = QSvgRenderer(QByteArray(svg_code.encode("utf-8")))
+    if not renderer.isValid():
+        raise RuntimeError("Não foi possível ler o SVG do diagrama.")
+    image = QImage(size, size, QImage.Format_ARGB32)
+    image.fill(Qt.white)
+    painter = QPainter(image)
+    renderer.render(painter)
+    painter.end()
+    if not image.save(png_path, "PNG"):
+        raise RuntimeError(f"Não foi possível gravar o PNG do diagrama: {png_path}")
 
 
 def generate_complete_diagram(

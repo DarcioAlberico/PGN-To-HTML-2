@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """F8: distribuição (fontes como recurso do pacote, leitura do nome das fontes)."""
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -60,6 +61,29 @@ class FontFamilyTests(unittest.TestCase):
                     for spec in chess_diagrams.get_diagram_font_specs()}
         self.assertEqual(families.get("ChessMerida.ttf"), "Chess Merida")
         self.assertEqual(families.get("ChessLeipzig.ttf"), "Chess Leipzig")
+
+
+class ClassicPngTests(unittest.TestCase):
+    """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
+
+    def test_png_without_cairo(self):
+        import chess
+        import chess.svg
+        from PIL import Image
+
+        svg = chess.svg.board(chess.Board(), size=360)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "tabuleiro.png")
+            with mock.patch.dict(sys.modules, {"cairosvg": None, "cairocffi": None}):  # maquina sem Cairo
+                chess_diagrams.generate_png(svg, path, size=360)
+            with Image.open(path) as image:
+                pixels = image.convert("RGB")
+                size = image.size
+                # a1 é casa escura e h1 é clara (cores do chess.svg); as peças ficam no meio da casa.
+                a1 = pixels.getpixel((22, 338))
+                h1 = pixels.getpixel((338, 338))
+        self.assertEqual(size, (360, 360))
+        self.assertLess(sum(a1), sum(h1))
 
 
 if __name__ == "__main__":
