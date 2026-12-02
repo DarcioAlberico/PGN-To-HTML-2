@@ -181,3 +181,12 @@ def error_message(action, name, exc):
     why, todo = _cause(exc, access)
     details = exc if isinstance(exc, str) else f"{type(exc).__name__}: {exc}"
     return ResultMessage("error", title, f"{what} {why} {todo}", details)
+
+
+def unavailable_message(fmt, package, python_exe, has_pip):
+    """Formato que esta instalacao nao exporta (3.8): explica; o comando do pip so quando ha pip
+    (no executavel nao ha, e o comando so confundiria)."""
+    text = f"Esta instalação não tem suporte a {fmt} (pacote {package})."
+    if has_pip:
+        text += f' Para instalar, rode: "{python_exe}" -m pip install {package}'
+    return ResultMessage("info", f"{fmt} indisponível", text)

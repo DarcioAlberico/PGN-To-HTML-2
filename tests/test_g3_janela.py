@@ -4,6 +4,7 @@
 Janela compartilhada da sessao (UI-RNF-09); dialogos substituidos.
 """
 import os
+import sys
 import unittest
 from unittest import mock
 
@@ -115,6 +116,53 @@ class ProblemasTests(unittest.TestCase):
         self.assertTrue(features & QDockWidget.DockWidgetFeature.DockWidgetClosable)
         self.assertFalse(features & QDockWidget.DockWidgetFeature.DockWidgetFloatable)
         self.assertEqual(self.app.problems_dock.objectName(), "problems_dock")
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class EstadoVazioEFormatosTests(unittest.TestCase):
+    """3.5 (estado vazio, Abrir exemplo) e 3.8 (formato indisponivel explicado)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = conftest.shared_window()
+
+    def setUp(self):
+        patches = [mock.patch.object(pgn_qt_window.QMessageBox, name) for name in ("information", "warning", "critical")]
+        self.information, self.warning, self.critical = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+        conftest.reset_window(self.app)
+
+    def test_estado_vazio_aparece_so_sem_pgn(self):
+        state = self.app.empty_state
+        self.assertFalse(state.isHidden())
+        self.assertEqual(self.app.empty_state_title.text(), "Comece com um arquivo PGN")
+        self.assertEqual([b.text() for b in self.app.empty_state_buttons], ["Abrir PGN…", "Abrir exemplo"])
+        self.app.txt_pgn.setPlainText("1. e4 *")
+        self.assertTrue(state.isHidden())
+        self.app.txt_pgn.setPlainText("")
+        self.assertFalse(state.isHidden())
+
+    def test_abrir_exemplo(self):
+        self.app.actions["open_example"].trigger()
+        self.assertIn('[White "Morphy, Paul"]', self.app.txt_pgn.toPlainText())
+        self.assertIsNone(self.app.current_pgn_path)  # exemplo nao e salvo por cima do pacote
+        self.assertFalse(self.app.pgn_edited())
+        self.assertEqual(self.app.status_lbl.text(), "Exemplo aberto: a Partida da Ópera (Morphy, 1858).")
+
+    def test_docx_indisponivel_explica_sem_pip_no_executavel(self):
+        with mock.patch.object(self.app.backend, "HAS_DOCX", False), mock.patch.object(sys, "frozen", True, create=True):
+            self.app.salvar_docx()
+        self.critical.assert_not_called()
+        title, text = self.information.call_args[0][1:]
+        self.assertEqual(title, "DOCX indisponível")
+        self.assertIn("Esta instalação não tem suporte a DOCX", text)
+        self.assertNotIn("pip", text)
+
+    def test_docx_indisponivel_com_python_mostra_o_pip(self):
+        with mock.patch.object(self.app.backend, "HAS_DOCX", False):
+            self.app.salvar_docx()
+        self.assertIn("-m pip install python-docx", self.information.call_args[0][2])
 
 
 if __name__ == "__main__":

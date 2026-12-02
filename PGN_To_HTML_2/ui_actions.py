@@ -35,6 +35,7 @@ MENUS = (
 
 ACTIONS = (
     Action("open_pgn", "&Abrir PGN…", "file", ("Ctrl+O",), tip="Abrir um arquivo PGN"),
+    Action("open_example", "Abrir e&xemplo", "file", tip="Abrir uma partida de exemplo (a Partida da Ópera)"),
     Action("save_pgn", "&Salvar PGN", "file", ("Ctrl+S",), tip="Salvar o PGN no arquivo aberto"),
     Action("save_pgn_as", "Salvar PGN &como…", "file", ("Ctrl+Shift+S",)),
     Action("export_html", "Exportar &HTML…", "file", ("Ctrl+Shift+H",), idle_only=True),

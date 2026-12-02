@@ -51,5 +51,20 @@ class ErrorMessageTests(unittest.TestCase):
             self.assertTrue(error_message(action, "x", OSError("y")).title)
 
 
+
+class IndisponivelTests(unittest.TestCase):
+    def test_sem_pip_nao_ha_comando(self):
+        from ui_messages import unavailable_message
+        message = unavailable_message("DOCX", "python-docx", "C:/py/python.exe", has_pip=False)
+        self.assertEqual((message.tone, message.title), ("info", "DOCX indisponível"))
+        self.assertEqual(message.text, "Esta instalação não tem suporte a DOCX (pacote python-docx).")
+
+    def test_com_pip_ha_comando(self):
+        from ui_messages import unavailable_message
+        message = unavailable_message("EPUB", "ebooklib", "C:/py/python.exe", has_pip=True)
+        self.assertEqual(message.text, "Esta instalação não tem suporte a EPUB (pacote ebooklib). "
+                                       "Para instalar, rode: \"C:/py/python.exe\" -m pip install ebooklib")
+
+
 if __name__ == "__main__":
     unittest.main()

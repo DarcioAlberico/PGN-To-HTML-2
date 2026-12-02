@@ -13,10 +13,10 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
     from .. import settings_schema
-    from ..ui_messages import error_message
+    from ..ui_messages import error_message, unavailable_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
-    from ui_messages import error_message
+    from ui_messages import error_message, unavailable_message
 
 
 class FilesMixin:
@@ -168,8 +168,7 @@ class FilesMixin:
 
     def salvar_epub(self):
         if not self.backend.HAS_EPUB:
-            QMessageBox.information(self.window, "EPUB indisponível",
-                                    "Esta instalação não tem suporte a EPUB (pacote ebooklib).")
+            self.explain_unavailable("EPUB", "ebooklib")
             return
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
@@ -196,17 +195,35 @@ class FilesMixin:
             "EPUB",
         )
 
+    def explain_unavailable(self, fmt, package):
+        """Formato que esta instalacao nao exporta (3.8): explica, e o pip so quando ha pip."""
+        import importlib.util
+
+        has_pip = not getattr(sys, "frozen", False) and importlib.util.find_spec("pip") is not None
+        message = unavailable_message(fmt, package, sys.executable or "python", has_pip)
+        QMessageBox.information(self.window, message.title, message.text)
+
+    EXAMPLE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "exemplos", "opera.pgn")
+
+    def open_example(self):
+        """Abrir exemplo (3.5): a Partida da Opera, sem arquivo associado (nao se salva por cima do pacote)."""
+        if self.pgn_edited() and not self.ask(
+            "Substituir o PGN editado?", "Abrir o exemplo descarta as edições do PGN atual.",
+            "Abrir exemplo", "Manter o PGN",
+        ):
+            return
+        with open(self.EXAMPLE_PATH, encoding="utf-8") as file_obj:
+            self.txt_pgn.setPlainText(file_obj.read())
+        self.txt_pgn.document().setModified(False)
+        self.current_pgn_path = None
+        self.selected_game_indexes = None
+        self.update_games_chip()
+        self.update_title()
+        self.status_lbl.setText("Exemplo aberto: a Partida da Ópera (Morphy, 1858).")
+
     def salvar_docx(self):
         if not self.backend.HAS_DOCX:
-            python_exe = sys.executable or "python"
-            QMessageBox.critical(
-                self.window,
-                "DOCX indisponível",
-                "A exportação DOCX exige o pacote 'python-docx' no mesmo Python que executa o programa.\n\n"
-                f"Python em uso:\n{python_exe}\n\n"
-                "Instale com:\n"
-                f"\"{python_exe}\" -m pip install python-docx",
-            )
+            self.explain_unavailable("DOCX", "python-docx")
             return
 
         texto = self.txt_pgn.toPlainText().strip()
