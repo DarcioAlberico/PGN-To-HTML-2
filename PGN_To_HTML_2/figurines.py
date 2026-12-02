@@ -9,9 +9,18 @@ figurino Unicode (♘f3), porque o Word não leva a fonte junto.
 import html
 import re
 
-FIGURINE_FONT_FILENAME = "SkakNew.otf"
+# Fontes de figurinos, em ordem de preferencia; vale a primeira que estiver em Fonts/.
+# SemFign.TTF (desenho de livro, escolha do usuario) nao declara licenca: fica so na
+# maquina de quem a tem e fora do repositorio (.gitignore). SkakNew.otf (LPPL 1.2)
+# vem no repositorio e e a reserva.
+FIGURINE_FONT_FILENAMES = ("SemFign.TTF", "SkakNew.otf")
+FIGURINE_FONT_FILENAME = "SkakNew.otf"  # a que vem no repositorio
 FIGURINE_FONT_FAMILY = "PGN Figurine"
-FIGURINE_CSS_MARKER = "/* pgn-to-html: figurinos v1 */"
+# v2: a fonte escolhida muda. CSS salvo com a v1 recebe a v2 no fim, e o @font-face
+# mais novo, com o mesmo nome de familia, vale sobre o antigo.
+FIGURINE_CSS_MARKER = "/* pgn-to-html: figurinos v2 */"
+# A SkakNew desenha a peca mais baixa que as letras; a SemFig ja casa com o texto.
+_FONT_SIZE = {"skaknew.otf": "1.12em"}
 
 # Letra de peça no SAN: no começo do lance (Nf3, Qxd8+, Rae1, "12. Nf3",
 # "(Bb5") ou na promoção (e8=Q). Antes dela só espaço, ponto, "(" ou o início.
@@ -49,6 +58,7 @@ def figurine_parts(text):
 
 def figurine_css(font_href):
     font_format = "opentype" if font_href.lower().endswith(".otf") else "truetype"
+    font_size = _FONT_SIZE.get(font_href.rsplit("/", 1)[-1].lower(), "1em")
     return f"""{FIGURINE_CSS_MARKER}
 @font-face {{
     font-family: "{FIGURINE_FONT_FAMILY}";
@@ -60,7 +70,7 @@ def figurine_css(font_href):
 .fig {{
     font-family: "{FIGURINE_FONT_FAMILY}", serif;
     font-style: normal;  /* a fonte nao tem italico: peca inclinada na variante fica estranha */
-    font-size: 1.12em;  /* o figurino e mais baixo que as letras do texto */
+    font-size: {font_size};
     line-height: 1;
 }}
 """

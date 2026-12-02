@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Figurinos nos lances (fonte SkakNew) e maiúscula no início dos parágrafos."""
 import os
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import PGN_para_Livro_PERFEITO8 as app
 import chess_diagrams
@@ -48,7 +50,7 @@ class FigurineBookTests(unittest.TestCase):
         self.assertIn('(2. <span class="fig">B</span>c4', block)
         document = html_export.gerar_html_final(result.blocks)
         self.assertIn(FIGURINE_CSS_MARKER, document)
-        self.assertIn(f'url("Fonts/{FIGURINE_FONT_FILENAME}")', document)
+        self.assertIn(f'url("{chess_diagrams.get_figurine_font_href()}")', document)
 
     def test_user_css_without_figurines_gets_them(self):
         css = html_export.finalize_css("body { color: red; }", chess_diagrams.CLASSIC_DIAGRAM_STYLE)
@@ -59,6 +61,35 @@ class FigurineBookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             chess_diagrams.copy_support_files(chess_diagrams.CLASSIC_DIAGRAM_STYLE, folder)
             self.assertTrue(os.path.isfile(os.path.join(folder, "Fonts", FIGURINE_FONT_FILENAME)))
+            for path in chess_diagrams.get_figurine_font_paths():  # a SemFig tambem, se estiver aqui
+                self.assertTrue(os.path.isfile(os.path.join(folder, "Fonts", os.path.basename(path))))
+
+    def fonts_dir_with(self, *names):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        for name in names:
+            with open(os.path.join(folder, name), "wb") as file_obj:
+                file_obj.write(b"fonte")
+        return folder
+
+    def test_semfig_is_preferred_when_present(self):
+        folder = self.fonts_dir_with("SkakNew.otf", "SemFign.TTF")
+        with mock.patch.object(chess_diagrams, "font_dir", return_value=folder):
+            self.assertEqual(chess_diagrams.get_figurine_font_href(), "Fonts/SemFign.TTF")
+            css = chess_diagrams.get_figurine_css()
+        self.assertIn('format("truetype")', css)
+        self.assertIn("font-size: 1em;", css)
+
+    def test_skaknew_is_the_fallback_of_the_repository(self):
+        folder = self.fonts_dir_with("SkakNew.otf")
+        with mock.patch.object(chess_diagrams, "font_dir", return_value=folder):
+            self.assertEqual(chess_diagrams.get_figurine_font_href(), "Fonts/SkakNew.otf")
+            self.assertIn("font-size: 1.12em;", chess_diagrams.get_figurine_css())
+
+    def test_css_saved_with_the_old_marker_gets_the_new_font_face(self):
+        old = '/* pgn-to-html: figurinos v1 */\n@font-face { font-family: "PGN Figurine"; }'
+        css = html_export.finalize_css(old, chess_diagrams.CLASSIC_DIAGRAM_STYLE)
+        self.assertLess(css.index("figurinos v1"), css.index(FIGURINE_CSS_MARKER))
 
     def test_figurine_font_is_not_a_diagram_font(self):
         names = [spec["font_filename"] for spec in chess_diagrams.get_diagram_font_specs()]
