@@ -211,6 +211,6 @@ A regra de numeração (`N...`) é uma **função de renderização**: `needs_bl
 
 1. Os comentários inline com limite de 120 caracteres ficam como padrão? **Resolvida em F6:** sim, até 120 caracteres.
 2. Mostrar `[%clk]`/`[%eval]` discretamente ou sempre ocultar? **Resolvida em F6:** sempre ocultar.
-3. A sintaxe `[%diag]` para diagramas intermediários serve, ou existe uma convenção que os PGNs do usuário já usam?
+3. A sintaxe `[%diag]` para diagramas intermediários serve, ou existe uma convenção que os PGNs do usuário já usam? **Resolvida (2026-12-02):** `[%diag]` é sinônimo de `#diagram`; argumentos como `flip` são ignorados ([ADR 0007](../adr/0007-marcadores-de-diagrama.md)).
 4. A empacotação com PyInstaller é necessária (há usuários sem Python)?
 5. O plugin Sigil entra neste roadmap (consentimento e deduplicação) ou fica como projeto separado? **Resolvida (2026-12-01):** o plugin não faz parte do projeto; serviu só de inspiração. F7 saiu do roadmap.

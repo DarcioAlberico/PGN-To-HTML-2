@@ -77,9 +77,10 @@ Para um diagrama no meio da partida, ponha um marcador no comentário do lance:
 12. Nf6+ {#diagram Posição crítica}
 12. Nf6+ {[%diagram]}
 12. Nf6+ {[#]}
+12. Nf6+ {[%diag]}
 ```
 
-O marcador sai do texto, e o diagrama mostra a posição depois do lance.
+O marcador sai do texto, e o diagrama mostra a posição depois do lance. Em `[%diag flip]`, o `flip` é ignorado: o tabuleiro é sempre visto do lado das brancas.
 
 Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor no editor `HTML gerado` e clique em `Gerar Diagrama`. O programa procura a posição correspondente no PGN e insere o diagrama ali.
 

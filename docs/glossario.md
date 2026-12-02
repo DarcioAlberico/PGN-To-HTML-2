@@ -15,7 +15,7 @@ Os termos do domínio, com o nome que têm no código. A [especificação](engen
 | **Variante** | `MoveItem.variations` | Linha alternativa que **substitui** o lance onde está pendurada |
 | **NAG** | `nags.py` | *Numeric Annotation Glyph* (`$1`, `$14`...). Vira símbolo (`!`, `⩲`) ou fica como `$n` |
 | **Comando de programa** | `pgn_parsing.ENGINE_COMMAND_PATTERN` | `[%clk]`, `[%eval]`, `[%csl]`, `[%cal]`, `[%emt]`, `[%mdl]` dentro do comentário. São dados para máquina e não aparecem no livro |
-| **Marcador** | `pgn_parsing` | Pedido do autor dentro do comentário: diagrama (`#diagram`, `[%diagram]`, `[#]`) ou exercício (`#exercise`, `[%exercise "..."]`). Sai do texto |
+| **Marcador** | `pgn_parsing` | Pedido do autor dentro do comentário: diagrama (`#diagram`, `[%diagram]`, `[#]`, `[%diag]`) ou exercício (`#exercise`, `[%exercise "..."]`). Sai do texto |
 | **Texto fora de partida** | `Book.stray_texts` | Texto do arquivo que não pertence a nenhuma partida. Não entra no livro; vira aviso |
 
 ## Saída: a página
