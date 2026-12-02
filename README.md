@@ -41,7 +41,7 @@ python -m pip install -e .[dev]
 pgn-to-html-gui
 ```
 
-Abra ou cole o PGN, escolha tema, estilo de diagrama e título do livro, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
+Abra ou cole o PGN, escolha tema, estilo de diagrama, título, autor, rodapé e até quantos caracteres um comentário fica no parágrafo de lances, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
 
 ### Linha de comando
 
@@ -53,6 +53,8 @@ pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
 - `--style`: `classic` (padrão), `merida` ou `font:<arquivo>`.
+- `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
+- `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
 - Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
@@ -63,11 +65,11 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 
 - **Cabeçalho** com jogadores, Elo, ECO, evento, local, rodada, data legível (`1999.03.??` vira `03/1999`), abertura e anotador. Valores desconhecidos (`?`, `-`, Elo `0`) ficam de fora. Partida sem jogadores aparece como "Partida N".
 - **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam", e o tabuleiro é sempre visto do lado das brancas.
-- **Comentários** de até 120 caracteres ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
+- **Comentários** de até 120 caracteres (ajustável) ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
 - **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
-- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga, e os temas têm contraste AA (WCAG).
+- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga (no HTML, EPUB e PDF, e na imagem do DOCX), e os temas têm contraste AA (WCAG). No DOCX em estilo Merida, o diagrama é texto na fonte de xadrez, e o Word não tem texto alternativo para texto.
 
 ### Marcadores de diagrama
 
@@ -77,9 +79,10 @@ Para um diagrama no meio da partida, ponha um marcador no comentário do lance:
 12. Nf6+ {#diagram Posição crítica}
 12. Nf6+ {[%diagram]}
 12. Nf6+ {[#]}
+12. Nf6+ {[%diag]}
 ```
 
-O marcador sai do texto, e o diagrama mostra a posição depois do lance.
+O marcador sai do texto, e o diagrama mostra a posição depois do lance. Em `[%diag flip]`, o `flip` é ignorado: o tabuleiro é sempre visto do lado das brancas.
 
 Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor no editor `HTML gerado` e clique em `Gerar Diagrama`. O programa procura a posição correspondente no PGN e insere o diagrama ali.
 
@@ -94,7 +97,7 @@ O exercício usa a posição depois do lance comentado; o lance seguinte da linh
 
 ## Exportação PDF
 
-O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
+O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
 
 ## Temas CSS
 
@@ -107,7 +110,7 @@ O seletor "Tema" da janela tem 20 temas: Clássico, Moderno limpo, Impressão A4
 - **Análise Stockfish** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Se o motor falhar, a conversão continua com um aviso.
 - **Preview:** navegação por partida, modos Normal, A4 e E-reader, zoom de 75% a 200%. Em documentos grandes, carrega uma parte e oferece `Documento completo`.
 - **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). `Limpar Cache` apaga os arquivos em cache.
-- As preferências (motor, última pasta, título do livro) ficam em `.pgn_to_html_settings.json`.
+- As preferências (motor, última pasta, título, autor, rodapé e limite do comentário em linha) ficam em `.pgn_to_html_settings.json`.
 
 ## Testes
 
@@ -177,4 +180,4 @@ Fora do pacote: `packaging/` (spec do PyInstaller e pontos de entrada do execut�
 ## Observações
 
 - A pasta `PGN/` é tratada como dados locais e não vai para o Git. Saídas (DOCX, EPUB, PDF, diagramas, `dist/`, `build/`) também ficam fora.
-- O repositório ainda não tem arquivo de licença.
+- **Licença:** o código está sob a licença MIT ([LICENSE](LICENSE)). As bibliotecas e as fontes de xadrez têm licenças próprias, listadas em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). O executável contém python-chess (GPL-3.0) e EbookLib (AGPL-3.0), e quem o distribuir precisa cumprir essas licenças. A licença das fontes de xadrez ainda não foi confirmada.

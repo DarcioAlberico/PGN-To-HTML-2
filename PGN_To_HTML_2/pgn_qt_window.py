@@ -41,10 +41,14 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 
 try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    from .game_html import INLINE_COMMENT_MAX
+    from .models import BookInfo
     from .ui_messages import result_message, status_text
     from .worker import BackgroundWorker
 except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path
+    from game_html import INLINE_COMMENT_MAX
+    from models import BookInfo
     from ui_messages import result_message, status_text
     from worker import BackgroundWorker
 
@@ -91,6 +95,9 @@ def _build_dom_click_bridge_script():
 
 
 DEFAULT_BOOK_TITLE = "Livro de Xadrez"
+# M25: o realce de sintaxe do editor custa ~0,4 s por MB (uma chamada Python por linha).
+# Acima disto (umas 2.500 partidas) o HTML aparece sem cores, e a janela nao trava.
+HIGHLIGHT_MAX_CHARS = 1_000_000
 
 
 class ClickAwareWebEnginePage(QWebEnginePage):
@@ -134,12 +141,14 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
             "css_property": self._make_format("#0369a1"),
             "css_value": self._make_format("#047857"),
         }
-        self.tag_pattern = re.compile(r"<(/?)([A-Za-z][\\w:-]*)([^<>]*?)(/?)>")
-        self.attr_pattern = re.compile(r'([A-Za-z_:][\\w:.-]*)(\\s*=\\s*)(".*?"|\\\'.*?\\\'|[^\\s"\\\'>/=]+)')
+        # Strings cruas com barra simples: antes havia barra dupla ([\\w:-] em r"..."), e o
+        # padrao casava "barra invertida ou w", nao "letra": so o 1o caractere da tag e nenhum atributo.
+        self.tag_pattern = re.compile(r"<(/?)([A-Za-z][\w:-]*)([^<>]*?)(/?)>")
+        self.attr_pattern = re.compile(r"""([A-Za-z_:][\w:.-]*)(\s*=\s*)(".*?"|'.*?'|[^\s"'>/=]+)""")
         self.comment_pattern = re.compile(r"<!--.*?-->")
         self.doctype_pattern = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
-        self.css_rule_pattern = re.compile(r"([^{]+)\\{([^}]*)\\}")
-        self.css_property_pattern = re.compile(r"([A-Za-z-]+)\\s*:\\s*([^;}{]+)")
+        self.css_rule_pattern = re.compile(r"([^{]+)\{([^}]*)\}")
+        self.css_property_pattern = re.compile(r"([A-Za-z-]+)\s*:\s*([^;}{]+)")
 
     def _make_format(self, color):
         fmt = QTextCharFormat()
@@ -372,6 +381,7 @@ class App:
         options_row.addWidget(self.book_title_edit)
         options_row.addStretch(1)
         top_layout.addLayout(options_row)
+        top_layout.addLayout(self._build_book_row())
 
         engine_row = QHBoxLayout()
         engine_row.addStretch(1)
@@ -547,6 +557,38 @@ class App:
         title = self.book_title_edit.text().strip() if hasattr(self, "book_title_edit") else ""
         return title or DEFAULT_BOOK_TITLE
 
+    def _build_book_row(self):
+        """Autor, rodape e limite do comentario em linha (6.6): valem para todos os formatos."""
+        row = QHBoxLayout()
+        settings = self.user_settings
+        self.book_author_edit = QLineEdit(settings.get("book_author") or "")
+        self.book_footer_edit = QLineEdit(settings.get("book_footer") or "")
+        self.book_footer_edit.setPlaceholderText("texto no fim do livro")
+        self.inline_limit_spin = QSpinBox()
+        self.inline_limit_spin.setRange(0, 1000)
+        self.inline_limit_spin.setValue(int(settings.get("inline_comment_max", INLINE_COMMENT_MAX)))
+        self.inline_limit_spin.setToolTip("0: todo comentário em parágrafo próprio")
+        for label_text, widget, width in (("Autor:", self.book_author_edit, 180), ("Rodapé:", self.book_footer_edit, 220),
+                                          ("Comentário em linha até:", self.inline_limit_spin, 70)):
+            label = QLabel(label_text)
+            label.setStyleSheet("font-weight:600;")
+            row.addWidget(label)
+            widget.setMinimumWidth(width)
+            row.addWidget(widget)
+        self.book_author_edit.editingFinished.connect(self.save_user_settings)
+        self.book_footer_edit.editingFinished.connect(self.save_user_settings)
+        self.inline_limit_spin.valueChanged.connect(self.save_user_settings)
+        row.addWidget(QLabel("caracteres"))
+        row.addStretch(1)
+        return row
+
+    def get_book_info(self):
+        return BookInfo(
+            title=self.get_book_title(),
+            author=self.book_author_edit.text().strip(),
+            footer=self.book_footer_edit.text().strip(),
+        )
+
     def load_user_settings(self):
         for settings_path in get_settings_load_candidates(self.project_dir):
             try:
@@ -559,16 +601,23 @@ class App:
                 return {}
         return {}
 
-    def save_user_settings(self, *_args):
-        if not hasattr(self, "engine_path_edit"):
-            return
-        data = {
+    def settings_data(self):
+        info = self.get_book_info()
+        return {
             "engine_enabled": self.engine_enabled_checkbox.isChecked(),
             "engine_path": self.engine_path_edit.text().strip(),
             "engine_depth": self.engine_depth_spin.value(),
             "last_dir": self.last_dir,
-            "book_title": self.get_book_title(),
+            "book_title": info.title,
+            "book_author": info.author,
+            "book_footer": info.footer,
+            "inline_comment_max": self.inline_limit_spin.value(),
         }
+
+    def save_user_settings(self, *_args):
+        if not hasattr(self, "inline_limit_spin"):  # janela ainda sendo montada
+            return
+        data = self.settings_data()
         try:
             ensure_settings_dir(self.settings_path)
             with open(self.settings_path, "w", encoding="utf-8") as file_obj:
@@ -617,6 +666,7 @@ class App:
             "diagram_style": self.get_selected_diagram_style(),
             "selected_game_indexes": self.selected_game_indexes,
             "exercise_mode": self.get_selected_exercise_mode(),
+            "inline_comment_max": self.inline_limit_spin.value() if hasattr(self, "inline_limit_spin") else INLINE_COMMENT_MAX,
             **self.get_engine_options(),
         }
 
@@ -673,6 +723,7 @@ class App:
             self.set_css_text(css_text)
 
         formatted_html = self.format_html_for_editor(html_text)
+        self._set_highlighting(len(formatted_html or "") <= HIGHLIGHT_MAX_CHARS)
 
         self.suspend_html_modified = True
         try:
@@ -689,6 +740,13 @@ class App:
 
         self.update_viewer_pending_status()
         self.schedule_html_viewer_update(350)
+
+    def _set_highlighting(self, enabled):
+        """Liga ou desliga o realce antes de trocar o texto (desligar depois nao poupa nada)."""
+        document = self.txt_html.document() if enabled else None
+        if self.html_highlighter.document() is not document:
+            self.html_highlighter.setDocument(document)
+        self.txt_html.setToolTip("" if enabled else "Documento grande: HTML sem realce de sintaxe, para não travar a janela.")
 
     def extract_css_from_html(self, html_text):
         match = re.search(r"<style\b[^>]*>(.*?)</style>", html_text, re.IGNORECASE | re.DOTALL)
@@ -1586,7 +1644,7 @@ class App:
                 diagram_style=result.diagram_style,
                 css_text=css_text,
                 summaries=result.summaries,
-                title=self.get_book_title(),
+                info=self.get_book_info(),
             )
         )
         self.show_result(result_message(result, "Sucesso", "Processamento concluído."))
@@ -1670,11 +1728,11 @@ class App:
         self.remember_file_dir(arq)
 
         css_text = self.get_current_css_text()
-        title = self.get_book_title()
+        info = self.get_book_info()
         self._export(
             texto,
             arq,
-            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, title=title),
+            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
             "EPUB",
         )
 
@@ -1705,7 +1763,8 @@ class App:
         if not arq:
             return
         self.remember_file_dir(arq)
-        self._export(texto, arq, self.backend.write_docx_file, "DOCX")
+        info = self.get_book_info()
+        self._export(texto, arq, lambda path, book: self.backend.write_docx_file(path, book, info=info), "DOCX")
 
     def salvar_pdf(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -1723,9 +1782,9 @@ class App:
             return
         self.remember_file_dir(arq)
         css_text = self.get_current_css_text() if self.css_user_modified else None
-        title = self.get_book_title()
+        info = self.get_book_info()
         self._export(
-            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, title=title),
+            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, info=info),
             "PDF",
         )
 

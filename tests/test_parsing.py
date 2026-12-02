@@ -125,6 +125,13 @@ class ParserDetailsTests(unittest.TestCase):
         board.push_san("Kd2")
         self.assertEqual(move.fen_after, board.fen())
 
+    def test_diag_command_asks_for_a_diagram(self):
+        # Decisao 3 da spec (ADR 0007): [%diag] e sinonimo de #diagram; "flip" e aceito e ignorado.
+        text = '[Event "D"]\n\n1. e4 {[%diag] Centro} e5 {[%diag flip]} 2. Nf3 {[%diagram]} Nc6 {Sem marcador} *'
+        moves = pgn_parsing.parse_book(text).entries[0].game.moves
+        self.assertEqual([(m.comment, m.wants_diagram) for m in moves],
+                         [("Centro", True), ("", True), ("", True), ("Sem marcador", False)])
+
     def test_comment_punctuation_is_kept_when_there_is_no_marker(self):
         moves = pgn_parsing.parse_book('[Event "C"]\n\n1. e4 {Alternativa:} e5 {-- ideia --} *').entries[0].game.moves
         self.assertEqual([m.comment for m in moves], ["Alternativa:", "-- ideia --"])

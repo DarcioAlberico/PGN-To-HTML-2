@@ -1,6 +1,6 @@
 # Pacote instalavel (F8.1) e configuracao das ferramentas.
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]  # license como expressao SPDX (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ name = "pgn-to-html"
 version = "2.0.0"
 description = "Converte partidas PGN em livro de xadrez: HTML, EPUB, DOCX e PDF"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.11"
 dependencies = [
     "chess>=1.11",

@@ -9,6 +9,8 @@ from PyInstaller.utils.hooks import collect_data_files
 
 REPO = os.path.dirname(SPECPATH)
 DATAS = collect_data_files("PGN_To_HTML_2")  # Fonts/*.ttf e styles/*.css
+# Licenca do projeto e avisos de terceiros (GPL/AGPL/LGPL das bibliotecas, fontes) vao junto.
+DATAS += [(os.path.join(REPO, name), ".") for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")]
 
 
 def analysis(script):

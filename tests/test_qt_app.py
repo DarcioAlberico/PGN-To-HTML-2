@@ -146,6 +146,52 @@ class QtWindowTests(unittest.TestCase):
                 opf = archive.read(next(n for n in archive.namelist() if n.endswith(".opf"))).decode("utf-8")
             self.assertIn("<dc:title>Finais &lt;básicos&gt;</dc:title>", opf)
 
+    def test_author_footer_and_inline_limit_reach_the_book(self):
+        self.app.book_author_edit.setText("Ana & Bia")
+        self.app.book_footer_edit.setText("© Ana 2026")
+        self.app.inline_limit_spin.setValue(0)
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(self.app.book_footer_edit.setText, "")
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        self.process('[Event "O"]\n\n1. e4 {Centro} e5 *')
+        html = self.app.get_current_html_text()
+        self.assertIn('<meta name="author" content="Ana &amp; Bia">', html)
+        self.assertIn("<p>© Ana 2026</p>", html)
+        self.assertIn('<p class="comment">Centro</p>', html)
+        path = self.export_docx()
+        document = backend.Document(path)
+        self.assertEqual(document.core_properties.author, "Ana & Bia")
+        self.assertIn("© Ana 2026", [p.text for p in document.paragraphs])
+
+    def test_changing_the_inline_limit_converts_again(self):
+        self.process(FEN_GAME)
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        self.app.inline_limit_spin.setValue(10)
+        with mock.patch.object(backend, "export_book", wraps=backend.export_book) as export_book:
+            self.export_docx()
+        export_book.assert_called_once()
+
+    def test_book_options_are_saved_with_the_settings(self):
+        self.app.book_author_edit.setText("Ana")
+        self.app.book_footer_edit.setText("Fim")
+        self.app.inline_limit_spin.setValue(80)
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(self.app.book_footer_edit.setText, "")
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        data = self.app.settings_data()
+        self.assertEqual((data["book_author"], data["book_footer"], data["inline_comment_max"]), ("Ana", "Fim", 80))
+
+    def test_large_html_is_shown_without_highlighting(self):
+        # M25: o realce de sintaxe custa ~0,4 s por MB; acima do limite o editor mostra texto puro.
+        editor_document = self.app.txt_html.document()
+        with mock.patch.object(pgn_qt_window, "HIGHLIGHT_MAX_CHARS", 500):
+            self.app.set_html_text("<p>" + "x" * 1000 + "</p>")
+            self.assertIsNone(self.app.html_highlighter.document())
+            self.assertIn("sem realce", self.app.txt_html.toolTip())
+            self.app.set_html_text("<p>curto</p>")
+        self.assertIs(self.app.html_highlighter.document(), editor_document)
+        self.assertEqual(self.app.txt_html.toolTip(), "")
+
     def test_empty_title_falls_back_to_the_default(self):
         self.app.book_title_edit.setText("   ")
         self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")
@@ -184,6 +230,40 @@ class QtWindowTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.app.session_dir, "preview.html")))
         self.assertEqual(open_browser.call_count, 2)
 
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class HtmlHighlighterTests(unittest.TestCase):
+    """Realce do editor de HTML: cor do nome da tag e dos atributos."""
+
+    def formats_of(self, text):
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.instance() or QApplication([])
+        document = QTextDocument()
+        highlighter = pgn_qt_window.HtmlEditorHighlighter(document)
+        document.setPlainText(text)
+        highlighter.rehighlight()  # fora da tela o Qt adia o realce
+        spans = {}
+        for name, fmt in highlighter.formats.items():
+            color = fmt.foreground().color().name()
+            for item in document.firstBlock().layout().formats():
+                if item.format.foreground().color().name() == color:
+                    spans.setdefault(name, []).append(text[item.start:item.start + item.length])
+        return spans
+
+    def test_tag_name_and_attributes_are_coloured(self):
+        spans = self.formats_of('<section id="game-1" class="game">')
+        self.assertEqual(spans["tag_name"], ["section"])
+        self.assertEqual(spans["attr_name"], ["id", "class"])
+        self.assertEqual(spans["attr_value"], ['"game-1"', '"game"'])
+
+    def test_css_inside_style_is_coloured(self):
+        spans = self.formats_of("<style>p.comment { color: #555; }</style>")
+        self.assertEqual(spans["css_selector"], ["p.comment "])
+        self.assertEqual(spans["css_property"], ["color"])
+        self.assertEqual(spans["css_value"], ["#555"])
 
 
 @unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")

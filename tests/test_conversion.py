@@ -17,6 +17,7 @@ sys.path.insert(0, PROJECT_DIR)
 import PGN_para_Livro_PERFEITO8 as app
 import app_settings
 import chess_diagrams
+from conftest import SCRATCH_DIR
 
 
 class ConversionTests(unittest.TestCase):
@@ -180,7 +181,7 @@ class ConversionTests(unittest.TestCase):
 
 1. e4 e5 2. Nf3 Nc6 1-0
 """
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
 
         self.assertEqual(len(result.blocks), 1)
         self.assertIn("1. e4 e5 2. Nf3 Nc6", result.blocks[0])
@@ -255,7 +256,7 @@ class ConversionTests(unittest.TestCase):
 
 1. e4 e5 2. Nf3 *
 """
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
         html_text = result.blocks[0]
         cursor_offset = html_text.index("e5") + len("e5")
         fen = app.infer_fen_from_html_cursor(pgn, html_text, cursor_offset)
@@ -275,7 +276,7 @@ class ConversionTests(unittest.TestCase):
 
 1. d4 d5 *
 """
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
         html_text = result.blocks[0]
         cursor_offset = html_text.index('<p class="mainline">')
         fen = app.infer_fen_from_html_cursor(pgn, html_text, cursor_offset)
@@ -373,7 +374,7 @@ class ConversionTests(unittest.TestCase):
             include_engine_analysis=True,
             engine_path="fake-stockfish",
             engine_depth=3,
-            engine_factory=lambda _path: FakeEngine(),
+            engine_factory=lambda _path: FakeEngine(), output_dir=SCRATCH_DIR
         )
 
         self.assertEqual(len(result.analyses), 2)
@@ -395,7 +396,7 @@ class ConversionTests(unittest.TestCase):
             pgn,
             include_engine_analysis=True,
             engine_path="missing-stockfish",
-            engine_factory=broken_factory,
+            engine_factory=broken_factory, output_dir=SCRATCH_DIR
         )
 
         self.assertEqual(len(result.blocks), 1)
@@ -433,7 +434,7 @@ class ConversionTests(unittest.TestCase):
             include_engine_analysis=True,
             engine_path="fake-stockfish",
             engine_factory=lambda _path: FakeEngine(),
-            cancel_event=cancel_event,
+            cancel_event=cancel_event, output_dir=SCRATCH_DIR
         )
 
         self.assertFalse(result.blocks)
@@ -583,7 +584,7 @@ class ConversionTests(unittest.TestCase):
 
 1. d4 d5 0-1
 """
-        result = app.convert_pgn(pgn, selected_game_indexes=[2])
+        result = app.convert_pgn(pgn, selected_game_indexes=[2], output_dir=SCRATCH_DIR)
 
         self.assertEqual(len(result.blocks), 1)
         self.assertEqual([summary.index for summary in result.summaries], [2])
@@ -597,7 +598,7 @@ class ConversionTests(unittest.TestCase):
 
 1. e4 e5 1-0
 """
-        result = app.convert_pgn(pgn, selected_game_indexes=[])
+        result = app.convert_pgn(pgn, selected_game_indexes=[], output_dir=SCRATCH_DIR)
 
         self.assertFalse(result.blocks)
         self.assertIn("Nenhuma partida", result.warnings[0])
@@ -772,7 +773,7 @@ class ConversionTests(unittest.TestCase):
 
 1. e4 e5 1-0
 """
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
 
         self.assertEqual(len(result.blocks), 1)
         self.assertIn("(1) W", result.blocks[0])
@@ -788,7 +789,7 @@ class ConversionTests(unittest.TestCase):
 
 1. d4 d5 1-0
 """
-        result = app.convert_pgn(pgn)
+        result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
 
         self.assertEqual(len(result.blocks), 1)
         self.assertIn("1. d4 d5", result.blocks[0])

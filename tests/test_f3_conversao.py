@@ -14,6 +14,7 @@ import chess.engine
 
 import PGN_para_Livro_PERFEITO8 as app
 import converter
+from conftest import SCRATCH_DIR
 
 TWO_GAMES = '[Event "A"]\n\n1. e4 e5 *\n\n[Event "B"]\n\n1. d4 d5 *'
 
@@ -35,7 +36,7 @@ class AnalysisCancellationTests(unittest.TestCase):
             engine_path="sf",
             include_engine_analysis=True,
             engine_factory=lambda _path: Engine(),
-            cancel_event=cancel,
+            cancel_event=cancel, output_dir=SCRATCH_DIR
         )
         self.assertEqual(result.warnings, ["Análise Stockfish cancelada pelo usuário."])
         self.assertEqual(result.blocks, [])
@@ -44,7 +45,7 @@ class AnalysisCancellationTests(unittest.TestCase):
 class CompatibilityFallbackTests(unittest.TestCase):
     def test_internal_error_falls_back_and_warns(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
-            result = app.convert_pgn(TWO_GAMES)
+            result = app.convert_pgn(TWO_GAMES, output_dir=SCRATCH_DIR)
         self.assertEqual(len(result.blocks), 2)
         self.assertIn("erro interno durante o processamento estrito", result.blocks[0])
         self.assertIn("e4", result.blocks[0])
@@ -52,7 +53,7 @@ class CompatibilityFallbackTests(unittest.TestCase):
 
     def test_parse_failure_falls_back_without_internal_warning(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=ValueError("lance estranho")):
-            result = app.convert_pgn(TWO_GAMES)
+            result = app.convert_pgn(TWO_GAMES, output_dir=SCRATCH_DIR)
         self.assertIn("lances ilegais ou não padrão", result.blocks[0])
         self.assertEqual(result.warnings, [])
 
@@ -62,7 +63,7 @@ class CompatibilityFallbackTests(unittest.TestCase):
             "1. Kd2 {centralizar} (1. Kf2 Kf4) 1... Kd4 *"
         )
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
-            block = app.convert_pgn(pgn).blocks[0]
+            block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn('<span class="cmt">centralizar</span>', block)
         self.assertIn('<p class="variant">(1. Kf2 Kf4)</p>', block)
         self.assertIn("<img", block)
@@ -70,14 +71,14 @@ class CompatibilityFallbackTests(unittest.TestCase):
     def test_compatibility_block_without_setup_has_no_diagram(self):
         pgn = '[Event "C"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *'
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
-            block = app.convert_pgn(pgn).blocks[0]
+            block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
         self.assertNotIn("<img", block)
 
     def test_failure_of_the_fallback_names_the_game(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")), \
              mock.patch.object(converter, "fallback_parse_game", side_effect=OSError("disco")):
             with self.assertRaises(RuntimeError) as raised:
-                app.convert_pgn(TWO_GAMES)
+                app.convert_pgn(TWO_GAMES, output_dir=SCRATCH_DIR)
         self.assertIn("Falha ao processar a partida 1", str(raised.exception))
 
 

@@ -332,5 +332,20 @@ class MeridaPngGeometryTests(unittest.TestCase):
                 chess_diagrams.render_merida_diagram_png("!#", os.path.join(directory, "x.png"))
 
 
+
+class EvaluationDisplayTests(unittest.TestCase):
+    """Avaliação do motor ao lado do lance: sinal só para vantagem."""
+
+    def test_score_and_mate_signs(self):
+        from models import MoveAnalysis
+
+        def shown(**score):
+            return MoveAnalysis(game_index=1, ply=1, san="e4", fen="", **score).display_score
+
+        self.assertEqual([shown(score_cp=0), shown(score_cp=35), shown(score_cp=-120), shown()],
+                         ["0.00", "+0.35", "-1.20", ""])
+        self.assertEqual([shown(mate=3), shown(mate=-2)], ["M+3", "M-2"])
+
+
 if __name__ == "__main__":
     unittest.main()

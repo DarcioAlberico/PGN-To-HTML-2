@@ -20,6 +20,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 import PGN_para_Livro_PERFEITO8 as app
+from conftest import SCRATCH_DIR
 
 SAN_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[1-8](?:=[QRBN])?)(?![A-Za-z0-9])"
@@ -100,13 +101,13 @@ class FidelityProperties(unittest.TestCase):
     @given(games())
     def test_every_move_appears_in_pgn_order(self, game):
         expected = SAN_RE.findall(exported(game, comments=False))
-        block = app.convert_pgn(str(game)).blocks[0]
+        block = app.convert_pgn(str(game), output_dir=SCRATCH_DIR).blocks[0]
         self.assertEqual(SAN_RE.findall(visible_text(block)), expected)
 
     @PROPERTY_SETTINGS
     @given(games())
     def test_every_comment_appears_in_order(self, game):
-        text = visible_text(app.convert_pgn(str(game)).blocks[0])
+        text = visible_text(app.convert_pgn(str(game), output_dir=SCRATCH_DIR).blocks[0])
         position = 0
         for comment in comments_in_pgn_order(game):
             found = text.find(" ".join(comment.split()), position)
@@ -130,7 +131,7 @@ class FidelityProperties(unittest.TestCase):
     @PROPERTY_SETTINGS
     @given(games())
     def test_comment_html_is_never_rendered_as_markup(self, game):
-        block = app.convert_pgn(str(game)).blocks[0]
+        block = app.convert_pgn(str(game), output_dir=SCRATCH_DIR).blocks[0]
         self.assertNotIn("<b>negrito", block)
 
 

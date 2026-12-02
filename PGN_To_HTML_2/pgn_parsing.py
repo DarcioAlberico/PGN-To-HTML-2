@@ -23,7 +23,9 @@ except ImportError:
 
 # ---------------------------------------------------------------- marcadores
 
-DIAGRAM_COMMENT_PATTERN = re.compile(r"(?:#diagram\b|\[%\s*diagram\s*\]|\[#\])", re.IGNORECASE)
+# [%diag] (com argumentos, como "flip") e sinonimo de #diagram: decisao 3 da spec, ADR 0007.
+# O tabuleiro e sempre visto do lado das brancas, entao os argumentos sao ignorados.
+DIAGRAM_COMMENT_PATTERN = re.compile(r"(?:#diagram\b|\[%\s*diag(?:ram)?\b[^\]]*\]|\[#\])", re.IGNORECASE)
 EXERCISE_COMMENT_PATTERN = re.compile(
     r"(?:#exercise\b(?P<hash_text>.*)|\[%\s*exercise(?:\s+\"(?P<bracket_quoted>[^\"]*)\"|\s+(?P<bracket_text>[^\]]*))?\])",
     re.IGNORECASE | re.DOTALL,

@@ -8,10 +8,11 @@ CSS (o golden DOCX de F2 prova a equivalência).
 import os
 import re
 import tempfile
-from datetime import datetime
 
 try:
     from . import chess_diagrams
+    from .html_export import footer_lines
+    from .models import BookInfo
     from .reproducible import freeze_zip_timestamps
     from .page import (
         AnalysisLinks,
@@ -31,6 +32,8 @@ try:
     )
 except ImportError:
     import chess_diagrams
+    from html_export import footer_lines
+    from models import BookInfo
     from reproducible import freeze_zip_timestamps
     from page import (
         AnalysisLinks,
@@ -133,10 +136,12 @@ class DocxWriter:
                 run.bold = True
         return paragraph
 
-    def _picture(self, png_path):
+    def _picture(self, png_path, description=""):
         paragraph = self.document.add_paragraph()
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+        shape = paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+        if description:  # texto alternativo do Word (wp:docPr/@descr), lido pelo leitor de tela
+            shape._inline.docPr.set("descr", description)
 
     @staticmethod
     def _set_run_font(run, font_name, size_pt):
@@ -162,7 +167,7 @@ class DocxWriter:
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
-            self._picture(figure.png_path)
+            self._picture(figure.png_path, chess_diagrams.diagram_label(figure.fen, figure.caption))
         elif figure.text:
             self._font_diagram(figure.text)
         else:
@@ -252,34 +257,48 @@ def _write_table_of_contents(document, summaries):
     document.add_paragraph()
 
 
-def write_docx_file(docx_path, conversion_result, timestamp=True):
+def _new_document(info):
+    document = Document()
+    document.core_properties.title = info.title
+    document.core_properties.author = info.author
+    style = document.styles["Normal"]
+    style.font.name = "Georgia"
+    style.font.size = Pt(11)
+    return document
+
+
+def _write_games(document, conversion_result, temp_dir):
+    writer = DocxWriter(document, conversion_result.diagram_style, temp_dir)
+    last = len(conversion_result.block_elements) - 1
+    for index, elements in enumerate(conversion_result.block_elements):
+        for element in elements:
+            writer.write(element)
+        if index != last:
+            document.add_paragraph()
+
+
+def _write_footer(document, lines):
+    """Rodape do usuario e data de geracao, como no HTML (footer_lines)."""
+    for line in lines:
+        footer = document.add_paragraph(line)
+        footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        footer.runs[0].italic = True
+
+
+def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
     """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
         raise RuntimeError("Exportação DOCX indisponível: instale 'python-docx'.")
     if len(conversion_result.block_elements) != len(conversion_result.blocks):
         raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
 
-    document = Document()
-    style = document.styles["Normal"]
-    style.font.name = "Georgia"
-    style.font.size = Pt(11)
-
+    info = info or BookInfo()
+    document = _new_document(info)
     with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
         if conversion_result.summaries:
             _write_table_of_contents(document, conversion_result.summaries)
-
-        writer = DocxWriter(document, conversion_result.diagram_style, temp_dir)
-        last = len(conversion_result.block_elements) - 1
-        for index, elements in enumerate(conversion_result.block_elements):
-            for element in elements:
-                writer.write(element)
-            if index != last:
-                document.add_paragraph()
-
-        if timestamp:
-            footer = document.add_paragraph(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
-            footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            footer.runs[0].italic = True
+        _write_games(document, conversion_result, temp_dir)
+        _write_footer(document, footer_lines(info, timestamp))
         document.save(docx_path)
     if not timestamp:
         freeze_zip_timestamps(docx_path)

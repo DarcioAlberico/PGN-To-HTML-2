@@ -268,6 +268,45 @@ class PackagedThemeTests(unittest.TestCase):
                                  os.path.join(package_styles, "modern.css"))
 
 
+class LicenseTests(unittest.TestCase):
+    """Licença MIT do código, e o aviso de terceiros que diz o que ela não cobre."""
+
+    def test_project_is_mit_and_names_what_mit_does_not_cover(self):
+        try:
+            import tomllib
+        except ImportError:  # Python 3.10
+            self.skipTest("tomllib indisponivel")
+        with open(os.path.join(REPO_DIR, "pyproject.toml"), "rb") as source:
+            project = tomllib.load(source)["project"]
+        self.assertEqual(project["license"], "MIT")
+        self.assertEqual(sorted(project["license-files"]), ["LICENSE", "THIRD_PARTY_NOTICES.md"])
+        with open(os.path.join(REPO_DIR, "LICENSE"), encoding="utf-8") as source:
+            self.assertTrue(source.read().startswith("MIT License"))
+        with open(os.path.join(REPO_DIR, "THIRD_PARTY_NOTICES.md"), encoding="utf-8") as source:
+            notices = source.read()
+        for name in ("python-chess", "PySide6", "EbookLib", "python-docx", "Pillow", "fontTools",
+                     "ChessMerida.ttf", "ChessLeipzig.ttf", "ChessAdventurer.ttf"):
+            self.assertIn(name, notices)
+
+    def test_executable_carries_the_license_files(self):
+        with open(os.path.join(REPO_DIR, "packaging", "pgn_to_html.spec"), encoding="utf-8") as source:
+            spec = source.read()
+        self.assertIn('"LICENSE"', spec)
+        self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
+
+
+class OutputFolderTests(unittest.TestCase):
+    """convert_pgn grava diagramas: a pasta tem de ser escolhida por quem chama."""
+
+    def test_conversion_without_a_folder_is_refused(self):
+        import converter
+
+        before = set(os.listdir(os.getcwd()))
+        with self.assertRaisesRegex(TypeError, "output_dir"):
+            converter.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *')
+        self.assertEqual(set(os.listdir(os.getcwd())), before)
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 

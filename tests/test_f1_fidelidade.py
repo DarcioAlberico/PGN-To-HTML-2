@@ -15,6 +15,7 @@ import PGN_para_Livro_PERFEITO8 as app
 import chess_diagrams
 import html_export
 from models import MoveAnalysis
+from conftest import SCRATCH_DIR
 
 
 def visible_text(html_text):
@@ -27,13 +28,13 @@ def visible_text(html_text):
 
 
 def book_text(pgn):
-    result = app.convert_pgn(pgn)
+    result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
     return result, [visible_text(block) for block in result.blocks]
 
 
 class EscapeTests(unittest.TestCase):
     def test_result_header_is_escaped(self):
-        result = app.convert_pgn('[Event "x"]\n[Result "<b>X</b>"]\n\n1. e4 *')
+        result = app.convert_pgn('[Event "x"]\n[Result "<b>X</b>"]\n\n1. e4 *', output_dir=SCRATCH_DIR)
         self.assertNotIn("<b>", result.blocks[0])
         self.assertIn("&lt;b&gt;X&lt;/b&gt;", result.blocks[0])
 
@@ -115,7 +116,7 @@ class InvalidGameTests(unittest.TestCase):
     def test_original_text_reaches_docx(self):
         if not app.HAS_DOCX:
             self.skipTest("python-docx indisponivel")
-        result = app.convert_pgn(self.PGN)
+        result = app.convert_pgn(self.PGN, output_dir=SCRATCH_DIR)
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "livro.docx")
             app.write_docx_file(path, result)
@@ -229,7 +230,7 @@ class ReadPgnFileTests(unittest.TestCase):
         if not app.HAS_DOCX:
             self.skipTest("python-docx indisponivel")
         text, _ = self._read(b'[Event "Bad"]\r\n\r\n1. e4 e5 2. Bh6 *\r\n')
-        result = app.convert_pgn(text)
+        result = app.convert_pgn(text, output_dir=SCRATCH_DIR)
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "livro.docx")
             app.write_docx_file(path, result)

@@ -24,6 +24,7 @@ try:
     from .domain import InvalidGame
     from .engine_analysis import AnalysisCancelled, analyze_game
     from .game_html import (
+        INLINE_COMMENT_MAX,
         GameRenderer,
         _build_header_html,
         _clean_header_value,
@@ -42,6 +43,7 @@ except ImportError:
     from domain import InvalidGame
     from engine_analysis import AnalysisCancelled, analyze_game
     from game_html import (
+        INLINE_COMMENT_MAX,
         GameRenderer,
         _build_header_html,
         _clean_header_value,
@@ -328,11 +330,12 @@ class _ConvertOptions:
     engine_factory: object
     cancel_event: object
     progress_callback: object
+    inline_comment_max: int
 
 
 def convert_pgn(
     pgn_text,
-    output_dir=".",
+    output_dir,  # obrigatoria: os diagramas sao gravados em <output_dir>/Diagrams
     progress_callback: Callable[[str], None] | None = None,
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
     selected_game_indexes=None,
@@ -342,6 +345,7 @@ def convert_pgn(
     include_engine_analysis=False,
     engine_factory=None,
     cancel_event=None,
+    inline_comment_max=INLINE_COMMENT_MAX,
 ):
     """
     Converte um texto PGN em HTML e ativos associados.
@@ -359,6 +363,7 @@ def convert_pgn(
         engine_factory=engine_factory,
         cancel_event=cancel_event,
         progress_callback=progress_callback,
+        inline_comment_max=inline_comment_max,
     )
     result = ConversionResult(diagram_style=options.diagram_style)
     book = parse_book(pgn_text)
@@ -426,7 +431,8 @@ def _convert_entry(result, entry, options):
         if analyses is None:
             result.warnings.append("Análise Stockfish cancelada pelo usuário.")
             return False
-        rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses).render(
+        rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses,
+                                inline_comment_max=options.inline_comment_max).render(
             entry.game, entry.index, output_dir=options.output_dir
         )
         _add_rendered_game(result, entry, rendered, options.exercise_mode)
