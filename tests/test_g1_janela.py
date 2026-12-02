@@ -462,6 +462,77 @@ class EstruturaTests(unittest.TestCase):
         self.app.on_window_resized(1300)
         self.assertFalse(self.app.toolbar_show_panel.isVisible())
 
+    # ------------------------------------------------------------ editar e soltar (cobertura)
+
+    def test_localizar_e_ir_para_a_linha_no_editor_da_aba(self):
+        self.app.txt_pgn.setPlainText("linha um\nlinha dois\nlinha tres")
+        self.app.left_tabs.setCurrentIndex(0)
+        self.assertIs(self.app.current_editor(), self.app.txt_pgn)
+        self.app.left_tabs.setCurrentIndex(2)
+        self.assertIs(self.app.current_editor(), self.app.txt_css)
+        self.app.left_tabs.setCurrentIndex(0)
+        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("dois", True)):
+            self.app.find_in_editor()
+        self.assertEqual(self.app.txt_pgn.textCursor().selectedText(), "dois")
+        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("linha", True)):
+            self.app.find_in_editor()  # continua depois da selecao
+            self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 2)
+            self.app.find_in_editor()  # chegou ao fim: volta ao inicio
+            self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 0)
+        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("xadrez", True)):
+            self.app.find_in_editor()
+        self.assertEqual(self.app.status_lbl.text(), "Não encontrado: xadrez")
+        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("", False)):
+            self.app.find_in_editor()
+        with mock.patch.object(pgn_qt_window.QInputDialog, "getInt", return_value=(2, True)) as get_int:
+            self.app.go_to_line()
+        self.assertEqual(get_int.call_args[0][2], "Linha (1 a 3):")
+        self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 1)
+
+    def test_arquivo_solto_no_editor_abre_e_texto_solto_cola(self):
+        from PySide6.QtCore import QMimeData, QUrl
+        path = os.path.join(self.folder.name, "solto.pgn")
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(GAME)
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(path)])
+        self.assertTrue(self.app.txt_pgn.canInsertFromMimeData(mime))
+        self.app.txt_pgn.insertFromMimeData(mime)
+        self.assertEqual(self.app.current_pgn_path, path)
+        text = QMimeData()
+        text.setText("1. e4 *")
+        self.app.txt_pgn.setPlainText("")
+        self.app.txt_pgn.insertFromMimeData(text)
+        self.assertEqual(self.app.txt_pgn.toPlainText(), "1. e4 *")
+
+    def test_arquivo_solto_na_janela(self):
+        from PySide6.QtCore import QMimeData, QUrl
+        path = os.path.join(self.folder.name, "janela.pgn")
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(OTHER)
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(path)])
+        event = mock.Mock()
+        event.mimeData.return_value = mime
+        self.app.window.dragEnterEvent(event)
+        event.acceptProposedAction.assert_called_once()
+        self.app.window.dropEvent(event)
+        self.assertEqual(self.app.txt_pgn.toPlainText(), OTHER)
+
+    def test_menu_de_recentes(self):
+        path = os.path.join(self.folder.name, "recente.pgn")
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(GAME)
+        self.app.recent_files = [path, os.path.join(self.folder.name, "sumiu.pgn")]
+        self.app.populate_recent_menu()
+        actions = self.app.recent_menu.actions()
+        self.assertEqual([a.text() for a in actions], ["&1 recente.pgn"])
+        actions[0].trigger()
+        self.assertEqual(self.app.current_pgn_path, path)
+        self.app.recent_files = []
+        self.app.populate_recent_menu()
+        self.assertFalse(self.app.recent_menu.actions()[0].isEnabled())
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

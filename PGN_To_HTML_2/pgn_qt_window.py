@@ -2521,7 +2521,8 @@ class App:
 
     def open_dropped(self, paths):
         """Arquivos soltos na janela (UI-RF-10): abre o primeiro .pgn ou .txt."""
-        pgn = [path for path in paths if os.path.splitext(path)[1].lower() in (".pgn", ".txt")]
+        # O Qt entrega caminhos com "/"; normalizar evita o mesmo arquivo duas vezes nos recentes.
+        pgn = [os.path.normpath(path) for path in paths if os.path.splitext(path)[1].lower() in (".pgn", ".txt")]
         if not pgn:
             self.status_lbl.setText("Só arquivos .pgn ou .txt.")
             return
