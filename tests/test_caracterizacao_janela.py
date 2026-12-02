@@ -28,7 +28,6 @@ try:
     import pgn_qt_window
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QTextCursor
-    from PySide6.QtWidgets import QDialog, QLineEdit, QPushButton, QTableWidget
 except ImportError:  # PySide6 ausente
     pgn_qt_window = None
 
@@ -865,11 +864,14 @@ class ThemeAndCssTests(WindowCase):
             w.load_css_file()
         self.assertEqual(w.txt_css.toPlainText(), "x{}")
         missing = os.path.join(self.folder.name, "nao.css")
-        with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(missing, "")):
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(missing, "")), \
+                mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
             w.load_css_file()
-        self.critical.assert_called_once()
-        self.assertEqual(self.critical.call_args[0][1], "Erro CSS")
-        self.assertIn("nao.css", self.critical.call_args[0][2])
+        # G3 (3.4): erro no padrao o-que/por-que/o-que-fazer, detalhes recolhidos.
+        message = show_error.call_args[0][0]
+        self.assertEqual(message.title, "Não foi possível abrir o CSS")
+        self.assertIn("nao.css", message.text)
+        self.assertIn("FileNotFoundError", message.details)
         self.assertEqual(w.txt_css.toPlainText(), "x{}")
 
     def test_save_css_file_writes_the_current_css(self):
@@ -903,13 +905,14 @@ class ThemeAndCssTests(WindowCase):
                 mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName") as dialog:
             w.save_css_file()
         dialog.assert_not_called()
-        self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Sem CSS", "Não há CSS para salvar."))
+        self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(w.status_lbl.text(), "Não há CSS para salvar.")
         bad = os.path.join(self.folder.name, "nao_existe", "x.css")
         w.set_css_text("z{}")
-        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")):
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")), \
+                mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
             w.save_css_file()
-        self.assertEqual(self.critical.call_args[0][1], "Erro CSS")
+        self.assertEqual(show_error.call_args[0][0].title, "Não foi possível salvar o CSS")
 
 
 # ======================================================================= 5
@@ -982,8 +985,8 @@ class DiagramAtCursorTests(WindowCase):
     def test_diagram_needs_pgn_and_html(self):
         w = self.window
         w.gerar_diagrama_no_html()
-        self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Gere o livro antes de inserir um diagrama."))
+        self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(w.status_lbl.text(), "Gere o livro antes de inserir um diagrama.")
 
     def test_diagram_outside_a_game_reports_the_error_and_changes_nothing(self):
         w = self.window
@@ -992,10 +995,9 @@ class DiagramAtCursorTests(WindowCase):
         before = w.txt_html.toPlainText()
         w.status_lbl.setText("antes")
         w.gerar_diagrama_no_html()
-        self.assertEqual(self.warning.call_args[0][1:],
-                         ("Gerar Diagrama", "Posicione o cursor dentro de uma partida no HTML."))
+        self.warning.assert_not_called()  # G3: o motivo vai para a barra de status
         self.assertEqual(w.txt_html.toPlainText(), before)
-        self.assertEqual(w.status_lbl.text(), "antes")
+        self.assertEqual(w.status_lbl.text(), "Posicione o cursor dentro de uma partida no HTML.")
 
     # A27 (corrigido no G1, 1.6): antes, inserir um diagrama logo depois de clicar na previa
     # SUBSTITUIA a linha selecionada. Agora o cursor vai para o fim da selecao.
@@ -1019,37 +1021,42 @@ class ValidationAndCacheTests(WindowCase):
         self.window.txt_pgn.setPlainText(pgn_text)
         self.window.validar_pgn()
 
-    def test_valid_pgn_is_reported_as_information(self):
+    # G3 (3.2, UI-RF-05): a validacao deixou de abrir caixa; a lista vai para o painel Problemas.
+    def problem_rows(self):
+        table = self.window.problems_table
+        return [tuple(table.item(row, column).text() for column in range(3)) for row in range(table.rowCount())]
+
+    def test_valid_pgn_is_reported_in_the_status(self):
         self.validate('[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. e4 e5 1-0')
         self.warning.assert_not_called()
-        self.assertEqual(self.information.call_args[0][1:], ("Validação PGN", "PGN validado sem problemas encontrados."))
+        self.information.assert_not_called()
+        self.assertEqual(self.problem_rows(), [])
         self.assertEqual(self.window.status_lbl.text(), "Validação: nenhum problema encontrado.")
 
     def test_illegal_move_is_reported_as_error(self):
         self.validate('[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 e5 2. Bh6 *')
         self.information.assert_not_called()
-        self.assertEqual(self.warning.call_args[0][1:], (
-            "Validação PGN",
-            "Erro na partida 1 (A - B | ?): illegal san: 'Bh6' in "
-            "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
-        ))
+        self.warning.assert_not_called()
+        self.assertEqual(self.problem_rows(), [(
+            "Erro", "Partida 1, linha 5",
+            "illegal san: 'Bh6' in rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        )])
         self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro, 0 avisos.")
 
     def test_missing_tags_are_reported_as_warnings(self):
         self.validate("1. e4 e5 *")
-        self.assertEqual(self.warning.call_args[0][2], (
-            "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: White.\n"
-            "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: Black."
-        ))
+        self.assertEqual(self.problem_rows(), [
+            ("Aviso", "Partida 1, linha 1", "Tag obrigatoria ou recomendada ausente: White."),
+            ("Aviso", "Partida 1, linha 1", "Tag obrigatoria ou recomendada ausente: Black."),
+        ])
         self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erros, 2 avisos.")
 
     def test_empty_text_asks_for_a_pgn(self):
         for text in ("", "  \n "):
-            self.warning.reset_mock()
             self.window.status_lbl.setText("antes")
             self.validate(text)
-            self.assertEqual(self.warning.call_args[0][1:], ("Sem PGN", "Abra ou cole um PGN primeiro."))
-            self.assertEqual(self.window.status_lbl.text(), "antes")
+            self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+            self.assertEqual(self.window.status_lbl.text(), "Abra ou cole um PGN primeiro.")
 
     def test_clear_cache_removes_only_cached_diagrams_of_the_session(self):
         w = self.window
@@ -1061,170 +1068,17 @@ class ValidationAndCacheTests(WindowCase):
         with mock.patch.object(w, "session_dir", session):
             w.limpar_cache_diagramas()
         self.assertEqual(sorted(os.listdir(diagrams)), ["manual_diagram_1.svg", "notas.txt"])
-        self.assertEqual(self.information.call_args[0][1:],
-                         ("Cache de Diagramas", f"2 arquivo(s) de cache removido(s) em:\n{diagrams}"))
-        self.assertEqual(w.status_lbl.text(), "Cache de diagramas limpo: 2 arquivo(s).")
+        self.information.assert_not_called()  # G3: so a barra de status
+        self.assertEqual(w.status_lbl.text(), "Diagramas temporários limpos: 2 arquivos.")
         shutil.rmtree(diagrams)
         with mock.patch.object(w, "session_dir", session):
             w.limpar_cache_diagramas()
-        self.assertEqual(w.status_lbl.text(), "Cache de diagramas limpo: 0 arquivo(s).")
+        self.assertEqual(w.status_lbl.text(), "Diagramas temporários limpos: 0 arquivos.")
 
 
 # ======================================================================= 7
-class GameSelectionDialogTests(WindowCase):
-    """Selecionar Partidas: filtros, marcacao, aceitar/cancelar."""
-
-    def run_dialog(self, interact, accept=True, pgn_text=SELECTION_PGN):
-        """Roda selecionar_partidas com QDialog.exec substituido por interact(ui)."""
-        self.window.txt_pgn.setPlainText(pgn_text)
-        seen = {}
-
-        def fake_exec(dialog):
-            player, eco, result = dialog.findChildren(QLineEdit)
-            ui = {
-                "dialog": dialog,
-                "player": player,
-                "eco": eco,
-                "result": result,
-                "table": dialog.findChild(QTableWidget),
-                "buttons": {b.text(): b for b in dialog.findChildren(QPushButton)},
-            }
-            seen["initial"] = self.rows(ui["table"])
-            seen["title"] = dialog.windowTitle()
-            seen["placeholders"] = [player.placeholderText(), eco.placeholderText(), result.placeholderText()]
-            interact(ui)
-            dialog.deleteLater()
-            return QDialog.DialogCode.Accepted if accept else QDialog.DialogCode.Rejected
-
-        with mock.patch.object(pgn_qt_window.QDialog, "exec", fake_exec):
-            self.window.selecionar_partidas()
-        return seen
-
-    @staticmethod
-    def rows(table):
-        """[(indice, marcada, brancas, pretas, eco, resultado, evento)] da tabela."""
-        from PySide6.QtCore import Qt
-
-        return [
-            (int(table.item(r, 1).text()), table.item(r, 0).checkState() == Qt.CheckState.Checked)
-            + tuple(table.item(r, c).text() for c in range(2, 7))
-            for r in range(table.rowCount())
-        ]
-
-    @staticmethod
-    def set_checked(table, game_index, checked):
-        from PySide6.QtCore import Qt
-
-        for r in range(table.rowCount()):
-            if int(table.item(r, 1).text()) == game_index:
-                table.item(r, 0).setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-                return
-        raise AssertionError(f"partida {game_index} nao esta visivel")
-
-    def test_dialog_lists_every_game_checked(self):
-        seen = self.run_dialog(lambda ui: None, accept=False)
-        self.assertEqual(seen["title"], "Selecionar Partidas")
-        self.assertEqual(seen["placeholders"], ["Jogador", "ECO", "Resultado"])
-        self.assertEqual(seen["initial"], [
-            (1, True, "Ana", "Bia", "C20", "1-0", ""),
-            (2, True, "Caio", "Ana", "D02", "0-1", ""),
-            (3, True, "Eva", "Fabio", "C45", "1/2-1/2", ""),
-            (4, True, "Gil", "Hugo", "A00", "1-0", ""),
-        ])
-
-    def test_player_filter_then_uncheck_keeps_hidden_games_selected(self):
-        tables = {}
-
-        def interact(ui):
-            ui["player"].setText("ANA")
-            tables["filtered"] = [row[0] for row in self.rows(ui["table"])]
-            self.set_checked(ui["table"], 2, False)
-            ui["player"].setText("")  # apply_filters sincroniza antes de repovoar
-            tables["after"] = [(row[0], row[1]) for row in self.rows(ui["table"])]
-
-        self.run_dialog(interact)
-        self.assertEqual(tables["filtered"], [1, 2])
-        self.assertEqual(tables["after"], [(1, True), (2, False), (3, True), (4, True)])
-        self.assertEqual(self.window.selected_game_indexes, [1, 3, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 3 de 4 partidas.")
-
-    def test_eco_filter_and_clear_visible(self):
-        visible = {}
-
-        def interact(ui):
-            ui["eco"].setText("c")
-            visible["eco"] = [row[0] for row in self.rows(ui["table"])]
-            ui["buttons"]["Desmarcar visíveis"].click()
-
-        self.run_dialog(interact)
-        self.assertEqual(visible["eco"], [1, 3])
-        self.assertEqual(self.window.selected_game_indexes, [2, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 2 de 4 partidas.")
-
-    def test_result_filter_is_exact_and_check_visible_adds_back(self):
-        visible = {}
-
-        def interact(ui):
-            ui["buttons"]["Desmarcar todas"].click()
-            ui["result"].setText("1-0")
-            visible["1-0"] = [row[0] for row in self.rows(ui["table"])]
-            ui["buttons"]["Marcar visíveis"].click()
-            ui["result"].setText("1/2")
-            visible["1/2"] = [row[0] for row in self.rows(ui["table"])]
-
-        self.run_dialog(interact)
-        self.assertEqual(visible, {"1-0": [1, 4], "1/2": []})
-        self.assertEqual(self.window.selected_game_indexes, [1, 4])
-
-    def test_combined_filters_narrow_the_list(self):
-        visible = {}
-
-        def interact(ui):
-            ui["player"].setText("ana")
-            ui["eco"].setText("C2")
-            ui["result"].setText("1-0")
-            visible["rows"] = [row[0] for row in self.rows(ui["table"])]
-
-        self.run_dialog(interact, accept=False)
-        self.assertEqual(visible["rows"], [1])
-
-    def test_selecting_all_games_means_full_conversion(self):
-        self.window.selected_game_indexes = [2]
-
-        def interact(ui):
-            ui["buttons"]["Desmarcar todas"].click()
-            ui["buttons"]["Marcar todas"].click()
-
-        seen = self.run_dialog(interact)
-        self.assertEqual([row[1] for row in seen["initial"]], [False, True, False, False])
-        self.assertIsNone(self.window.selected_game_indexes)
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: todas as 4 partidas.")
-
-    def test_selecting_no_game_gives_an_empty_list(self):
-        self.run_dialog(lambda ui: ui["buttons"]["Desmarcar todas"].click())
-        # caracterizacao: comportamento atual: nenhuma marcada vira [] (nao None); a conversao
-        # depois avisa "Nenhuma partida foi selecionada para conversão.".
-        self.assertEqual(self.window.selected_game_indexes, [])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 0 de 4 partidas.")
-
-    def test_cancel_keeps_the_previous_selection(self):
-        self.window.selected_game_indexes = [1, 3]
-        self.window.status_lbl.setText("antes")
-        self.run_dialog(lambda ui: ui["buttons"]["Desmarcar todas"].click(), accept=False)
-        self.assertEqual(self.window.selected_game_indexes, [1, 3])
-        self.assertEqual(self.window.status_lbl.text(), "antes")
-
-    def test_dialog_needs_a_pgn_with_games(self):
-        with mock.patch.object(pgn_qt_window.QDialog, "exec") as exec_:
-            self.window.txt_pgn.setPlainText("")
-            self.window.selecionar_partidas()
-            self.window.txt_pgn.setPlainText("nada aqui")
-            self.window.selecionar_partidas()
-        exec_.assert_not_called()
-        self.assertEqual([c[0][1:] for c in self.warning.call_args_list], [
-            ("Sem PGN", "Abra ou cole um PGN primeiro."),
-            ("Selecionar Partidas", "Nenhuma partida PGN foi encontrada."),
-        ])
+# O dialogo "Selecionar Partidas" (tres filtros, OK) foi substituido no G3 (3.6, UI-RF-13)
+# por "Escolher partidas"; o comportamento novo esta em tests/test_g3_partidas.py.
 
 
 if __name__ == "__main__":

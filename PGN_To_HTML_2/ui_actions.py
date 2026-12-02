@@ -35,6 +35,7 @@ MENUS = (
 
 ACTIONS = (
     Action("open_pgn", "&Abrir PGN…", "file", ("Ctrl+O",), tip="Abrir um arquivo PGN"),
+    Action("open_example", "Abrir e&xemplo", "file", tip="Abrir uma partida de exemplo (a Partida da Ópera)"),
     Action("save_pgn", "&Salvar PGN", "file", ("Ctrl+S",), tip="Salvar o PGN no arquivo aberto"),
     Action("save_pgn_as", "Salvar PGN &como…", "file", ("Ctrl+Shift+S",)),
     Action("export_html", "Exportar &HTML…", "file", ("Ctrl+Shift+H",), idle_only=True),
@@ -50,6 +51,7 @@ ACTIONS = (
     Action("focus_book", "Ir para os &dados do livro", "view", ("Ctrl+1",)),
     Action("focus_source", "Ir para a &fonte", "view", ("Ctrl+2",)),
     Action("focus_preview", "Ir para a &prévia", "view", ("Ctrl+3",)),
+    Action("focus_problems", "Ir para os p&roblemas", "view", ("Ctrl+4",)),
     Action("next_region", "Próxima re&gião", "view", ("F6",), tip="Ir para a próxima região da janela"),
     Action("prev_region", "Região a&nterior", "view", ("Shift+F6",)),
     Action("toggle_wrap", "&Quebrar linhas", "view", checkable=True),

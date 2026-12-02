@@ -47,6 +47,7 @@ class LayoutMixin:
     # id da acao (ui_actions) -> metodo
     ACTION_HANDLERS = {
         "open_pgn": "abrir",
+        "open_example": "open_example",
         "save_pgn": "salvar_pgn",
         "save_pgn_as": "salvar_pgn_como",
         "export_html": "salvar_html",
@@ -61,6 +62,7 @@ class LayoutMixin:
         "focus_book": "focus_book_panel",
         "focus_source": "focus_source",
         "focus_preview": "focus_preview",
+        "focus_problems": "focus_problems",
         "toggle_wrap": "toggle_wrap",
         "next_region": "focus_next_region",
         "prev_region": "focus_prev_region",
@@ -118,6 +120,7 @@ class LayoutMixin:
         self.window.resize_hook = self.on_window_resized
         self.window.drop_hook = self.open_dropped
         self.window.setAcceptDrops(True)
+        self._build_problems_dock()
         self.apply_user_settings(self.user_settings)
         for signal in (self.book_title_edit.editingFinished, self.book_author_edit.editingFinished,
                        self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,
@@ -418,6 +421,30 @@ class LayoutMixin:
             spin.findChild(QLineEdit).setAccessibleName(name)
         return scroll
 
+    def _build_empty_state(self):
+        """Estado vazio do PGN (UI-RF-10, 3.5): o que fazer e dois caminhos."""
+        self.empty_state = QFrame()
+        self.empty_state.setObjectName("empty_state")
+        layout = QVBoxLayout(self.empty_state)
+        layout.setContentsMargins(4, 8, 4, 8)
+        self.empty_state_title = QLabel("Comece com um arquivo PGN")
+        font = self.empty_state_title.font()
+        font.setPointSize(12)
+        font.setBold(True)
+        self.empty_state_title.setFont(font)
+        layout.addWidget(self.empty_state_title)
+        layout.addWidget(QLabel("Abra, cole ou arraste um arquivo .pgn para cá."))
+        open_button = QPushButton("Abrir PGN…")
+        open_button.clicked.connect(self.abrir)
+        example_button = QPushButton("Abrir exemplo")
+        example_button.clicked.connect(self.open_example)
+        self.empty_state_buttons = (open_button, example_button)
+        layout.addLayout(self._editor_bar(*self.empty_state_buttons))
+        return self.empty_state
+
+    def update_empty_state(self):
+        self.empty_state.setVisible(not self.txt_pgn.toPlainText().strip())
+
     def _editor_bar(self, *buttons):
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
@@ -436,7 +463,9 @@ class LayoutMixin:
         self.txt_pgn.setPlaceholderText("Abra, cole ou arraste um arquivo .pgn para cá.")
         self.txt_pgn.setTabChangesFocus(True)  # sem armadilha de foco (2.1.2)
         self.txt_pgn.setAccessibleName("Editor do PGN")
+        pgn_layout.addWidget(self._build_empty_state())
         pgn_layout.addWidget(self.txt_pgn, 1)
+        self.txt_pgn.textChanged.connect(self.update_empty_state)
         self.left_tabs.addTab(pgn_tab, "PGN")
 
         html_tab = self.html_tab = QWidget()

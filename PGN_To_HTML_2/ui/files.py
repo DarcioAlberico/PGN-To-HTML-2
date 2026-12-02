@@ -13,8 +13,10 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
     from .. import settings_schema
+    from ..ui_messages import Problem, error_message, unavailable_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
+    from ui_messages import Problem, error_message, unavailable_message
 
 
 class FilesMixin:
@@ -62,7 +64,7 @@ class FilesMixin:
         pgn_text = self.txt_pgn.toPlainText().strip()
         html_text = self.txt_html.toPlainText()
         if not pgn_text or not html_text.strip():
-            QMessageBox.warning(self.window, "Gerar Diagrama", "Gere o livro antes de inserir um diagrama.")
+            self.notice("Gere o livro antes de inserir um diagrama.")
             return
 
         cursor = self.txt_html.textCursor()
@@ -100,7 +102,7 @@ class FilesMixin:
             self.schedule_html_viewer_update(250)
             self.status_lbl.setText("Diagrama inserido no HTML.")
         except Exception as exc:
-            QMessageBox.warning(self.window, "Gerar Diagrama", str(exc))
+            self.notice(str(exc), focus=self.txt_html)
 
     def abrir(self):
         arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn *.txt)")
@@ -120,14 +122,15 @@ class FilesMixin:
             self.save_user_settings()
             self.update_title()
             self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}")
-            if warning:
-                QMessageBox.warning(self.window, "Codificação do arquivo", warning)
+            if warning:  # acentos consertados: aviso no painel Problemas, sem caixa (G3)
+                self.set_problems([Problem("warning", None, None, warning)], self.pgn_line_offset())
+                self.notice(f"PGN aberto: {os.path.basename(arq)}. Os acentos foram consertados; veja os problemas.")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro", f"Não foi possível ler o arquivo: {exc}")
+            self.show_error(error_message("open_pgn", os.path.basename(arq), exc))
 
     def preview(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            self.notice("Gere o livro primeiro (F5).")
             return
 
         try:
@@ -135,11 +138,11 @@ class FilesMixin:
             self.write_current_html_bundle(html_path)
             webbrowser.open("file://" + html_path)
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro no Preview", str(exc))
+            self.show_error(error_message("browser", "o livro", exc))
 
     def salvar_html(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            self.notice("Gere o livro primeiro (F5).")
             return
         if not self.require_cover_text():
             return
@@ -161,12 +164,11 @@ class FilesMixin:
             self._set_default_export("HTML")
             self.mark_exported(arq, f"Livro exportado: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro ao Salvar", str(exc))
+            self.show_error(error_message("export", os.path.basename(arq), exc))
 
     def salvar_epub(self):
         if not self.backend.HAS_EPUB:
-            QMessageBox.information(self.window, "EPUB indisponível",
-                                    "Esta instalação não tem suporte a EPUB (pacote ebooklib).")
+            self.explain_unavailable("EPUB", "ebooklib")
             return
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
@@ -189,21 +191,39 @@ class FilesMixin:
         self._export(
             texto,
             arq,
-            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
+            lambda path, book, cancel=None: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
             "EPUB",
         )
 
+    def explain_unavailable(self, fmt, package):
+        """Formato que esta instalacao nao exporta (3.8): explica, e o pip so quando ha pip."""
+        import importlib.util
+
+        has_pip = not getattr(sys, "frozen", False) and importlib.util.find_spec("pip") is not None
+        message = unavailable_message(fmt, package, sys.executable or "python", has_pip)
+        QMessageBox.information(self.window, message.title, message.text)
+
+    EXAMPLE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "exemplos", "opera.pgn")
+
+    def open_example(self):
+        """Abrir exemplo (3.5): a Partida da Opera, sem arquivo associado (nao se salva por cima do pacote)."""
+        if self.pgn_edited() and not self.ask(
+            "Substituir o PGN editado?", "Abrir o exemplo descarta as edições do PGN atual.",
+            "Abrir exemplo", "Manter o PGN",
+        ):
+            return
+        with open(self.EXAMPLE_PATH, encoding="utf-8") as file_obj:
+            self.txt_pgn.setPlainText(file_obj.read())
+        self.txt_pgn.document().setModified(False)
+        self.current_pgn_path = None
+        self.selected_game_indexes = None
+        self.update_games_chip()
+        self.update_title()
+        self.status_lbl.setText("Exemplo aberto: a Partida da Ópera (Morphy, 1858).")
+
     def salvar_docx(self):
         if not self.backend.HAS_DOCX:
-            python_exe = sys.executable or "python"
-            QMessageBox.critical(
-                self.window,
-                "DOCX indisponível",
-                "A exportação DOCX exige o pacote 'python-docx' no mesmo Python que executa o programa.\n\n"
-                f"Python em uso:\n{python_exe}\n\n"
-                "Instale com:\n"
-                f"\"{python_exe}\" -m pip install python-docx",
-            )
+            self.explain_unavailable("DOCX", "python-docx")
             return
 
         texto = self.txt_pgn.toPlainText().strip()
@@ -223,7 +243,8 @@ class FilesMixin:
             return
         self.remember_file_dir(arq)
         info = self.get_book_info()
-        self._export(texto, arq, lambda path, book: self.backend.write_docx_file(path, book, info=info), "DOCX")
+        self._export(texto, arq, lambda path, book, cancel=None: self.backend.write_docx_file(path, book, info=info),
+                     "DOCX")
 
     def salvar_pdf(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -245,7 +266,8 @@ class FilesMixin:
         css_text = self.get_current_css_text()
         info = self.get_book_info()
         self._export(
-            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, info=info),
+            texto, arq, lambda path, book, cancel=None: self.backend.write_pdf_file(
+                path, book, css_text=css_text, info=info, cancel_event=cancel),
             "PDF",
         )
 
@@ -266,9 +288,7 @@ class FilesMixin:
             with open(path, "w", encoding="utf-8", newline="\n") as file_obj:
                 file_obj.write(self.txt_pgn.toPlainText())
         except OSError as exc:
-            QMessageBox.critical(self.window, "Não foi possível salvar o PGN",
-                                 f"Não foi possível gravar {os.path.basename(path)}. Verifique se a pasta "
-                                 f"existe e se você tem permissão de escrita.\n\n{exc}")
+            self.show_error(error_message("save_pgn", os.path.basename(path), exc))
             return
         self.current_pgn_path = path
         self.remember_file_dir(path)

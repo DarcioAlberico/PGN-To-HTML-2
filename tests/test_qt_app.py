@@ -87,8 +87,8 @@ class QtWindowTests(unittest.TestCase):
         self.assertTrue(all(not b.isEnabled() for b in self.app.action_buttons))
         self.assertTrue(self.app.cancel_button.isEnabled())
         self.app._start_job("Outra", lambda progress, cancel: None, lambda result: None)
-        self.information.assert_called_once()
-        self.assertIn("tarefa em andamento", self.information.call_args[0][2])
+        self.information.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(self.app.status_lbl.text(), "Já existe uma tarefa em andamento. Esc cancela.")
         gate.set()
         self.finish()
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
@@ -191,7 +191,8 @@ class QtWindowTests(unittest.TestCase):
         with mock.patch.object(pgn_qt_window.QMessageBox, "warning") as warning, \
                 mock.patch.object(pgn_qt_window.App, "open_cover_editor") as editor:
             path = self.export_docx()
-        self.assertIn("exige título e autor", warning.call_args[0][2])
+        warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertIn("exige título e autor", self.app.status_lbl.text())
         editor.assert_called_once()
         self.assertFalse(os.path.exists(path))
 
@@ -264,10 +265,12 @@ class QtWindowTests(unittest.TestCase):
         def broken(progress, cancel):
             raise OSError("disco cheio")
 
-        self.app._start_job("Gravando...", broken, lambda result: None)
-        self.finish()
-        self.critical.assert_called_once()
-        self.assertIn("disco cheio", self.critical.call_args[0][2])
+        with mock.patch.object(pgn_qt_window.App, "show_error") as show_error:
+            self.app._start_job("Gravando...", broken, lambda result: None)
+            self.finish()
+        message = show_error.call_args[0][0]
+        self.assertEqual(message.title, "A tarefa falhou")
+        self.assertIn("disco cheio", message.details)
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
 
     def test_preview_reuses_the_session_folder(self):

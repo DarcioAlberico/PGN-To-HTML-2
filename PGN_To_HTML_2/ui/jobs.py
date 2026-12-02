@@ -8,9 +8,13 @@ import time
 from PySide6.QtWidgets import QMessageBox
 
 try:
-    from ..ui_messages import parse_progress, result_message, status_text
+    from ..models import ExportCancelled
+    from ..ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    from ui_messages import parse_progress, result_message, status_text
+    from models import ExportCancelled
+    from ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
+
+EXPORT_CANCELLED = object()  # resultado da exportacao cancelada (3.7): nada gravado, sem caixa de erro
 
 
 class JobsMixin:
@@ -50,7 +54,7 @@ class JobsMixin:
     def _start_job(self, status, fn, on_done):
         """Roda fn(progress, cancel_event) no worker; on_done(resultado) volta na thread da UI."""
         if self.worker.busy:
-            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            self.notice("Já existe uma tarefa em andamento. Esc cancela.")
             return False
         self.set_busy(True)
         self.status_lbl.setText(status)
@@ -61,34 +65,46 @@ class JobsMixin:
     def check_queue(self):
         for kind, job_id, data in self.worker.drain():
             if kind == "status":
-                self.status_lbl.setText(data)
-                counts = parse_progress(data)  # "partida 12/300": barra determinada (A07)
-                if counts:
-                    self.progress_bar.setRange(0, counts[1])
-                    self.progress_bar.setValue(counts[0])
-                    quarter = counts[0] * 4 // counts[1]
-                    if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
-                        self._progress_quarter = quarter
-                        self.announce(f"{counts[0]} de {counts[1]}")
+                self.show_progress(data)
                 continue
             handler = self._job_handlers.pop(job_id, None)
             self.set_busy(self.worker.busy)
             if kind == "error":
                 self.status_lbl.setText("Falha na tarefa.")
                 self.announce("Falha na tarefa.", assertive=True)
-                QMessageBox.critical(self.window, "Erro", data)
+                self.show_error(error_message("task", "", data))
             elif handler is not None:
                 handler(data)
         if not self.worker.busy and not self._job_handlers:
             self.queue_timer.stop()
 
-    def show_result(self, message):
-        """Sucesso nao abre caixa (UI-RF-05): o status ja diz. Avisos abrem a caixa com detalhes."""
-        if message.tone == "info":
+    def show_progress(self, text):
+        """Texto do worker no status; com "N/M", barra determinada (A07) e anuncio a cada 25%."""
+        self.status_lbl.setText(text)
+        counts = parse_progress(text)
+        if not counts:
+            self.progress_bar.setRange(0, 0)  # etapa sem contagem (gravar o PDF): indeterminada
             return
-        box = QMessageBox(QMessageBox.Warning, message.title, message.text, parent=self.window)
+        self.progress_bar.setRange(0, counts[1])
+        self.progress_bar.setValue(counts[0])
+        quarter = counts[0] * 4 // counts[1]
+        if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
+            self._progress_quarter = quarter
+            self.announce(f"{counts[0]} de {counts[1]}")
+
+    def show_error(self, message):
+        """Erro que impede a acao (UI-RF-05, 3.4): o que aconteceu, por que e o que fazer;
+        os detalhes tecnicos ficam recolhidos em "Mostrar detalhes"."""
+        box = QMessageBox(QMessageBox.Icon.Critical, message.title, message.text, parent=self.window)
         box.setDetailedText(message.details)
+        self.announce(message.text, assertive=True)
         box.exec()
+
+    def show_result(self, message):
+        """Nem sucesso nem aviso abrem caixa (UI-RF-05, 3.2): o status diz o resultado e os
+        problemas vao para o painel, que o chip da barra de status abre."""
+        if message.tone != "info":
+            self.announce(f"{message.title}. Veja a lista de problemas (Ctrl+4).")
 
     def iniciar_processamento(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -98,7 +114,7 @@ class JobsMixin:
             self.txt_pgn.setFocus()
             return
         if self.worker.busy:
-            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            self.notice("Já existe uma tarefa em andamento. Esc cancela.")
             return
         if self.html_edited() and not self.ask(
             "Substituir o HTML editado?",
@@ -147,6 +163,8 @@ class JobsMixin:
             result.warnings.append(engine_note)  # nunca em silencio (A11)
         self.status_lbl.setText(status_text(result))
         self.announce(self.status_lbl.text())
+        pgn_text = inputs["pgn"] if inputs else self.txt_pgn.toPlainText().strip()
+        self.set_problems(problems_from_result(result, pgn_text), self.pgn_line_offset())
         css_text = self.get_current_css_text()
         self.set_html_text(
             self.backend.gerar_html_final(
@@ -177,21 +195,34 @@ class JobsMixin:
                 if self.html_edited() else "")
 
         def export(progress, cancel):
-            if cached is not None:
-                writer(path, cached)
-                return cached
-            return self.backend.export_book(texto, path, writer, **options)
+            def bound(out, book):
+                return writer(out, book, cancel)  # o PDF sabe cancelar no meio (3.7)
+
+            try:
+                if cached is not None:
+                    if cancel.is_set():
+                        raise ExportCancelled()
+                    bound(path, cached)
+                    return cached
+                return self.backend.export_book(texto, path, bound, progress_callback=progress,
+                                                cancel_event=cancel, **options)
+            except ExportCancelled:
+                return EXPORT_CANCELLED
 
         self._set_default_export(label)
-        self._start_job(
-            f"Exportando {label}…",
-            export,
-            lambda result: self._on_export_done(result, label, path, note),
-        )
+        if self._start_job(f"Exportando {label}…", export,
+                           lambda result: self._on_export_done(result, label, path, note)):
+            self.toolbar_cancel.setText("Cancelar exportação")
 
     def _on_export_done(self, result, label, path, note):
-        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos na caixa."""
+        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos no painel Problemas."""
+        if result is EXPORT_CANCELLED:
+            self._cancel_requested = False
+            self.status_lbl.setText("Exportação cancelada. Nenhum arquivo foi gravado.")
+            self.announce(self.status_lbl.text())
+            return
         self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}")
+        self.set_problems(problems_from_result(result, self.txt_pgn.toPlainText().strip()), self.pgn_line_offset())
         self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}"))
 
     def mark_exported(self, path, status):

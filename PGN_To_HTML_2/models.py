@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 try:
     from . import chess_diagrams
@@ -65,6 +65,7 @@ class PgnValidationIssue:
     severity: str
     message: str
     context: str = ""
+    line: int = 0  # linha em que a partida comeca; 0 = arquivo (Interface Grafica 3.1)
 
 
 @dataclass
@@ -108,9 +109,15 @@ class ConversionResult:
     analyses: List[MoveAnalysis] = field(default_factory=list)
     diagram_assets: List[DiagramAsset] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    # Partida -> linha do texto PGN em que ela comeca (painel Problemas, Interface Grafica 3.1).
+    game_lines: Dict[int, int] = field(default_factory=dict)
     diagram_style: str = chess_diagrams.CLASSIC_DIAGRAM_STYLE
     # Elementos de página (page.py) de cada bloco, na mesma ordem de blocks.
     # O DOCX é gerado a partir deles.
     block_elements: List[list] = field(default_factory=list)
     # Partidas com erro de PGN (mostradas com o texto original preservado).
     invalid_games: int = 0
+
+
+class ExportCancelled(Exception):
+    """Exportacao cancelada pelo usuario: nada foi gravado (Interface Grafica 3.7)."""

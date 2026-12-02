@@ -46,6 +46,12 @@ def _game_context(game):
     return f"{white} - {black} | {event}"
 
 
+def _set_line(issues, line):
+    """Linha em que a partida comeca, para o painel Problemas (Interface Grafica 3.1)."""
+    for issue in issues:
+        issue.line = line
+
+
 def validate_pgn(pgn_text):
     issues = []
     text = (pgn_text or "").lstrip("\ufeff")
@@ -63,6 +69,7 @@ def validate_pgn(pgn_text):
     starts_with_tag = text.lstrip().startswith("[")
 
     while True:
+        start = pgn_io.tell()
         try:
             pgn_logger = logging.getLogger("chess.pgn")
             was_disabled = pgn_logger.disabled
@@ -88,6 +95,9 @@ def validate_pgn(pgn_text):
 
         game_index += 1
         context = _game_context(game)
+        raw = text[start:pgn_io.tell()]
+        line = text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1
+        first_issue = len(issues)
 
         for error in getattr(game, "errors", None) or []:
             issues.append(
@@ -119,6 +129,7 @@ def validate_pgn(pgn_text):
                     context=context,
                 )
             )
+        _set_line(issues[first_issue:], line)
 
     if game_index == 0:
         issues.append(

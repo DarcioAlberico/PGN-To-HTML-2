@@ -76,7 +76,8 @@ def default_pdf_renderer():
     return qt_pdf.render_pdf_with_qt if qt_pdf.available() else _render_pdf_with_playwright
 
 
-def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, info=None, timestamp=True):
+def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, info=None, timestamp=True,
+                   cancel_event=None):
     if not conversion_result.blocks:
         raise RuntimeError("Não há conteúdo convertido para exportar em PDF.")
 
@@ -96,7 +97,10 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
         _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp)
 
         pdf_renderer = renderer or default_pdf_renderer()
-        pdf_renderer(html_path, pdf_path)
+        if pdf_renderer is qt_pdf.render_pdf_with_qt:  # so ele sabe cancelar no meio (3.7)
+            pdf_renderer(html_path, pdf_path, cancel_event=cancel_event)
+        else:
+            pdf_renderer(html_path, pdf_path)
 
     if not os.path.exists(pdf_path):
         raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")

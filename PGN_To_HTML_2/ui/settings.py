@@ -5,7 +5,7 @@ Mixin do App (pgn_qt_window). Saiu do arquivo unico na Interface Grafica 2.7."""
 import json
 import os
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog
 
 try:
     from .. import cover, settings_schema, theme_presets
@@ -78,8 +78,7 @@ class SettingsMixin:
         missing = self.cover_missing_fields()
         if not missing:
             return True
-        QMessageBox.warning(self.window, "Capa do livro",
-                            "A capa exige título e autor.\n\n" + "\n".join(missing))
+        self.notice(" ".join(["A capa exige título e autor."] + missing))  # sem caixa (G3)
         self.open_cover_editor()
         return not self.cover_missing_fields()
 

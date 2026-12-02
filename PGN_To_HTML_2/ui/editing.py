@@ -11,8 +11,10 @@ from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QPlainText
 
 try:
     from .. import preview_html
+    from ..ui_messages import error_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import preview_html
+    from ui_messages import error_message
 from .widgets import APP_TITLE, _utf16_len
 from . import widgets
 
@@ -73,8 +75,15 @@ class EditingMixin:
         else:
             self.window.setWindowTitle(APP_TITLE)
 
+    def notice(self, text, focus=None):
+        """Aviso que nao precisa de caixa (G3, UI-RF-02): status, anuncio e o foco onde se resolve."""
+        self.status_lbl.setText(text)
+        self.announce(text)
+        if focus is not None:
+            focus.setFocus()
+
     def warn_no_pgn(self):
-        QMessageBox.warning(self.window, "Sem PGN", "Abra ou cole um PGN primeiro.")
+        self.notice("Abra ou cole um PGN primeiro.", focus=self.txt_pgn)
 
     def ask(self, title, text, accept, reject):
         """Pergunta com botoes que dizem a acao; o padrao (Enter, Esc) e o que nao perde nada."""
@@ -268,12 +277,12 @@ class EditingMixin:
             self.apply_css_changes()
             self.status_lbl.setText(f"CSS carregado: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro CSS", str(exc))
+            self.show_error(error_message("open_css", os.path.basename(arq), exc))
 
     def save_css_file(self):
         css_text = self.get_current_css_text()
         if not css_text.strip():
-            QMessageBox.warning(self.window, "Sem CSS", "Não há CSS para salvar.")
+            self.notice("Não há CSS para salvar.", focus=self.txt_css)
             return
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
@@ -289,7 +298,7 @@ class EditingMixin:
                 file_obj.write(css_text)
             self.status_lbl.setText(f"CSS salvo: {os.path.basename(arq)}")
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro CSS", str(exc))
+            self.show_error(error_message("save_css", os.path.basename(arq), exc))
 
     def current_editor(self):
         """Editor da aba da Fonte em uso (PGN, HTML ou CSS)."""

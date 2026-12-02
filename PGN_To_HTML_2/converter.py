@@ -36,7 +36,7 @@ try:
         invalid_game_elements,
         section_html,
     )
-    from .models import ConversionResult, GameSummary
+    from .models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
     from .pgn_parsing import parse_book
     from .pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 except ImportError:
@@ -56,7 +56,7 @@ except ImportError:
         invalid_game_elements,
         section_html,
     )
-    from models import ConversionResult, GameSummary
+    from models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
     from pgn_parsing import parse_book
     from pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 
@@ -418,6 +418,7 @@ def convert_pgn(
     )
     result = ConversionResult(diagram_style=options.diagram_style)
     book = parse_book(pgn_text)
+    result.game_lines = {entry.index: entry.line for entry in book.entries}
     entries = _select_entries(book.entries, selected_game_indexes)
     if not entries:
         return _convert_without_games(result, pgn_text, selected_game_indexes is not None, options)
@@ -565,14 +566,18 @@ def _add_compatibility_fallback(result, entry, exc, options):
         raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
 
 
-def export_book(pgn_text, path, writer, **convert_options):
+def export_book(pgn_text, path, writer, progress_callback=None, cancel_event=None, **convert_options):
     """Converte em pasta temporaria e grava `path` com writer(path, result).
 
     Os diagramas so existem durante a escrita: o arquivo final embute o que
-    precisa e a pasta do usuario recebe apenas `path`.
+    precisa e a pasta do usuario recebe apenas `path`. Cancelada durante a
+    conversao (Interface Grafica 3.7), levanta ExportCancelled sem gravar nada.
     """
     with tempfile.TemporaryDirectory(prefix="pgn_export_") as temp_dir:
-        result = convert_pgn(pgn_text, output_dir=temp_dir, **convert_options)
+        result = convert_pgn(pgn_text, output_dir=temp_dir, progress_callback=progress_callback,
+                             cancel_event=cancel_event, **convert_options)
+        if cancel_event is not None and cancel_event.is_set():
+            raise ExportCancelled()
         writer(path, result)
     return result
 
@@ -582,6 +587,7 @@ __all__ = [
     "analyze_game",
     "build_game_summary",
     "convert_pgn",
+    "ExportCancelled",
     "export_book",
     "fallback_parse_game",
     "filter_game_summaries",

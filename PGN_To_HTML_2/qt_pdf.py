@@ -15,6 +15,12 @@ import importlib.util
 import os
 import subprocess
 import sys
+import time
+
+try:
+    from .models import ExportCancelled
+except ImportError:
+    from models import ExportCancelled
 
 PAGE_MARGIN_MM = 18
 FONT_SETTLE_MS = 1000  # fontes web (Merida) e imagens depois do loadFinished
@@ -30,17 +36,34 @@ def available():
         return False
 
 
-def render_pdf_with_qt(html_path, pdf_path):
-    """Gera pdf_path a partir de html_path num processo filho; erro vira RuntimeError."""
-    completed = subprocess.run(
+def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
+    """Gera pdf_path a partir de html_path num processo filho; erro vira RuntimeError.
+
+    Com cancel_event ligado (Interface Grafica 3.7), o filho e encerrado e sai
+    ExportCancelled. O filho so grava o PDF no fim: o arquivo anterior fica.
+    """
+    process = subprocess.Popen(
         child_command(html_path, pdf_path),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=TIMEOUT_S,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # chamado da janela: sem console piscando
     )
-    if completed.returncode != 0:  # o arquivo ausente e conferido por write_pdf_file
-        detail = completed.stderr.strip().splitlines()
+    deadline = time.monotonic() + TIMEOUT_S
+    while True:
+        try:
+            _stdout, stderr = process.communicate(timeout=0.2)
+            break
+        except subprocess.TimeoutExpired:
+            cancelled = cancel_event is not None and cancel_event.is_set()
+            if cancelled or time.monotonic() > deadline:
+                process.kill()
+                process.communicate()
+                if cancelled:
+                    raise ExportCancelled() from None
+                raise
+    if process.returncode != 0:  # o arquivo ausente e conferido por write_pdf_file
+        detail = stderr.strip().splitlines()
         raise RuntimeError("Não foi possível gerar o PDF com o Qt WebEngine"
                            + (f": {detail[-1]}" if detail else "."))
 

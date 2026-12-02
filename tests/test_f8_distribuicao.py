@@ -244,10 +244,11 @@ class FrozenPrintingTests(unittest.TestCase):
 
         import qt_pdf
 
-        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
-        with mock.patch.object(qt_pdf.subprocess, "run", return_value=done) as run:
+        child = mock.Mock(returncode=0)  # G3 (3.7): Popen, para poder cancelar
+        child.communicate.return_value = ("", "")
+        with mock.patch.object(qt_pdf.subprocess, "Popen", return_value=child) as popen:
             qt_pdf.render_pdf_with_qt("a.html", "a.pdf")
-        self.assertEqual(run.call_args.kwargs.get("creationflags"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.assertEqual(popen.call_args.kwargs.get("creationflags"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 class PackagedThemeTests(unittest.TestCase):
