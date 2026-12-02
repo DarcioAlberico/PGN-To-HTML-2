@@ -8,10 +8,11 @@ CSS (o golden DOCX de F2 prova a equivalência).
 import os
 import re
 import tempfile
-from datetime import datetime
 
 try:
     from . import chess_diagrams
+    from .html_export import footer_lines
+    from .models import BookInfo
     from .reproducible import freeze_zip_timestamps
     from .page import (
         AnalysisLinks,
@@ -31,6 +32,8 @@ try:
     )
 except ImportError:
     import chess_diagrams
+    from html_export import footer_lines
+    from models import BookInfo
     from reproducible import freeze_zip_timestamps
     from page import (
         AnalysisLinks,
@@ -254,14 +257,17 @@ def _write_table_of_contents(document, summaries):
     document.add_paragraph()
 
 
-def write_docx_file(docx_path, conversion_result, timestamp=True):
+def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
     """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
         raise RuntimeError("Exportação DOCX indisponível: instale 'python-docx'.")
     if len(conversion_result.block_elements) != len(conversion_result.blocks):
         raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
 
+    info = info or BookInfo()
     document = Document()
+    document.core_properties.title = info.title
+    document.core_properties.author = info.author
     style = document.styles["Normal"]
     style.font.name = "Georgia"
     style.font.size = Pt(11)
@@ -278,8 +284,8 @@ def write_docx_file(docx_path, conversion_result, timestamp=True):
             if index != last:
                 document.add_paragraph()
 
-        if timestamp:
-            footer = document.add_paragraph(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
+        for line in footer_lines(info, timestamp):  # rodape do usuario e data, como no HTML
+            footer = document.add_paragraph(line)
             footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
             footer.runs[0].italic = True
         document.save(docx_path)

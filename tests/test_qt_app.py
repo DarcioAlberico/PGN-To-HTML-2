@@ -146,6 +146,41 @@ class QtWindowTests(unittest.TestCase):
                 opf = archive.read(next(n for n in archive.namelist() if n.endswith(".opf"))).decode("utf-8")
             self.assertIn("<dc:title>Finais &lt;básicos&gt;</dc:title>", opf)
 
+    def test_author_footer_and_inline_limit_reach_the_book(self):
+        self.app.book_author_edit.setText("Ana & Bia")
+        self.app.book_footer_edit.setText("© Ana 2026")
+        self.app.inline_limit_spin.setValue(0)
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(self.app.book_footer_edit.setText, "")
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        self.process('[Event "O"]\n\n1. e4 {Centro} e5 *')
+        html = self.app.get_current_html_text()
+        self.assertIn('<meta name="author" content="Ana &amp; Bia">', html)
+        self.assertIn("<p>© Ana 2026</p>", html)
+        self.assertIn('<p class="comment">Centro</p>', html)
+        path = self.export_docx()
+        document = backend.Document(path)
+        self.assertEqual(document.core_properties.author, "Ana & Bia")
+        self.assertIn("© Ana 2026", [p.text for p in document.paragraphs])
+
+    def test_changing_the_inline_limit_converts_again(self):
+        self.process(FEN_GAME)
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        self.app.inline_limit_spin.setValue(10)
+        with mock.patch.object(backend, "export_book", wraps=backend.export_book) as export_book:
+            self.export_docx()
+        export_book.assert_called_once()
+
+    def test_book_options_are_saved_with_the_settings(self):
+        self.app.book_author_edit.setText("Ana")
+        self.app.book_footer_edit.setText("Fim")
+        self.app.inline_limit_spin.setValue(80)
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(self.app.book_footer_edit.setText, "")
+        self.addCleanup(self.app.inline_limit_spin.setValue, 120)
+        data = self.app.settings_data()
+        self.assertEqual((data["book_author"], data["book_footer"], data["inline_comment_max"]), ("Ana", "Fim", 80))
+
     def test_empty_title_falls_back_to_the_default(self):
         self.app.book_title_edit.setText("   ")
         self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")

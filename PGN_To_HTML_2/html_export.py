@@ -8,8 +8,10 @@ from functools import lru_cache
 
 try:
     from . import chess_diagrams
+    from .models import BookInfo
 except ImportError:
     import chess_diagrams
+    from models import BookInfo
 
 
 STYLE_PRESETS = {
@@ -132,6 +134,10 @@ footer {
     font-size: 0.85em;
     color: #666; /* AA sobre os fundos claros dos temas */
     font-style: italic;
+}
+
+footer p {
+    margin: 0.3em 0;
 }
 
 /* Botões de Análise */
@@ -445,9 +451,10 @@ def gerar_html_final(
     summaries=None,
     css_preset="classic",
     timestamp=True,
-    title="Livro de Xadrez",
+    info=None,
 ):
     """Documento HTML do livro. timestamp=False omite a data de geracao (RNF-05)."""
+    info = info or BookInfo()
     css_text = css_text if css_text is not None else build_css(
         diagram_style=diagram_style,
         font_href=font_href,
@@ -457,15 +464,29 @@ def gerar_html_final(
     css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
     content = toc_html + "<hr>".join(blocks)
-    rodape = f'<footer>Gerado em {datetime.now().strftime("%d/%m/%Y às %H:%M")}</footer>' if timestamp else ""
+    author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{_escape_html(title)}</title>{css_tag}</head><body>{content}{rodape}</body></html>'
+        f'<title>{_escape_html(info.title)}</title>{author}{css_tag}</head>'
+        f'<body>{content}{_footer_html(info, timestamp)}</body></html>'
     )
 
 
-def write_html_bundle(html_path, conversion_result, timestamp=True, title="Livro de Xadrez"):
+def footer_lines(info, timestamp):
+    """Linhas do fim do livro: o rodape do usuario e, se pedida, a data de geracao."""
+    lines = [info.footer.strip()] if info.footer.strip() else []
+    if timestamp:
+        lines.append(f"Gerado em {datetime.now().strftime('%d/%m/%Y às %H:%M')}")
+    return lines
+
+
+def _footer_html(info, timestamp):
+    lines = footer_lines(info, timestamp)
+    return "<footer>" + "".join(f"<p>{_escape_html(line)}</p>" for line in lines) + "</footer>" if lines else ""
+
+
+def write_html_bundle(html_path, conversion_result, timestamp=True, info=None):
     output_dir = os.path.dirname(html_path)
     font_href = chess_diagrams.get_diagram_font_href(conversion_result.diagram_style)
     if chess_diagrams.uses_merida_style(conversion_result.diagram_style):
@@ -477,7 +498,7 @@ def write_html_bundle(html_path, conversion_result, timestamp=True, title="Livro
                 conversion_result.blocks,
                 css_externo=True,
                 timestamp=timestamp,
-                title=title,
+                info=info,
                 diagram_style=conversion_result.diagram_style,
                 font_href=font_href,
                 summaries=conversion_result.summaries,

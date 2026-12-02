@@ -6,10 +6,12 @@ import os
 try:
     from . import chess_diagrams
     from .html_export import build_css, finalize_css
+    from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
 except ImportError:
     import chess_diagrams
     from html_export import build_css, finalize_css
+    from models import BookInfo
     from reproducible import FIXED_DATETIME, freeze_zip_timestamps
 
 try:
@@ -29,7 +31,7 @@ def content_identifier(title, css_text, blocks):
     return "urn:sha1:" + digest.hexdigest()
 
 
-def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de Xadrez - PGN", timestamp=True):
+def write_epub_file(epub_path, conversion_result, css_text=None, info=None, timestamp=True):
     """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
 
     Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
@@ -47,10 +49,13 @@ def write_epub_file(epub_path, conversion_result, css_text=None, title="Livro de
     if css_text is None:
         css_text = build_css(diagram_style=diagram_style)
 
+    info = info or BookInfo()
     final_css = finalize_css(css_text, diagram_style)
     book = epub.EpubBook()
-    book.set_identifier(content_identifier(title, final_css, conversion_result.blocks))
-    book.set_title(title)
+    book.set_identifier(content_identifier(info.title, final_css, conversion_result.blocks))
+    book.set_title(info.title)
+    if info.author:
+        book.add_author(info.author)
     book.set_language("pt")
     book.add_item(
         epub.EpubItem(

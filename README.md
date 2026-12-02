@@ -41,7 +41,7 @@ python -m pip install -e .[dev]
 pgn-to-html-gui
 ```
 
-Abra ou cole o PGN, escolha tema, estilo de diagrama e título do livro, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
+Abra ou cole o PGN, escolha tema, estilo de diagrama, título, autor, rodapé e até quantos caracteres um comentário fica no parágrafo de lances, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
 
 ### Linha de comando
 
@@ -53,6 +53,8 @@ pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
 - `--style`: `classic` (padrão), `merida` ou `font:<arquivo>`.
+- `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
+- `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
 - Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
@@ -63,7 +65,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 
 - **Cabeçalho** com jogadores, Elo, ECO, evento, local, rodada, data legível (`1999.03.??` vira `03/1999`), abertura e anotador. Valores desconhecidos (`?`, `-`, Elo `0`) ficam de fora. Partida sem jogadores aparece como "Partida N".
 - **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam", e o tabuleiro é sempre visto do lado das brancas.
-- **Comentários** de até 120 caracteres ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
+- **Comentários** de até 120 caracteres (ajustável) ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
 - **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
@@ -108,7 +110,7 @@ O seletor "Tema" da janela tem 20 temas: Clássico, Moderno limpo, Impressão A4
 - **Análise Stockfish** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Se o motor falhar, a conversão continua com um aviso.
 - **Preview:** navegação por partida, modos Normal, A4 e E-reader, zoom de 75% a 200%. Em documentos grandes, carrega uma parte e oferece `Documento completo`.
 - **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). `Limpar Cache` apaga os arquivos em cache.
-- As preferências (motor, última pasta, título do livro) ficam em `.pgn_to_html_settings.json`.
+- As preferências (motor, última pasta, título, autor, rodapé e limite do comentário em linha) ficam em `.pgn_to_html_settings.json`.
 
 ## Testes
 

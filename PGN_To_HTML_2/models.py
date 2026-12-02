@@ -8,6 +8,15 @@ except ImportError:
     import chess_diagrams
 
 
+@dataclass(frozen=True)
+class BookInfo:
+    """Dados do livro inteiro, iguais em todos os formatos (6.6, M39)."""
+
+    title: str = "Livro de Xadrez"
+    author: str = ""
+    footer: str = ""  # texto no fim do livro, antes da data de geracao
+
+
 @dataclass
 class DiagramAsset:
     fen: str

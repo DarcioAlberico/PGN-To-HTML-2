@@ -29,7 +29,7 @@ def _copy_pdf_support_files(conversion_result, output_dir):
                 shutil.copyfile(asset_path, os.path.join(diagram_dir, os.path.basename(asset_path)))
 
 
-def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, title="Livro de Xadrez"):
+def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, info=None, timestamp=True):
     output_dir = os.path.dirname(html_path)
     os.makedirs(output_dir, exist_ok=True)
     _copy_pdf_support_files(conversion_result, output_dir)
@@ -44,7 +44,8 @@ def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, title="L
                 font_href=chess_diagrams.get_diagram_font_href(conversion_result.diagram_style),
                 summaries=conversion_result.summaries,
                 css_text=css_text,
-                title=title,
+                info=info,
+                timestamp=timestamp,
             )
         )
 
@@ -74,7 +75,7 @@ def default_pdf_renderer():
     return qt_pdf.render_pdf_with_qt if qt_pdf.available() else _render_pdf_with_playwright
 
 
-def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, title="Livro de Xadrez"):
+def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, info=None, timestamp=True):
     if not conversion_result.blocks:
         raise RuntimeError("Não há conteúdo convertido para exportar em PDF.")
 
@@ -84,7 +85,7 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, ti
 
     with tempfile.TemporaryDirectory(prefix="pgn_pdf_") as temp_dir:
         html_path = os.path.join(temp_dir, "book.html")
-        _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, title=title)
+        _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=info, timestamp=timestamp)
 
         pdf_renderer = renderer or default_pdf_renderer()
         pdf_renderer(html_path, pdf_path)

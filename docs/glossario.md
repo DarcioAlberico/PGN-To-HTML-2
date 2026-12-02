@@ -24,7 +24,7 @@ Os termos do domínio, com o nome que têm no código. A [especificação](engen
 |---|---|---|
 | **Elemento de página** | `page.py` | Peça de uma partida já decidida, sem formato: `Heading`, `Moves`, `Figure`, `Variation`, `Comment`, `Exercise`, `Notice`, `Result`... Cada formato (HTML, EPUB, DOCX, PDF) desenha os mesmos elementos |
 | **Cabeçalho da partida** | `page.Heading` | Título (jogadores, Elo, ECO), linha de informação (evento, local, rodada, data) e linha extra (abertura, anotador) |
-| **Comentário em linha** | `page.InlineComment` | Comentário de até 120 caracteres (`game_html.INLINE_COMMENT_MAX`), em itálico dentro do parágrafo de lances. Mais longo vira `page.Comment` |
+| **Comentário em linha** | `page.InlineComment` | Comentário de até 120 caracteres (`game_html.INLINE_COMMENT_MAX`; ajustável na janela, `--inline-limit` e `convert_pgn(inline_comment_max=)`), em itálico dentro do parágrafo de lances. Mais longo vira `page.Comment` |
 | **Diagrama** | `page.Figure` | Posição (FEN) desenhada num **estilo**, com **legenda** |
 | **Estilo de diagrama** | `chess_diagrams` | `classic` (SVG do `chess.svg`; PNG pelo QtSvg para o DOCX) ou uma fonte de xadrez (`merida`, `font:<arquivo>`; fontes em `PGN_To_HTML_2/Fonts`) |
 | **Legenda** | `game_html.side_to_move_caption` | "Brancas jogam" ou "Pretas jogam", pelo lado a jogar da FEN |
@@ -37,6 +37,7 @@ Os termos do domínio, com o nome que têm no código. A [especificação](engen
 
 | Termo | No código | O que é |
 |---|---|---|
+| **Dados do livro** | `models.BookInfo` | Título, autor e rodapé (texto no fim do livro). Vão juntos para todos os formatos: `<title>` e `<meta name="author">` no HTML e no PDF, metadados do EPUB, propriedades do DOCX |
 | **Conversão** | `converter.convert_pgn` | Do texto PGN ao **resultado da conversão** |
 | **Resultado da conversão** | `models.ConversionResult` | Blocos HTML e elementos de cada partida, sumário, exercícios, diagramas gerados, avisos e quantas partidas inválidas houve |
 | **Exportação** | `converter.export_book` e `*_export.py` | Gravação de um arquivo (HTML com pastas de apoio, EPUB, DOCX, PDF) a partir de um resultado |
