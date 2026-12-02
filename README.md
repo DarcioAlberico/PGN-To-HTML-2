@@ -16,7 +16,7 @@ Basta copiar a pasta inteira; nada é instalado no sistema. Ela tem cerca de 540
 Para gerar a pasta a partir do código (precisa do extra `dev`, que traz o PyInstaller):
 
 ```powershell
-python tools/build_exe.py          # cria dist/PGN-To-HTML
+python tools/build_exe.py          # cria dist/PGN-To-HTML (feche o programa antes: aberto, o build recusa sem mexer na pasta)
 ```
 
 ### Com Python (3.11 ou mais novo)
