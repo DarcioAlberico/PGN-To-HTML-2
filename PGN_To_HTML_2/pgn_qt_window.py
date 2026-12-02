@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 import re
@@ -8,7 +7,6 @@ import tempfile
 import time
 import webbrowser
 from datetime import datetime
-from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import (
@@ -65,7 +63,7 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from .game_html import INLINE_COMMENT_MAX
     from .html_export import replace_cover_html
-    from . import settings_schema, theme_presets, ui_actions, ui_theme
+    from . import preview_html, settings_schema, theme_presets, ui_actions, ui_theme
     from .models import BookInfo
     from .ui_messages import parse_progress, plural, result_message, status_text
     from .worker import BackgroundWorker
@@ -74,6 +72,7 @@ except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from game_html import INLINE_COMMENT_MAX
     from html_export import replace_cover_html
+    import preview_html
     import settings_schema
     import theme_presets
     import ui_actions
@@ -1251,63 +1250,13 @@ class App:
         self.txt_html.setToolTip("" if enabled else "Documento grande: HTML sem realce de sintaxe, para não travar a janela.")
 
     def extract_css_from_html(self, html_text):
-        match = re.search(r"<style\b[^>]*>(.*?)</style>", html_text, re.IGNORECASE | re.DOTALL)
-        return match.group(1).strip() if match else ""
+        return preview_html.extract_css(html_text)
 
     def merge_css_into_html(self, html_text, css_text):
-        css_text = css_text or ""
-        style_block = f"<style>{css_text}</style>"
-        if re.search(r"<style\b[^>]*>.*?</style>", html_text, re.IGNORECASE | re.DOTALL):
-            return re.sub(
-                r"<style\b[^>]*>.*?</style>",
-                style_block,
-                html_text,
-                count=1,
-                flags=re.IGNORECASE | re.DOTALL,
-            )
-        if re.search(r"</head>", html_text, re.IGNORECASE):
-            return re.sub(r"</head>", style_block + "</head>", html_text, count=1, flags=re.IGNORECASE)
-        return style_block + html_text
+        return preview_html.merge_css(html_text, css_text)
 
     def format_html_for_editor(self, html_text):
-        if not html_text.strip():
-            return html_text
-
-        lines = html_text.splitlines()
-        formatted_lines = []
-        previous_nonempty = ""
-        in_style_block = False
-
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
-                if formatted_lines and formatted_lines[-1] != "":
-                    formatted_lines.append("")
-                continue
-
-            lower_stripped = stripped.lower()
-            starts_style = "<style" in lower_stripped
-            ends_style = "</style>" in lower_stripped
-
-            if (
-                formatted_lines
-                and formatted_lines[-1] != ""
-                and not in_style_block
-                and stripped.startswith("<")
-                and previous_nonempty.endswith(">")
-            ):
-                formatted_lines.append("")
-
-            formatted_lines.append(line)
-
-            if starts_style and not ends_style:
-                in_style_block = True
-            elif in_style_block and ends_style:
-                in_style_block = False
-
-            previous_nonempty = stripped
-
-        return "\n".join(formatted_lines)
+        return preview_html.format_for_editor(html_text)
 
     def on_html_modified(self):
         if self.suspend_html_modified:
@@ -1469,8 +1418,7 @@ class App:
         return self.left_tabs.currentWidget() is self.viewer_tab
 
     def is_large_html_document(self):
-        html_text = self.txt_html.toPlainText()
-        return len(html_text) > 45000 or self.txt_html.document().blockCount() > 900
+        return preview_html.is_large(self.txt_html.toPlainText(), self.txt_html.document().blockCount())
 
     def should_auto_refresh_viewer(self):
         return self.auto_viewer_checkbox.isChecked() and self.is_viewer_tab_active() and not self.is_large_html_document()
@@ -1494,213 +1442,37 @@ class App:
 
     def _inject_viewer_helper_style(self, html_text):
         mode = self.viewer_mode_combo.currentData() if hasattr(self, "viewer_mode_combo") else "normal"
-        mode_css = ""
-        if mode == "a4":
-            mode_css = (
-                "html{background:#9aa5b1;}"
-                "body{background:#fff;max-width:794px;min-height:1123px;"
-                "margin:28px auto;padding:56px;box-shadow:0 3px 18px rgba(0,0,0,.24);}"
-            )
-        elif mode == "ereader":
-            mode_css = (
-                "body{max-width:620px;margin:28px auto;padding:0 18px;"
-                "font-size:20px;line-height:1.9;background:#fffdf7;}"
-                "p.mainline{text-align:left;}"
-            )
-        helper_style = (
-            '<style id="codex-viewer-helper-style">'
-            '[data-source-selected="1"]{outline:2px solid #eab308;'
-            'background:rgba(255,243,163,0.25);}'
-            f'{mode_css}'
-            '</style>'
-        )
-        if "codex-viewer-helper-style" in html_text:
-            return html_text
-        if re.search(r"</head>", html_text, re.IGNORECASE):
-            return re.sub(r"</head>", helper_style + "</head>", html_text, count=1, flags=re.IGNORECASE)
-        return helper_style + html_text
+        return preview_html.inject_helper_style(html_text, mode)
 
     def _inject_source_line_markers(self, html_text):
-        marked_lines = []
-        tag_pattern = re.compile(r"<([A-Za-z][\w:-]*)(?=[\s>/])")
-        for line_number, line in enumerate(html_text.splitlines(), start=1):
-            def add_marker(match):
-                tag_name = match.group(1).lower()
-                if tag_name in {"html", "head", "body", "meta", "link", "style", "script", "title"}:
-                    return match.group(0)
-                return f'<{match.group(1)} data-source-line="{line_number}"'
-
-            marked_lines.append(tag_pattern.sub(add_marker, line))
-        return "\n".join(marked_lines)
+        return preview_html.inject_source_line_markers(html_text)
 
     def find_html_line_for_anchor(self, anchor):
-        if not anchor:
-            return None
-        pattern = re.compile(rf'\bid=(["\']){re.escape(anchor)}\1')
-        for block_number, line in enumerate(self.txt_html.toPlainText().splitlines(), start=1):
-            if pattern.search(line):
-                return block_number
-        return None
+        return preview_html.find_line_for_anchor(self.txt_html.toPlainText(), anchor)
 
     def _rewrite_viewer_font_urls(self, html_text):
-        font_dir = self.backend.chess_diagrams.font_dir()  # as fontes sao do pacote desde F8.1
-
-        def replace_font_url(match):
-            quote = match.group(1) or '"'
-            file_name = match.group(2)
-            font_path = os.path.join(font_dir, file_name)
-            extension = os.path.splitext(file_name)[1].lower()
-            media_type = self.backend.chess_diagrams.get_support_file_media_type(file_name)
-            font_format = "opentype" if extension == ".otf" else "truetype"
-
-            if os.path.isfile(font_path):
-                try:
-                    with open(font_path, "rb") as file_obj:
-                        encoded = base64.b64encode(file_obj.read()).decode("ascii")
-                    return f'url({quote}data:{media_type};base64,{encoded}{quote}) format("{font_format}")'
-                except Exception:
-                    pass
-
-            font_uri = Path(font_path).as_uri()
-            return f'url({quote}{font_uri}{quote}) format("{font_format}")'
-
-        # O format(...) que ja vier depois da url e consumido: a troca escreve o seu, e
-        # dois format seguidos invalidam a declaracao src do @font-face.
-        return re.sub(
-            r'url\((["\']?)Fonts/([^"\')]+)\1\)(?:\s*format\([^)]*\))?',
-            replace_font_url,
-            html_text,
-            flags=re.IGNORECASE,
-        )
+        diagrams = self.backend.chess_diagrams
+        return preview_html.rewrite_font_urls(html_text, diagrams.font_dir(), diagrams.get_support_file_media_type)
 
     def _rewrite_viewer_diagram_urls(self, html_text):
-        if self.conversion_result is None or not self.conversion_result.diagram_assets:
-            return html_text
-
-        asset_paths = {}
-        for asset in self.conversion_result.diagram_assets:
-            for asset_path in (asset.svg_path, asset.png_path):
-                if not asset_path or not os.path.isfile(asset_path):
-                    continue
-                file_name = os.path.basename(asset_path)
-                asset_paths[f"Diagrams/{file_name}"] = asset_path
-                asset_paths[file_name] = asset_path
-            if asset.web_path and asset.svg_path and os.path.isfile(asset.svg_path):
-                asset_paths[asset.web_path.replace("\\", "/")] = asset.svg_path
-
-        def replace_src(match):
-            quote = match.group(1)
-            src = match.group(2).replace("\\", "/")
-            asset_path = asset_paths.get(src)
-            if not asset_path:
-                asset_path = asset_paths.get(os.path.basename(src))
-            if not asset_path:
-                return match.group(0)
-
-            extension = os.path.splitext(asset_path)[1].lower()
-            media_type = "image/svg+xml" if extension == ".svg" else "image/png"
-            try:
-                with open(asset_path, "rb") as file_obj:
-                    encoded = base64.b64encode(file_obj.read()).decode("ascii")
-                return f'src={quote}data:{media_type};base64,{encoded}{quote}'
-            except Exception:
-                return match.group(0)
-
-        return re.sub(
-            r'src=(["\'])(Diagrams/[^"\']+\.(?:svg|png))\1',
-            replace_src,
-            html_text,
-            flags=re.IGNORECASE,
-        )
+        assets = self.conversion_result.diagram_assets if self.conversion_result is not None else ()
+        return preview_html.rewrite_diagram_urls(html_text, assets)
 
     def _split_html_body(self, html_text):
-        body_match = re.search(r"(<body\b[^>]*>)(.*?)(</body>)", html_text, re.IGNORECASE | re.DOTALL)
-        if not body_match:
-            return None
-
-        prefix = html_text[:body_match.start(2)]
-        body_content = body_match.group(2)
-        suffix = html_text[body_match.end(2):]
-        parts = []
-        separators = []
-        part_starts = []
-        last_end = 0
-
-        for match in re.finditer(r"<hr\b[^>]*>", body_content, re.IGNORECASE):
-            part_starts.append(last_end)
-            parts.append(body_content[last_end:match.start()])
-            separators.append(match.group(0))
-            last_end = match.end()
-
-        part_starts.append(last_end)
-        parts.append(body_content[last_end:])
-        return {
-            "prefix": prefix,
-            "suffix": suffix,
-            "parts": parts,
-            "separators": separators,
-            "part_starts": part_starts,
-            "body_start": body_match.start(2),
-        }
+        return preview_html.split_body(html_text)
 
     def build_viewer_html(self, html_text, force_full_document=False):
-        marked_html = self._inject_viewer_helper_style(self._inject_source_line_markers(html_text))
-        marked_html = self._rewrite_viewer_diagram_urls(marked_html)
-        if force_full_document or not self.is_large_html_document():
-            return self._rewrite_viewer_font_urls(marked_html), "completo"
-
-        original_split = self._split_html_body(html_text)
-        marked_split = self._split_html_body(marked_html)
-        if not original_split or not marked_split:
-            return self._rewrite_viewer_font_urls(marked_html), "completo"
-        if len(original_split["parts"]) != len(marked_split["parts"]):
-            return self._rewrite_viewer_font_urls(marked_html), "completo"
-
-        cursor_offset = max(0, self.get_html_insert_offset() - original_split["body_start"])
-        current_part_index = 0
-        for idx, part_start in enumerate(original_split["part_starts"]):
-            if part_start <= cursor_offset:
-                current_part_index = idx
-            else:
-                break
-
-        target_chars = 6000
-        start_part = current_part_index
-        end_part = current_part_index
-        current_size = len(original_split["parts"][current_part_index].strip())
-
-        def left_addition_size(index):
-            return len(original_split["separators"][index]) + len(original_split["parts"][index].strip())
-
-        def right_addition_size(index):
-            return len(original_split["separators"][index - 1]) + len(original_split["parts"][index].strip())
-
-        while current_size < target_chars and (start_part > 0 or end_part < len(original_split["parts"]) - 1):
-            candidates = []
-            if start_part > 0:
-                left_size = left_addition_size(start_part - 1)
-                candidates.append((abs(target_chars - (current_size + left_size)), left_size, "left"))
-            if end_part < len(original_split["parts"]) - 1:
-                right_size = right_addition_size(end_part + 1)
-                candidates.append((abs(target_chars - (current_size + right_size)), right_size, "right"))
-            if not candidates:
-                break
-            _, added_size, side = min(candidates, key=lambda item: (item[0], item[1]))
-            current_size += added_size
-            if side == "left":
-                start_part -= 1
-            else:
-                end_part += 1
-
-        selected_parts = []
-        for idx in range(start_part, end_part + 1):
-            if selected_parts and idx - 1 < len(marked_split["separators"]):
-                selected_parts.append(marked_split["separators"][idx - 1])
-            selected_parts.append(marked_split["parts"][idx])
-
-        partial_body = "".join(selected_parts).strip() or marked_split["parts"][current_part_index]
-        partial_html = marked_split["prefix"] + partial_body + marked_split["suffix"]
-        return self._rewrite_viewer_font_urls(partial_html), "parcial"
+        diagrams = self.backend.chess_diagrams
+        return preview_html.build_viewer_html(
+            html_text,
+            mode=self.viewer_mode_combo.currentData() if hasattr(self, "viewer_mode_combo") else "normal",
+            large=self.is_large_html_document(),
+            cursor=self.get_html_insert_offset(),
+            force_full=force_full_document,
+            font_dir=diagrams.font_dir(),
+            media_type_for=diagrams.get_support_file_media_type,
+            assets=self.conversion_result.diagram_assets if self.conversion_result is not None else (),
+        )
 
     def refresh_html_viewer(self):
         html_text = self.txt_html.toPlainText().strip()
