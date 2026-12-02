@@ -249,13 +249,26 @@ def _has_pymupdf():
 @unittest.skipUnless(_has_web_engine() and _has_pymupdf(), "Qt WebEngine ou PyMuPDF indisponivel")
 class PrintedBookTests(unittest.TestCase):
     def test_exercise_is_not_split_across_pages(self):
+        # Caminho real da exportacao PDF (write_pdf_file), com o Chromium do Qt
+        # no lugar do Playwright. Nesta ordem, o exercicio comeca perto do fim
+        # de uma pagina A4.
+        import subprocess
+        import sys
+
         import fitz
 
-        # Nesta ordem, o exercicio comeca perto do fim de uma pagina A4.
+        def chromium(html_path, pdf_path):
+            subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "pdf", html_path, pdf_path],
+                           check=True, capture_output=True, timeout=120)
+
         with tempfile.TemporaryDirectory() as directory:
+            text = "".join(
+                open(os.path.join(TESTS_DIR, "corpus", name + ".pgn"), encoding="utf-8").read() + "\n\n"
+                for name in ("19_opera_comentada", "03_variantes_aninhadas", "11_exercicio")
+            )
+            result = app.convert_pgn(text, output_dir=directory, exercise_mode="both")
             pdf_path = os.path.join(directory, "livro.pdf")
-            _book_in_chromium(directory, ("19_opera_comentada", "03_variantes_aninhadas", "11_exercicio"),
-                              "classic", "pdf", pdf_path)
+            app.write_pdf_file(pdf_path, result, renderer=chromium)
             with fitz.open(pdf_path) as document:
                 pages = [page.get_text() for page in document]
         title_page = next(i for i, text in enumerate(pages) if "Exercício 1" in text)

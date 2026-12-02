@@ -6,10 +6,10 @@ from pathlib import Path
 
 try:
     from . import chess_diagrams
-    from .html_export import build_css, ensure_diagram_font_css, gerar_html_final
+    from .html_export import build_css, finalize_css, gerar_html_final
 except ImportError:
     import chess_diagrams
-    from html_export import build_css, ensure_diagram_font_css, gerar_html_final
+    from html_export import build_css, finalize_css, gerar_html_final
 
 
 def _copy_pdf_support_files(conversion_result, output_dir):
@@ -41,7 +41,9 @@ def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, title="L
         diagram_style=conversion_result.diagram_style,
         font_href=font_href,
     )
-    css_text = ensure_diagram_font_css(css_text, conversion_result.diagram_style)
+    # Mesmo CSS do HTML e do EPUB: fontes de diagrama e regras de layout
+    # (sem elas o exercicio se partia entre paginas).
+    css_text = finalize_css(css_text, conversion_result.diagram_style)
 
     with open(os.path.join(output_dir, "style.css"), "w", encoding="utf-8") as file_obj:
         file_obj.write(css_text)
