@@ -67,7 +67,7 @@ def measure_theme():
 
     window = _window()
     _process(window, 50)
-    window.left_tabs.setCurrentIndex(1)
+    window.focus_preview()  # previa ao lado da fonte (G2 2.3)
     window.refresh_html_viewer_now()
     ui_snapshot._wait(signal=window.html_view.loadFinished, timeout_ms=15000)
     combo = window.css_preset_combo

@@ -5,12 +5,25 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import webbrowser
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat, QTextCursor, QTextFormat
+from PySide6.QtGui import (
+    QAction,
+    QDesktopServices,
+    QColor,
+    QFont,
+    QFontDatabase,
+    QKeySequence,
+    QPalette,
+    QSyntaxHighlighter,
+    QTextCharFormat,
+    QTextCursor,
+    QTextFormat,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -19,20 +32,28 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFormLayout,
+    QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
+    QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -44,7 +65,7 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from .game_html import INLINE_COMMENT_MAX
     from .html_export import replace_cover_html
-    from . import settings_schema, theme_presets
+    from . import settings_schema, theme_presets, ui_actions, ui_theme
     from .models import BookInfo
     from .ui_messages import parse_progress, plural, result_message, status_text
     from .worker import BackgroundWorker
@@ -55,6 +76,8 @@ except ImportError:
     from html_export import replace_cover_html
     import settings_schema
     import theme_presets
+    import ui_actions
+    import ui_theme
     from models import BookInfo
     from ui_messages import parse_progress, plural, result_message, status_text
     from worker import BackgroundWorker
@@ -243,9 +266,27 @@ class ClickAwarePlainTextEdit(QPlainTextEdit):
 
 
 class MainWindow(QMainWindow):
-    """Janela principal com guarda de fechamento (UI-RF-06): close_guard() False cancela."""
+    """Janela principal: guarda de fechamento (UI-RF-06), largura (faixas da §4.2) e
+    arquivos soltos sobre ela (UI-RF-10)."""
 
     close_guard = None
+    resize_hook = None
+    drop_hook = None
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.resize_hook is not None:
+            self.resize_hook(event.size().width())
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        if paths and self.drop_hook is not None:
+            self.drop_hook(paths)
+            event.acceptProposedAction()
 
     def closeEvent(self, event):
         if self.close_guard is not None and not self.close_guard():
@@ -255,6 +296,56 @@ class MainWindow(QMainWindow):
 
 
 APP_TITLE = "PGN → Livro de Xadrez"
+CODE_FONT_FAMILIES = ("Cascadia Mono", "Consolas")
+
+
+def code_font(point_size=10):
+    """Fonte dos editores (A12, §5.2): Cascadia Mono, Consolas ou a monoespacada do sistema."""
+    families = set(QFontDatabase.families())
+    for family in CODE_FONT_FAMILIES:
+        if family in families:
+            return QFont(family, point_size)
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    font.setPointSize(point_size)
+    return font
+
+
+def set_variant(widget, variant):
+    """Variante visual (primary, danger, chip) lida pela folha de estilo; repolir aplica na hora."""
+    widget.setProperty("variant", variant)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
+def build_stylesheet(scheme=None):
+    """Folha unica da janela: so as variantes; o resto vem do estilo do sistema (P5)."""
+    colors = scheme or ui_theme.LIGHT
+    return (
+        f'QToolButton[variant="primary"] {{ background: {colors["accent.bg"]}; color: {colors["accent.fg"]};'
+        f' font-weight: 600; border-radius: 6px; padding: 5px 14px; }}'
+        f'QToolButton[variant="primary"]:hover {{ background: {colors["accent.bg"]}; }}'
+        f'QToolButton[variant="primary"]:focus {{ outline: none; border: 2px solid {colors["focus.gap"]}; }}'
+        f'QToolButton[variant="danger"] {{ background: {colors["danger.bg"]}; color: {colors["danger.fg"]};'
+        f' font-weight: 600; border: 1px solid {colors["danger.fg"]}; border-radius: 6px; padding: 4px 13px; }}'
+        f'QToolButton[variant="chip"] {{ background: {colors["accent.subtle"]}; color: {colors["text.primary"]};'
+        f' border: 1px solid {colors["border.control"]}; border-radius: 6px; padding: 3px 10px; }}'
+    )
+
+
+class PgnEditor(QPlainTextEdit):
+    """Editor do PGN: arquivo solto sobre ele abre o arquivo, em vez de colar o caminho."""
+
+    files_dropped = None
+
+    def canInsertFromMimeData(self, source):
+        return source.hasUrls() or super().canInsertFromMimeData(source)
+
+    def insertFromMimeData(self, source):
+        paths = [url.toLocalFile() for url in source.urls() if url.isLocalFile()] if source.hasUrls() else []
+        if paths and self.files_dropped is not None:
+            self.files_dropped(paths)
+            return
+        super().insertFromMimeData(source)
 
 
 def _utf16_len(text):
@@ -273,7 +364,8 @@ class App:
         self._css_baseline = ""  # ultimo CSS posto pelo programa (tema ou livro gerado)
         self._css_exported = None  # CSS gravado na ultima exportacao HTML
         self._cancel_requested = False
-        self.window.resize(1450, 920)
+        self.window.setStyleSheet(build_stylesheet())
+        self._initial_size()
         self.project_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         self.settings_path = get_settings_path()
 
@@ -303,10 +395,12 @@ class App:
         self.selected_game_indexes = None
         self.diagram_style_options = dict(self.backend.chess_diagrams.get_diagram_style_options())
         self.exercise_mode_options = {
-            "Livro completo": "book",
-            "Somente exercícios": "exercises",
-            "Livro + exercícios": "both",
+            "Partidas comentadas": "book",
+            "Só exercícios": "exercises",
+            "Partidas e exercícios": "both",
         }
+        self.last_export_path = None
+        self._busy_since = 0.0
         self.user_settings = settings_schema.load(self.load_user_settings())
         self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
@@ -333,268 +427,446 @@ class App:
         self.txt_css.textChanged.connect(self.update_title)
         self.qt_app.aboutToQuit.connect(self.close_session)
 
+    # ------------------------------------------------------------ montagem da janela (G1 1.11, G2 2.3)
+
+    # id da acao (ui_actions) -> metodo
+    ACTION_HANDLERS = {
+        "open_pgn": "abrir",
+        "save_pgn": "salvar_pgn",
+        "save_pgn_as": "salvar_pgn_como",
+        "export_html": "salvar_html",
+        "export_epub": "salvar_epub",
+        "export_docx": "salvar_docx",
+        "export_pdf": "salvar_pdf",
+        "open_browser": "preview",
+        "open_last_folder": "open_last_export_folder",
+        "quit": "quit_window",
+        "find": "find_in_editor",
+        "go_to_line": "go_to_line",
+        "focus_book": "focus_book_panel",
+        "focus_source": "focus_source",
+        "focus_preview": "focus_preview",
+        "toggle_wrap": "toggle_wrap",
+        "generate": "on_generate",
+        "cancel": "on_cancel_action",
+        "validate": "validar_pgn",
+        "choose_games": "selecionar_partidas",
+        "insert_diagram": "gerar_diagrama_no_html",
+        "cover": "open_cover_editor",
+        "clear_temp": "limpar_cache_diagramas",
+        "shortcuts_help": "show_shortcuts",
+        "about": "show_about",
+    }
+    # separador antes destas acoes no menu
+    MENU_SEPARATORS = {"export_html", "open_browser", "quit", "toggle_wrap", "validate", "cover"}
+
     def _build_ui(self):
-        central = QWidget()
-        self.window.setCentralWidget(central)
-        root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+        self._build_actions()
+        self._build_menus()
+        self._build_toolbar()
+        self._build_status_bar()
 
-        top = QWidget()
-        top.setStyleSheet("background:#2c3e50; color:#ecf0f1;")
-        top_layout = QVBoxLayout(top)
-        top_layout.setContentsMargins(24, 20, 24, 16)
-        top_layout.setSpacing(10)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setObjectName("main_splitter")
+        self.splitter.setChildrenCollapsible(False)
+        self.window.setCentralWidget(self.splitter)
 
-        button_row = QHBoxLayout()
-        button_row.addStretch(1)
-        button_row.setSpacing(10)
-        buttons = [
-            ("Abrir PGN", self.abrir, "#3498db"),
-            ("Validar PGN", self.validar_pgn, "#607d8b"),
-            ("Selecionar Partidas", self.selecionar_partidas, "#546e7a"),
-            ("Processar PGN", self.iniciar_processamento, "#27ae60"),
-            ("Limpar Cache", self.limpar_cache_diagramas, "#795548"),
-            ("Ver no Navegador", self.preview, "#e67e22"),
-            ("SALVAR HTML", self.salvar_html, "#9b59b6"),
-        ]
-        if self.backend.HAS_EPUB:
-            buttons.append(("Salvar EPUB", self.salvar_epub, "#1abc9c"))
-        buttons.append(("Salvar DOCX", self.salvar_docx, "#8e6e53"))
-        buttons.append(("Salvar PDF", self.salvar_pdf, "#455a64"))
-        for text, callback, color in buttons:
-            button = self._make_button(text, callback, color)
-            self.action_buttons.append(button)
-            button_row.addWidget(button)
-        self.cancel_button = self._make_button("Cancelar", self.cancelar_processamento, "#c0392b")
+        self.book_panel = self._build_book_panel()
+        self.splitter.addWidget(self.book_panel)
+        self.left_tabs = QTabWidget()
+        self.left_tabs.setDocumentMode(True)
+        self.splitter.addWidget(self.left_tabs)
+        self._build_tabs()
+        self._build_preview_panel()
+        self.splitter.addWidget(self.viewer_tab)
+        self.preview_placement = "side"
+        for index, stretch in enumerate((0, 1, 1)):
+            self.splitter.setStretchFactor(index, stretch)
+        self.splitter.setSizes([280, 560, 610])
+        self.left_tabs.currentChanged.connect(self.on_left_tab_changed)
+
+        insert = self.actions["insert_diagram"]
+        for widget in (self.txt_html, self.viewer_tab):
+            widget.addAction(insert)
+        self.window.resize_hook = self.on_window_resized
+        self.window.drop_hook = self.open_dropped
+        self.window.setAcceptDrops(True)
+        self.apply_user_settings(self.user_settings)
+
+    def _build_actions(self):
+        self.actions = {}
+        for spec in ui_actions.ACTIONS:
+            action = QAction(spec.text, self.window)
+            action.setObjectName(f"action_{spec.id}")
+            if spec.shortcuts:
+                action.setShortcuts([QKeySequence(key) for key in spec.shortcuts])
+            action.setToolTip(ui_actions.tooltip(spec))
+            action.setStatusTip(ui_actions.tooltip(spec))
+            action.setCheckable(spec.checkable)
+            if spec.context == "html":
+                action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            else:
+                self.window.addAction(action)  # atalho vale com qualquer widget da janela em foco
+            handler = getattr(self, self.ACTION_HANDLERS[spec.id])
+            action.triggered.connect(lambda _checked=False, run=handler: run())
+            self.actions[spec.id] = action
+        # Acoes desligadas enquanto ha trabalho; Cancelar so liga durante o trabalho.
+        self.action_buttons = [self.actions[spec.id] for spec in ui_actions.ACTIONS if spec.idle_only]
+        self.cancel_button = self.actions["cancel"]
         self.cancel_button.setEnabled(False)
-        button_row.addWidget(self.cancel_button)
-        button_row.addStretch(1)
-        top_layout.addLayout(button_row)
 
+    def _build_menus(self):
+        bar = self.window.menuBar()
+        menus = {key: bar.addMenu(title) for key, title in ui_actions.MENUS}
+        for spec in ui_actions.ACTIONS:
+            menu = menus[spec.menu]
+            if spec.id in self.MENU_SEPARATORS:
+                menu.addSeparator()
+            menu.addAction(self.actions[spec.id])
+            if spec.id == "open_pgn":
+                self.recent_menu = menu.addMenu("Abr&ir recente")
+                self.recent_menu.aboutToShow.connect(self.populate_recent_menu)
+        self.menus = menus
+
+    def populate_recent_menu(self):
+        self.recent_menu.clear()
+        self.recent_files = settings_schema.existing_recent(self.recent_files, os.path.isfile)
+        if not self.recent_files:
+            empty = self.recent_menu.addAction("Nenhum arquivo recente")
+            empty.setEnabled(False)
+            return
+        for number, path in enumerate(self.recent_files, start=1):
+            action = self.recent_menu.addAction(f"&{number} {os.path.basename(path)}")
+            action.setToolTip(path)
+            action.triggered.connect(lambda _checked=False, p=path: self.open_pgn_path(p))
+
+    def _build_toolbar(self):
+        toolbar = QToolBar("Ações", self.window)
+        toolbar.setObjectName("main_toolbar")
+        toolbar.setMovable(False)
+        toolbar.setFloatable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.window.addToolBar(toolbar)
+        self.toolbar = toolbar
+        toolbar.addAction(self.actions["open_pgn"])
+        # Gerar e Cancelar ocupam o mesmo lugar (UI-RF-02): botoes proprios da barra, para o
+        # menu continuar mostrando os dois.
+        self.toolbar_generate = QAction("Gerar livro", self.window)
+        self.toolbar_generate.setToolTip(self.actions["generate"].toolTip())
+        self.toolbar_generate.triggered.connect(self.on_generate)
+        self.toolbar_cancel = QAction("Cancelar", self.window)
+        self.toolbar_cancel.setToolTip(self.actions["cancel"].toolTip())
+        self.toolbar_cancel.triggered.connect(self.on_cancel_action)
+        toolbar.addAction(self.toolbar_generate)
+        toolbar.addAction(self.toolbar_cancel)
+        self.toolbar_cancel.setVisible(False)
+        set_variant(toolbar.widgetForAction(self.toolbar_generate), "primary")
+        set_variant(toolbar.widgetForAction(self.toolbar_cancel), "danger")
+        toolbar.addSeparator()
+
+        self.export_menu = QMenu("Exportar", self.window)
+        for action_id in ("export_html", "export_epub", "export_docx", "export_pdf"):
+            self.export_menu.addAction(self.actions[action_id])
+        self.export_button = QToolButton()
+        self.export_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.export_button.setMenu(self.export_menu)
+        self.export_button.setDefaultAction(self.actions["export_pdf"])
+        self.export_button.setAccessibleName("Exportar")
+        toolbar.addWidget(self.export_button)
+        toolbar.addAction(self.actions["open_browser"])
+
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        toolbar.addWidget(spacer)
+        self.games_chip = QToolButton()
+        self.games_chip.setText("Partidas: todas")
+        self.games_chip.setToolTip("Escolher as partidas que entram no livro")
+        self.games_chip.clicked.connect(self.selecionar_partidas)
+        set_variant(self.games_chip, "chip")
+        toolbar.addWidget(self.games_chip)
+        for button in toolbar.findChildren(QToolButton):
+            if button.objectName() == "qt_toolbar_ext_button":
+                button.setAccessibleName("Mais ações")
+                button.setToolTip("Mais ações")
+
+    def _build_status_bar(self):
+        bar = self.window.statusBar()
+        self.status_lbl = QLabel("Abra, cole ou arraste um PGN para começar.")
+        self.status_lbl.setAccessibleName("Status")
+        bar.addWidget(self.status_lbl, 1)
+        self.open_folder_button = QPushButton("Abrir pasta")
+        self.open_folder_button.setFlat(True)
+        self.open_folder_button.setToolTip("Abrir a pasta do último arquivo exportado")
+        self.open_folder_button.clicked.connect(self.open_last_export_folder)
+        self.open_folder_button.hide()
+        bar.addPermanentWidget(self.open_folder_button)
         self.progress_bar = QProgressBar()
         self.progress_bar.setTextVisible(False)
-        self.progress_bar.setRange(0, 1)
-        self.progress_bar.setValue(0)
-        top_layout.addWidget(self.progress_bar)
+        self.progress_bar.setMaximumWidth(220)
+        self.progress_bar.setAccessibleName("Progresso")
+        self.progress_bar.hide()  # ociosa ela nao aparece (A06)
+        bar.addPermanentWidget(self.progress_bar)
 
-        self.status_lbl = QLabel("Abra, cole ou arraste um PGN para começar.")
-        self.status_lbl.setStyleSheet("color:#bdc3c7;")
-        self.status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        top_layout.addWidget(self.status_lbl)
+    def _section_label(self, text):
+        label = QLabel(text)
+        font = label.font()
+        font.setBold(True)
+        label.setFont(font)
+        label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        return label
 
-        options_row = QHBoxLayout()
-        options_row.addStretch(1)
-        diagram_label = QLabel("Diagramas:")
-        diagram_label.setStyleSheet("font-weight:600;")
-        options_row.addWidget(diagram_label)
-        self.diagram_style_combo = QComboBox()
-        for label_text, style_value in self.diagram_style_options.items():
-            self.diagram_style_combo.addItem(label_text, style_value)
-        self.diagram_style_combo.setMinimumWidth(180)
-        self.diagram_style_combo.currentIndexChanged.connect(self.on_diagram_style_changed)
-        self.diagram_style_combo.currentIndexChanged.connect(self.save_user_settings)
-        options_row.addWidget(self.diagram_style_combo)
-        theme_label = QLabel("Tema:")
-        theme_label.setStyleSheet("font-weight:600;")
-        options_row.addWidget(theme_label)
+    def _form(self, layout, title):
+        layout.addWidget(self._section_label(title))
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setVerticalSpacing(4)
+        layout.addLayout(form)
+        return form
+
+    def _build_book_panel(self):
+        """Opcoes do livro num painel lateral (UI-RF-11): rotulo acima do campo, mnemonicos."""
+        settings = self.user_settings
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
+
+        form = self._form(layout, "Dados do livro")
+        self.book_title_edit = QLineEdit(settings.get("book_title") or DEFAULT_BOOK_TITLE)
+        self.book_title_edit.editingFinished.connect(self.save_user_settings)
+        form.addRow("&Título", self.book_title_edit)
+        self.book_author_edit = QLineEdit(settings.get("book_author") or "")
+        self.book_author_edit.setPlaceholderText("Opcional")
+        self.book_author_edit.editingFinished.connect(self.save_user_settings)
+        form.addRow("Aut&or", self.book_author_edit)
+        self.book_footer_edit = QLineEdit(settings.get("book_footer") or "")
+        self.book_footer_edit.setPlaceholderText("Texto no fim do livro")
+        self.book_footer_edit.editingFinished.connect(self.save_user_settings)
+        form.addRow("&Rodapé", self.book_footer_edit)
+        self.inline_limit_spin = QSpinBox()
+        self.inline_limit_spin.setRange(0, 1000)
+        self.inline_limit_spin.setSuffix(" caracteres")
+        self.inline_limit_spin.setSpecialValueText("nunca")
+        self.inline_limit_spin.setValue(int(settings.get("inline_comment_max", INLINE_COMMENT_MAX)))
+        self.inline_limit_spin.setToolTip("Comentários até este tamanho ficam no parágrafo dos lances")
+        self.inline_limit_spin.valueChanged.connect(self.save_user_settings)
+        form.addRow("Co&mentário curto na mesma linha até", self.inline_limit_spin)
+        cover_row = QWidget()
+        cover_layout = QHBoxLayout(cover_row)
+        cover_layout.setContentsMargins(0, 0, 0, 0)
+        self.cover_button = QPushButton("Ca&pa do livro…")
+        self.cover_button.setToolTip("Criar ou editar a capa do livro (título e autor obrigatórios)")
+        self.cover_button.clicked.connect(self.open_cover_editor)
+        cover_layout.addWidget(self.cover_button)
+        self.cover_status_lbl = QLabel()
+        cover_layout.addWidget(self.cover_status_lbl, 1)
+        form.addRow(cover_row)
+        self.update_cover_status()
+
+        form = self._form(layout, "Aparência")
         # Tema e estilo dos comentarios sao dois eixos (1.8, UI-RF-11); css_preset_combo e o tema.
         self.css_preset_combo = QComboBox()
         for preset_value, label_text in theme_presets.THEMES:
             self.css_preset_combo.addItem(label_text, preset_value)
-        self.css_preset_combo.setMinimumWidth(160)
         self.css_preset_combo.currentIndexChanged.connect(self.on_css_preset_changed)
-        options_row.addWidget(self.css_preset_combo)
-        comments_label = QLabel("Comentários:")
-        comments_label.setStyleSheet("font-weight:600;")
-        options_row.addWidget(comments_label)
+        form.addRow("Tema &do livro", self.css_preset_combo)
         self.comments_combo = QComboBox()
         for style_value, label_text in theme_presets.COMMENT_STYLES:
             self.comments_combo.addItem(label_text, style_value)
         self.comments_combo.currentIndexChanged.connect(self.on_comments_changed)
-        options_row.addWidget(self.comments_combo)
-        exercise_label = QLabel("Exercícios:")
-        exercise_label.setStyleSheet("font-weight:600;")
-        options_row.addWidget(exercise_label)
+        form.addRow("E&stilo dos comentários", self.comments_combo)
+        self.diagram_style_combo = QComboBox()
+        for label_text, style_value in self.diagram_style_options.items():
+            self.diagram_style_combo.addItem(label_text, style_value)
+        self.diagram_style_combo.currentIndexChanged.connect(self.on_diagram_style_changed)
+        self.diagram_style_combo.currentIndexChanged.connect(self.save_user_settings)
+        form.addRow("Dia&gramas", self.diagram_style_combo)
+
+        form = self._form(layout, "Conteúdo e análise")
         self.exercise_mode_combo = QComboBox()
         for label_text, mode_value in self.exercise_mode_options.items():
             self.exercise_mode_combo.addItem(label_text, mode_value)
-        self.exercise_mode_combo.setMinimumWidth(160)
         self.exercise_mode_combo.currentIndexChanged.connect(self.save_user_settings)
-        options_row.addWidget(self.exercise_mode_combo)
-        title_label = QLabel("Título:")
-        title_label.setStyleSheet("font-weight:600;")
-        options_row.addWidget(title_label)
-        self.book_title_edit = QLineEdit(self.user_settings.get("book_title") or DEFAULT_BOOK_TITLE)
-        self.book_title_edit.setMinimumWidth(200)
-        self.book_title_edit.editingFinished.connect(self.save_user_settings)
-        options_row.addWidget(self.book_title_edit)
-        options_row.addStretch(1)
-        top_layout.addLayout(options_row)
-        top_layout.addLayout(self._build_book_row())
-
-        engine_row = QHBoxLayout()
-        engine_row.addStretch(1)
-        self.engine_enabled_checkbox = QCheckBox("Análise Stockfish")
-        self.engine_enabled_checkbox.setChecked(bool(self.user_settings.get("engine_enabled", False)))
+        form.addRow("&Conteúdo", self.exercise_mode_combo)
+        self.engine_enabled_checkbox = QCheckBox("Usar a&nálise com motor")
+        self.engine_enabled_checkbox.setChecked(bool(settings.get("engine_enabled", False)))
         self.engine_enabled_checkbox.toggled.connect(self.save_user_settings)
-        engine_row.addWidget(self.engine_enabled_checkbox)
-        self.engine_path_edit = QLineEdit()
-        self.engine_path_edit.setPlaceholderText("Caminho do stockfish.exe")
-        self.engine_path_edit.setText(self.user_settings.get("engine_path", ""))
-        self.engine_path_edit.setMinimumWidth(340)
+        self.engine_enabled_checkbox.toggled.connect(self.validate_engine_path)
+        form.addRow(self.engine_enabled_checkbox)
+        engine_row = QWidget()
+        engine_layout = QHBoxLayout(engine_row)
+        engine_layout.setContentsMargins(0, 0, 0, 0)
+        self.engine_path_edit = QLineEdit(settings.get("engine_path", ""))
+        self.engine_path_edit.setPlaceholderText("stockfish.exe")
+        self.engine_path_edit.setAccessibleName("Executável do motor")  # rotulo da linha nomeia o grupo
         self.engine_path_edit.editingFinished.connect(self.save_user_settings)
-        engine_row.addWidget(self.engine_path_edit)
-        engine_browse_button = QPushButton("Escolher")
+        self.engine_path_edit.editingFinished.connect(self.validate_engine_path)
+        engine_layout.addWidget(self.engine_path_edit, 1)
+        engine_browse_button = QPushButton("Escol&her…")
+        engine_browse_button.setAccessibleName("Escolher o executável do motor")
         engine_browse_button.clicked.connect(self.choose_engine_path)
-        engine_row.addWidget(engine_browse_button)
-        engine_row.addWidget(QLabel("Profundidade:"))
+        engine_layout.addWidget(engine_browse_button)
+        engine_label = QLabel("E&xecutável do motor")
+        engine_label.setBuddy(self.engine_path_edit)
+        form.addRow(engine_label, engine_row)
+        self.engine_error_lbl = QLabel()
+        self.engine_error_lbl.setWordWrap(True)
+        self.engine_error_lbl.setForegroundRole(QPalette.ColorRole.BrightText)
+        self.engine_error_lbl.hide()
+        form.addRow(self.engine_error_lbl)
         self.engine_depth_spin = QSpinBox()
         self.engine_depth_spin.setRange(1, 30)
-        self.engine_depth_spin.setValue(int(self.user_settings.get("engine_depth", 12) or 12))
+        self.engine_depth_spin.setValue(int(settings.get("engine_depth", 12) or 12))
         self.engine_depth_spin.valueChanged.connect(self.save_user_settings)
-        engine_row.addWidget(self.engine_depth_spin)
-        engine_row.addStretch(1)
-        top_layout.addLayout(engine_row)
-        root_layout.addWidget(top)
+        form.addRow("Profund&idade (1 a 30)", self.engine_depth_spin)
+        layout.addStretch(1)
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.setChildrenCollapsible(False)
-        root_layout.addWidget(self.splitter, 1)
+        scroll = QScrollArea()
+        scroll.setObjectName("book_panel")
+        scroll.setWidget(panel)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setMinimumWidth(240)
+        scroll.setMaximumWidth(380)
+        self.validate_engine_path()
+        return scroll
 
-        self.left_tabs = QTabWidget()
-        self.splitter.addWidget(self.left_tabs)
-
-        self._build_tabs()
-        self._build_tabs_corner_actions()
-        self._build_html_panel()
-        self.left_tabs.currentChanged.connect(self.on_left_tab_changed)
-        self.splitter.setSizes([640, 810])
-        self.apply_user_settings(self.user_settings)
+    def _editor_bar(self, *buttons):
+        bar = QHBoxLayout()
+        bar.setContentsMargins(0, 0, 0, 0)
+        for button in buttons:
+            bar.addWidget(button)
+        bar.addStretch(1)
+        return bar
 
     def _build_tabs(self):
         pgn_tab = QWidget()
         pgn_layout = QVBoxLayout(pgn_tab)
-        pgn_layout.setContentsMargins(12, 12, 12, 12)
+        pgn_layout.setContentsMargins(8, 8, 8, 8)
         pgn_layout.setSpacing(6)
-        pgn_layout.addWidget(self._make_section_label("Cole ou abra o PGN aqui"))
-        self.txt_pgn = self._make_editor("Consolas", 11)
+        self.txt_pgn = self._make_editor(editor_class=PgnEditor)
+        self.txt_pgn.files_dropped = self.open_dropped
+        self.txt_pgn.setPlaceholderText("Abra, cole ou arraste um arquivo .pgn para cá.")
+        self.txt_pgn.setTabChangesFocus(True)  # sem armadilha de foco (2.1.2)
+        self.txt_pgn.setAccessibleName("Editor do PGN")
         pgn_layout.addWidget(self.txt_pgn, 1)
         self.left_tabs.addTab(pgn_tab, "PGN")
 
+        html_tab = QWidget()
+        html_layout = QVBoxLayout(html_tab)
+        html_layout.setContentsMargins(8, 8, 8, 8)
+        html_layout.setSpacing(6)
+        self.insert_diagram_button = QToolButton()
+        self.insert_diagram_button.setDefaultAction(self.actions["insert_diagram"])
+        html_layout.addLayout(self._editor_bar(self.insert_diagram_button))
+        self.txt_html = self._make_editor(editor_class=ClickAwarePlainTextEdit)
+        self.txt_html.setAccessibleName("Editor do HTML")
+        self.txt_html.setAccessibleDescription("Tab insere tabulação. Ctrl+2 ou Ctrl+3 sai do editor.")
+        self.txt_html.textChanged.connect(self.on_html_modified)
+        self.txt_html.leftClicked.connect(self.on_html_editor_clicked)
+        self.html_highlighter = HtmlEditorHighlighter(self.txt_html.document())
+        html_layout.addWidget(self.txt_html, 1)
+        self.left_tabs.addTab(html_tab, "HTML")
+
+        css_tab = QWidget()
+        css_layout = QVBoxLayout(css_tab)
+        css_layout.setContentsMargins(8, 8, 8, 8)
+        css_layout.setSpacing(6)
+        load_button = QPushButton("Abrir CSS…")
+        load_button.clicked.connect(self.load_css_file)
+        save_button = QPushButton("Salvar CSS…")
+        save_button.clicked.connect(self.save_css_file)
+        restore_button = QPushButton("Restaurar o tema")
+        restore_button.setToolTip("Voltar ao CSS do tema e do estilo de comentários escolhidos")
+        restore_button.clicked.connect(self.restore_theme_css)
+        css_layout.addLayout(self._editor_bar(load_button, save_button, restore_button))
+        self.txt_css = self._make_editor()
+        self.txt_css.setAccessibleName("Editor do CSS")
+        self.txt_css.setAccessibleDescription("Tab insere tabulação. Ctrl+2 ou Ctrl+3 sai do editor.")
+        self.txt_css.textChanged.connect(self.on_css_modified)
+        css_layout.addWidget(self.txt_css, 1)
+        self.left_tabs.addTab(css_tab, "CSS")
+
+    def _build_preview_panel(self):
         self.viewer_tab = QWidget()
+        self.viewer_tab.setObjectName("preview_panel")
         viewer_layout = QVBoxLayout(self.viewer_tab)
-        viewer_layout.setContentsMargins(12, 12, 12, 12)
+        viewer_layout.setContentsMargins(8, 8, 8, 8)
         viewer_layout.setSpacing(6)
-        viewer_top = QHBoxLayout()
-        viewer_top.addWidget(self._make_section_label("HTML Viewer"))
-        viewer_top.addStretch(1)
-        viewer_top.addWidget(QLabel("Partida:"))
+
+        first_row = QHBoxLayout()
+        first_row.addWidget(self._section_label("Prévia"))
+        go_label = QLabel("Ir para")
+        first_row.addWidget(go_label)
         self.game_nav_combo = QComboBox()
-        self.game_nav_combo.setMinimumWidth(210)
+        self.game_nav_combo.setMinimumWidth(140)
+        self.game_nav_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.game_nav_combo.setMinimumContentsLength(14)
         self.game_nav_combo.addItem("Todas", "")
         self.game_nav_combo.currentIndexChanged.connect(self.on_game_nav_changed)
-        viewer_top.addWidget(self.game_nav_combo)
-        viewer_top.addWidget(QLabel("Modo:"))
+        go_label.setBuddy(self.game_nav_combo)
+        first_row.addWidget(self.game_nav_combo, 1)
+        viewer_layout.addLayout(first_row)
+
+        second_row = QHBoxLayout()
+        mode_label = QLabel("Simular")
+        second_row.addWidget(mode_label)
         self.viewer_mode_combo = QComboBox()
-        self.viewer_mode_combo.addItem("Normal", "normal")
-        self.viewer_mode_combo.addItem("A4", "a4")
-        self.viewer_mode_combo.addItem("E-reader", "ereader")
+        self.viewer_mode_combo.addItem("Navegador", "normal")
+        self.viewer_mode_combo.addItem("Folha A4", "a4")
+        self.viewer_mode_combo.addItem("Tela estreita", "ereader")
         self.viewer_mode_combo.currentIndexChanged.connect(self.on_viewer_mode_changed)
         self.viewer_mode_combo.currentIndexChanged.connect(self.save_user_settings)
-        viewer_top.addWidget(self.viewer_mode_combo)
-        viewer_top.addWidget(QLabel("Zoom:"))
+        mode_label.setBuddy(self.viewer_mode_combo)
+        second_row.addWidget(self.viewer_mode_combo)
+        zoom_label = QLabel("Zoom")
+        second_row.addWidget(zoom_label)
         self.viewer_zoom_combo = QComboBox()
         for label, factor in (("75%", 0.75), ("100%", 1.0), ("125%", 1.25), ("150%", 1.5), ("200%", 2.0)):
             self.viewer_zoom_combo.addItem(label, factor)
         self.viewer_zoom_combo.setCurrentIndex(1)
         self.viewer_zoom_combo.currentIndexChanged.connect(self.on_viewer_zoom_changed)
         self.viewer_zoom_combo.currentIndexChanged.connect(self.save_user_settings)
-        viewer_top.addWidget(self.viewer_zoom_combo)
-        self.auto_viewer_checkbox = QCheckBox("Auto")
+        zoom_label.setBuddy(self.viewer_zoom_combo)
+        second_row.addWidget(self.viewer_zoom_combo)
+        self.auto_viewer_checkbox = QCheckBox("Automático")
+        self.auto_viewer_checkbox.setToolTip("Atualizar a prévia a cada mudança")
         self.auto_viewer_checkbox.setChecked(True)
         self.auto_viewer_checkbox.toggled.connect(self.on_auto_viewer_toggle)
         self.auto_viewer_checkbox.toggled.connect(self.save_user_settings)
-        viewer_top.addWidget(self.auto_viewer_checkbox)
-        refresh_button = QPushButton("Atualizar Viewer")
+        second_row.addWidget(self.auto_viewer_checkbox)
+        second_row.addStretch(1)
+        refresh_button = QPushButton("Atualizar")
+        refresh_button.setToolTip("Atualizar a prévia agora")
         refresh_button.clicked.connect(self.refresh_html_viewer_now)
-        viewer_top.addWidget(refresh_button)
-        self.full_viewer_button = QPushButton("Documento completo")
-        self.full_viewer_button.clicked.connect(self.refresh_full_html_viewer)
-        viewer_top.addWidget(self.full_viewer_button)
-        viewer_layout.addLayout(viewer_top)
+        second_row.addWidget(refresh_button)
+        viewer_layout.addLayout(second_row)
+
+        status_row = QHBoxLayout()
         self.viewer_status = QLabel("Preview aguardando HTML...")
-        self.viewer_status.setStyleSheet("color:#666;")
-        viewer_layout.addWidget(self.viewer_status)
+        self.viewer_status.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self.viewer_status.setWordWrap(True)
+        status_row.addWidget(self.viewer_status, 1)
+        self.full_viewer_button = QPushButton("Carregar o documento inteiro")
+        self.full_viewer_button.clicked.connect(self.refresh_full_html_viewer)
+        self.full_viewer_button.hide()  # so com a previa parcial (UI-RF-12)
+        status_row.addWidget(self.full_viewer_button)
+        viewer_layout.addLayout(status_row)
+
         self.html_view = ClickAwareWebEngineView(self.on_html_viewer_line_click)
+        self.html_view.setAccessibleName("Prévia do livro")
         self.html_view.loadFinished.connect(self.on_html_viewer_load_finished)
         viewer_layout.addWidget(self.html_view, 1)
-        self.left_tabs.addTab(self.viewer_tab, "HTML Viewer")
-
-        css_tab = QWidget()
-        css_layout = QVBoxLayout(css_tab)
-        css_layout.setContentsMargins(12, 12, 12, 12)
-        css_layout.setSpacing(6)
-        css_top = QHBoxLayout()
-        css_top.addWidget(self._make_section_label("CSS"))
-        css_top.addStretch(1)
-        load_button = QPushButton("Carregar CSS")
-        load_button.clicked.connect(self.load_css_file)
-        css_top.addWidget(load_button)
-        save_button = QPushButton("Salvar CSS")
-        save_button.clicked.connect(self.save_css_file)
-        css_top.addWidget(save_button)
-        css_layout.addLayout(css_top)
-        self.txt_css = self._make_editor("Consolas", 10)
-        self.txt_css.textChanged.connect(self.on_css_modified)
-        css_layout.addWidget(self.txt_css, 1)
-        self.left_tabs.addTab(css_tab, "CSS")
-
-    def _build_tabs_corner_actions(self):
-        self.generate_diagram_tab_button = QPushButton("Gerar Diagrama")
-        self.generate_diagram_tab_button.setToolTip(
-            "Insere um diagrama no HTML gerado usando a posição do cursor."
-        )
-        self.generate_diagram_tab_button.clicked.connect(self.gerar_diagrama_no_html)
-        self.left_tabs.setCornerWidget(
-            self.generate_diagram_tab_button,
-            Qt.Corner.TopRightCorner,
-        )
-
-    def _build_html_panel(self):
-        right_panel = QWidget()
-        right_layout = QVBoxLayout(right_panel)
-        right_layout.setContentsMargins(12, 12, 12, 12)
-        right_layout.setSpacing(6)
-        right_layout.addWidget(self._make_section_label("HTML gerado"))
-        self.txt_html = self._make_editor("Georgia", 12, editor_class=ClickAwarePlainTextEdit)
-        self.txt_html.textChanged.connect(self.on_html_modified)
-        self.txt_html.leftClicked.connect(self.on_html_editor_clicked)
-        self.html_highlighter = HtmlEditorHighlighter(self.txt_html.document())
-        right_layout.addWidget(self.txt_html, 1)
-        self.splitter.addWidget(right_panel)
-
-    def _make_button(self, text, callback, color):
-        button = QPushButton(text)
-        button.clicked.connect(callback)
-        button.setMinimumSize(165, 48)
-        button.setStyleSheet(
-            f"QPushButton {{ background:{color}; color:white; font-weight:700; border:none; padding:10px 18px; }}"
-        )
-        return button
 
     def _make_section_label(self, text):
-        label = QLabel(text)
-        font = QFont("Arial", 12)
-        font.setBold(True)
-        label.setFont(font)
-        return label
+        return self._section_label(text)
 
-    def _make_editor(self, family, size, editor_class=QPlainTextEdit):
+    def _make_editor(self, editor_class=QPlainTextEdit):
         editor = editor_class()
         editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        editor.setFont(QFont(family, size))
-        editor.setStyleSheet("background:white; color:#111;")
+        editor.setFont(code_font())  # A12: monoespacada, nunca Georgia
         return editor
 
     def get_selected_diagram_style(self):
@@ -611,38 +883,6 @@ class App:
     def get_book_title(self):
         title = self.book_title_edit.text().strip() if hasattr(self, "book_title_edit") else ""
         return title or DEFAULT_BOOK_TITLE
-
-    def _build_book_row(self):
-        """Autor, rodape e limite do comentario em linha (6.6): valem para todos os formatos."""
-        row = QHBoxLayout()
-        settings = self.user_settings
-        self.book_author_edit = QLineEdit(settings.get("book_author") or "")
-        self.book_footer_edit = QLineEdit(settings.get("book_footer") or "")
-        self.book_footer_edit.setPlaceholderText("texto no fim do livro")
-        self.inline_limit_spin = QSpinBox()
-        self.inline_limit_spin.setRange(0, 1000)
-        self.inline_limit_spin.setValue(int(settings.get("inline_comment_max", INLINE_COMMENT_MAX)))
-        self.inline_limit_spin.setToolTip("0: todo comentário em parágrafo próprio")
-        for label_text, widget, width in (("Autor:", self.book_author_edit, 180), ("Rodapé:", self.book_footer_edit, 220),
-                                          ("Comentário em linha até:", self.inline_limit_spin, 70)):
-            label = QLabel(label_text)
-            label.setStyleSheet("font-weight:600;")
-            row.addWidget(label)
-            widget.setMinimumWidth(width)
-            row.addWidget(widget)
-        self.book_author_edit.editingFinished.connect(self.save_user_settings)
-        self.book_footer_edit.editingFinished.connect(self.save_user_settings)
-        self.inline_limit_spin.valueChanged.connect(self.save_user_settings)
-        row.addWidget(QLabel("caracteres"))
-        self.cover_button = QPushButton("&Capa…")
-        self.cover_button.setToolTip("Criar ou editar a capa do livro (título e autor obrigatórios)")
-        self.cover_button.clicked.connect(self.open_cover_editor)
-        row.addWidget(self.cover_button)
-        self.cover_status_lbl = QLabel()
-        row.addWidget(self.cover_status_lbl)
-        self.update_cover_status()
-        row.addStretch(1)
-        return row
 
     # ------------------------------------------------------------ capa
 
@@ -1215,8 +1455,11 @@ class App:
         return True
 
     def is_viewer_tab_active(self):
+        """A previa esta a vista: ao lado da fonte, ou na aba selecionada em tela estreita."""
         if not hasattr(self, "viewer_tab"):
             return False
+        if getattr(self, "preview_placement", "side") == "side":
+            return True
         return self.left_tabs.currentWidget() is self.viewer_tab
 
     def is_large_html_document(self):
@@ -1229,11 +1472,11 @@ class App:
     def update_viewer_pending_status(self):
         if self.is_large_html_document():
             self.viewer_status.setText(
-                "Preview pendente. HTML grande: 'Atualizar Viewer' carrega a secao atual; "
-                "'Documento completo' carrega tudo."
+                "Preview pendente. Documento grande: 'Atualizar' carrega a seção atual; "
+                "'Carregar o documento inteiro', tudo."
             )
         elif not self.auto_viewer_checkbox.isChecked():
-            self.viewer_status.setText("Preview pendente. Auto desligado; use 'Atualizar Viewer'.")
+            self.viewer_status.setText("Preview pendente. Automático desligado; use 'Atualizar'.")
         else:
             self.viewer_status.setText("Preview pendente...")
 
@@ -1488,8 +1731,9 @@ class App:
         mode_label = "parcial" if self.viewer_last_mode == "parcial" else "completo"
         status = f"Preview {mode_label} atualizado em {datetime.now().strftime('%H:%M:%S')}"
         if self.viewer_last_mode == "parcial":
-            status += " | use 'Documento completo' para carregar tudo"
+            status += " | só a seção atual (documento grande)"
         self.viewer_status.setText(status)
+        self.full_viewer_button.setVisible(self.viewer_last_mode == "parcial")
         if self.pending_scroll_line is not None:
             self.scroll_viewer_to_source_line(self.pending_scroll_line)
         if self.pending_scroll_anchor is not None:
@@ -1662,15 +1906,19 @@ class App:
             QMessageBox.warning(self.window, "Gerar Diagrama", str(exc))
 
     def abrir(self):
-        arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn)")
-        if not arq:
-            return
+        arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn *.txt)")
+        if arq:
+            self.open_pgn_path(arq)
+
+    def open_pgn_path(self, arq):
         self.remember_file_dir(arq)
         try:
             text, warning = self.backend.read_pgn_file(arq)
             self.txt_pgn.setPlainText(text)
             self.txt_pgn.document().setModified(False)
             self.current_pgn_path = arq
+            self.selected_game_indexes = None  # selecao era do arquivo anterior (R1-12)
+            self.update_games_chip()
             self.recent_files = settings_schema.add_recent(self.recent_files, arq)
             self.save_user_settings()
             self.update_title()
@@ -1827,6 +2075,7 @@ class App:
             self.status_lbl.setText(f"Seleção: todas as {plural(total, 'partida', 'partidas')}.")
         else:
             self.status_lbl.setText(f"Seleção: {chosen} de {plural(total, 'partida', 'partidas')}.")
+        self.update_games_chip(total)
 
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
@@ -1857,11 +2106,16 @@ class App:
         for button in self.action_buttons:
             button.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
+        # Gerar e Cancelar trocam de lugar na barra (UI-RF-02).
+        self.toolbar_generate.setVisible(not busy)
+        self.toolbar_cancel.setVisible(busy)
+        self.toolbar_cancel.setEnabled(busy)
+        self.toolbar_cancel.setText("Cancelar")
+        # Ociosa, a barra de progresso nao aparece (A06); sem contagem, indeterminada.
+        self.progress_bar.setVisible(busy)
         if busy:
+            self._busy_since = time.monotonic()
             self.progress_bar.setRange(0, 0)
-        else:
-            self.progress_bar.setRange(0, 1)
-            self.progress_bar.setValue(1)
 
     def _start_job(self, status, fn, on_done):
         """Roda fn(progress, cancel_event) no worker; on_done(resultado) volta na thread da UI."""
@@ -1878,6 +2132,10 @@ class App:
         for kind, job_id, data in self.worker.drain():
             if kind == "status":
                 self.status_lbl.setText(data)
+                counts = parse_progress(data)  # "partida 12/300": barra determinada (A07)
+                if counts:
+                    self.progress_bar.setRange(0, counts[1])
+                    self.progress_bar.setValue(counts[0])
                 continue
             handler = self._job_handlers.pop(job_id, None)
             self.set_busy(self.worker.busy)
@@ -1890,8 +2148,8 @@ class App:
             self.queue_timer.stop()
 
     def show_result(self, message):
+        """Sucesso nao abre caixa (UI-RF-05): o status ja diz. Avisos abrem a caixa com detalhes."""
         if message.tone == "info":
-            QMessageBox.information(self.window, message.title, message.text)
             return
         box = QMessageBox(QMessageBox.Warning, message.title, message.text, parent=self.window)
         box.setDetailedText(message.details)
@@ -1939,6 +2197,10 @@ class App:
         self._result_key = key
         self.blocks = result.blocks
         self.populate_game_navigation(result.summaries)
+        self.update_games_chip(len(result.summaries))
+        engine_note = self.engine_skip_warning()
+        if engine_note:
+            result.warnings.append(engine_note)  # nunca em silencio (A11)
         self.status_lbl.setText(status_text(result))
         css_text = self.get_current_css_text()
         self.set_html_text(
@@ -1975,11 +2237,28 @@ class App:
                 return cached
             return self.backend.export_book(texto, path, writer, **options)
 
+        self._set_default_export(label)
         self._start_job(
-            f"Gerando {label}...",
+            f"Exportando {label}…",
             export,
-            lambda result: self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}")),
+            lambda result: self._on_export_done(result, label, path, note),
         )
+
+    def _on_export_done(self, result, label, path, note):
+        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos na caixa."""
+        self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}")
+        self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}"))
+
+    def mark_exported(self, path, status):
+        self.last_export_path = path
+        self.status_lbl.setText(status)
+        self.open_folder_button.show()
+
+    def _set_default_export(self, label):
+        """O botao Exportar repete o ultimo formato usado."""
+        action = self.actions.get(f"export_{label.lower()}")
+        if action is not None:
+            self.export_button.setDefaultAction(action)
 
     def close_session(self):
         """Encerra o worker e apaga as pastas temporarias da sessao (C3, M21)."""
@@ -2020,11 +2299,16 @@ class App:
             self.txt_html.document().setModified(False)
             self._css_exported = self.txt_css.toPlainText()
             self.update_title()
-            QMessageBox.information(self.window, "OK!", "HTML + CSS salvos com sucesso!")
+            self._set_default_export("HTML")
+            self.mark_exported(arq, f"Livro exportado: {os.path.basename(arq)}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro ao Salvar", str(exc))
 
     def salvar_epub(self):
+        if not self.backend.HAS_EPUB:
+            QMessageBox.information(self.window, "EPUB indisponível",
+                                    "Esta instalação não tem suporte a EPUB (pacote ebooklib).")
+            return
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
             self.warn_no_pgn()
@@ -2147,6 +2431,218 @@ class App:
             self.status_lbl.setText(f"CSS salvo: {os.path.basename(arq)}")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro CSS", str(exc))
+
+    # ------------------------------------------------------------ acoes da barra e dos menus (G1, G2, G3 do MVP)
+
+    def _initial_size(self):
+        """Primeira abertura: 85% da area util, no minimo 800x560 (UI-RF-01)."""
+        screen = self.qt_app.primaryScreen()
+        if screen is None:
+            self.window.resize(1280, 800)
+            return
+        area = screen.availableGeometry()
+        self.window.resize(max(800, int(area.width() * 0.85)), max(560, int(area.height() * 0.85)))
+
+    def update_games_chip(self, total=None):
+        if self.selected_game_indexes is None:
+            self.games_chip.setText("Partidas: todas" if total is None else f"Partidas: {total} de {total}")
+        else:
+            chosen = len(self.selected_game_indexes)
+            self.games_chip.setText(f"Partidas: {chosen} de {total}" if total is not None else f"Partidas: {chosen}")
+        self.games_chip.setAccessibleName(self.games_chip.text() + ". Escolher as partidas")
+
+    def engine_problem(self):
+        """Texto do erro do campo do motor, ou '' (UI-RF-08)."""
+        if not self.engine_enabled_checkbox.isChecked():
+            return ""
+        path = self.engine_path_edit.text().strip()
+        if not path or not os.path.isfile(path):
+            return "Escolha o executável do Stockfish, por exemplo stockfish.exe."
+        return ""
+
+    def validate_engine_path(self, *_args):
+        problem = self.engine_problem()
+        self.engine_error_lbl.setText(problem)
+        self.engine_error_lbl.setVisible(bool(problem))
+        self.engine_path_edit.setAccessibleDescription(problem)
+
+    def engine_skip_warning(self):
+        if self.engine_problem():
+            return "Análise com motor pulada: executável não encontrado."
+        return ""
+
+    def on_generate(self):
+        if self.worker.busy:  # F5 durante o trabalho nao faz nada (UI-RF-02)
+            self.status_lbl.setText("Já em andamento. Esc cancela.")
+            return
+        self.iniciar_processamento()
+
+    def on_cancel_action(self):
+        """Cancelar pela barra, menu ou Esc; cliques nos primeiros 600 ms sao ignorados."""
+        if not self.worker.busy or time.monotonic() - self._busy_since < 0.6:
+            return
+        self.toolbar_cancel.setText("Cancelando…")
+        self.toolbar_cancel.setEnabled(False)
+        self.cancelar_processamento()
+
+    def salvar_pgn(self):
+        if not self.current_pgn_path:
+            self.salvar_pgn_como()
+            return
+        self.write_pgn(self.current_pgn_path)
+
+    def salvar_pgn_como(self):
+        start = self.current_pgn_path or self.initial_file_path("partidas.pgn")
+        path, _ = QFileDialog.getSaveFileName(self.window, "Salvar PGN como", start, "PGN (*.pgn)")
+        if path:
+            self.write_pgn(path)
+
+    def write_pgn(self, path):
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as file_obj:
+                file_obj.write(self.txt_pgn.toPlainText())
+        except OSError as exc:
+            QMessageBox.critical(self.window, "Não foi possível salvar o PGN",
+                                 f"Não foi possível gravar {os.path.basename(path)}. Verifique se a pasta "
+                                 f"existe e se você tem permissão de escrita.\n\n{exc}")
+            return
+        self.current_pgn_path = path
+        self.remember_file_dir(path)
+        self.recent_files = settings_schema.add_recent(self.recent_files, path)
+        self.txt_pgn.document().setModified(False)
+        self.update_title()
+        self.status_lbl.setText(f"PGN salvo: {os.path.basename(path)}")
+
+    def open_dropped(self, paths):
+        """Arquivos soltos na janela (UI-RF-10): abre o primeiro .pgn ou .txt."""
+        pgn = [path for path in paths if os.path.splitext(path)[1].lower() in (".pgn", ".txt")]
+        if not pgn:
+            self.status_lbl.setText("Só arquivos .pgn ou .txt.")
+            return
+        if self.pgn_edited() and not self.ask(
+            "Substituir o PGN editado?", "Abrir outro arquivo descarta as edições do PGN atual.",
+            "Abrir mesmo assim", "Manter o PGN",
+        ):
+            return
+        self.open_pgn_path(pgn[0])
+        if len(pgn) > 1:
+            self.status_lbl.setText(f"PGN aberto: {os.path.basename(pgn[0])} (só o primeiro dos {len(pgn)} arquivos)")
+
+    def open_last_export_folder(self):
+        if not self.last_export_path:
+            self.status_lbl.setText("Nada foi exportado nesta sessão.")
+            return
+        folder = os.path.dirname(os.path.abspath(self.last_export_path))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def quit_window(self):
+        self.window.close()
+
+    def current_editor(self):
+        """Editor da aba da Fonte em uso (PGN, HTML ou CSS)."""
+        widget = self.left_tabs.currentWidget()
+        for editor in (self.txt_pgn, self.txt_html, self.txt_css):
+            if widget is not None and widget.isAncestorOf(editor):
+                return editor
+        return self.txt_pgn
+
+    def find_in_editor(self):
+        editor = self.current_editor()
+        text, ok = QInputDialog.getText(self.window, "Localizar", "Localizar no editor:")
+        if not ok or not text:
+            return
+        if not editor.find(text):
+            cursor = editor.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.Start)
+            editor.setTextCursor(cursor)
+            if not editor.find(text):
+                self.status_lbl.setText(f"Não encontrado: {text}")
+                return
+        editor.setFocus()
+
+    def go_to_line(self):
+        editor = self.current_editor()
+        total = editor.document().blockCount()
+        line, ok = QInputDialog.getInt(self.window, "Ir para a linha", f"Linha (1 a {total}):",
+                                       editor.textCursor().blockNumber() + 1, 1, total)
+        if not ok:
+            return
+        cursor = QTextCursor(editor.document().findBlockByNumber(line - 1))
+        editor.setTextCursor(cursor)
+        editor.centerCursor()
+        editor.setFocus()
+
+    def focus_book_panel(self):
+        self.book_panel.show()
+        self._panel_forced = True
+        self.book_title_edit.setFocus()
+
+    def focus_source(self):
+        self.current_editor().setFocus()
+
+    def focus_preview(self):
+        if self.preview_placement == "tab":
+            self.left_tabs.setCurrentWidget(self.viewer_tab)
+        self.html_view.setFocus()
+
+    def toggle_wrap(self):
+        mode = (QPlainTextEdit.LineWrapMode.WidgetWidth if self.actions["toggle_wrap"].isChecked()
+                else QPlainTextEdit.LineWrapMode.NoWrap)
+        for editor in (self.txt_pgn, self.txt_html, self.txt_css):
+            editor.setLineWrapMode(mode)
+
+    def show_shortcuts(self):
+        rows = "\n".join(f"{action}: {keys}" for _menu, action, keys in ui_actions.shortcut_rows())
+        QMessageBox.information(self.window, "Atalhos de teclado", rows)
+
+    def show_about(self):
+        QMessageBox.about(self.window, "Sobre", f"{APP_TITLE}\n\nConverte partidas PGN em livro (HTML, EPUB, DOCX e PDF).")
+
+    def restore_theme_css(self):
+        if self.css_edited() and not self.ask(
+            "Descartar o CSS editado?", "O CSS volta a ser o do tema e do estilo de comentários escolhidos.",
+            "Restaurar o tema", "Manter meu CSS",
+        ):
+            return
+        self.set_css_text(self.build_selected_preset_css())
+        self.apply_css_changes()
+
+    # ------------------------------------------------------------ largura da janela (§4.2)
+
+    def set_preview_placement(self, placement):
+        """'side': previa ao lado da Fonte; 'tab': previa como aba da Fonte (tela estreita).
+        O foco que estava na previa continua nela (3.2.2)."""
+        if placement == self.preview_placement:
+            return
+        focus = QApplication.focusWidget()
+        had_focus = focus is not None and self.viewer_tab.isAncestorOf(focus)
+        if placement == "tab":
+            self.left_tabs.addTab(self.viewer_tab, "Prévia")
+        else:
+            self.left_tabs.removeTab(self.left_tabs.indexOf(self.viewer_tab))
+            self.splitter.addWidget(self.viewer_tab)
+            self.viewer_tab.show()
+        self.preview_placement = placement
+        if had_focus:
+            self.focus_preview()
+
+    def on_window_resized(self, width):
+        """Faixas de largura com histerese de 40 px: abaixo de ~1000 a previa vira aba;
+        abaixo de ~1200 o painel do livro se recolhe (Ctrl+1 o traz de volta)."""
+        if self.preview_placement == "side" and width < 980:
+            self.set_preview_placement("tab")
+        elif self.preview_placement == "tab" and width > 1020:
+            self.set_preview_placement("side")
+        forced = getattr(self, "_panel_forced", False)
+        if width < 1180 and not forced:
+            self.book_panel.hide()
+        elif width > 1220:
+            self._panel_forced = False
+            self.book_panel.show()
+        # A janela guarda o minimo antigo ate o layout ser invalidado (painel some -> cabe em 800).
+        self.splitter.updateGeometry()
+        self.window.layout().invalidate()
+        self.window.layout().activate()
 
     def run(self):
         self.window.show()

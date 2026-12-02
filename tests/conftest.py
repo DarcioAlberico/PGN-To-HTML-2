@@ -86,6 +86,11 @@ def reset_window(window):
     window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)
     # Estado de edicao (G1, UI-RF-06): nada editado, tema classico, sem arquivo.
     window._cancel_requested = False
+    window.set_preview_placement("side")
+    window.book_panel.show()
+    window._panel_forced = False
+    window.last_export_path = None
+    window.open_folder_button.hide()
     window.current_pgn_path = None
     window._css_exported = None
     window.txt_pgn.document().setModified(False)

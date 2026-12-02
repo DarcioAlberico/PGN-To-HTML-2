@@ -186,7 +186,9 @@ def snapshot_window(out_dir, size, tab):
         window.iniciar_processamento()
         window.worker.wait(120)
         window.check_queue()
-        window.left_tabs.setCurrentIndex(WINDOW_TABS[tab])
+        window.left_tabs.setCurrentIndex(0)  # PGN; a previa fica ao lado (ou em aba, se estreita)
+        if tab == "previa":
+            window.focus_preview()
         window.refresh_html_viewer_now()
         _wait(signal=window.html_view.loadFinished, timeout_ms=15000)
         for _ in range(50):

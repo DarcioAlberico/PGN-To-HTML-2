@@ -289,5 +289,171 @@ class PreferenciasTests(unittest.TestCase):
         self.assertEqual(self.app.recent_files[0], path)
 
 
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class EstruturaTests(unittest.TestCase):
+    """1.11-1.14, 2.3, 2.5, 3.3 e 3.5 do MVP: menus, barra, painel, previa ao lado, status."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = conftest.shared_window()
+
+    def setUp(self):
+        patches = [mock.patch.object(pgn_qt_window.QMessageBox, name) for name in ("information", "warning", "critical")]
+        self.information, self.warning, self.critical = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+        self.shown = []
+        for name, fake in (("show_result", lambda _self, message: self.shown.append(message)),
+                           ("ask", lambda _self, *args: False)):
+            patch = mock.patch.object(pgn_qt_window.App, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+        conftest.reset_window(self.app)
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+
+    def finish(self):
+        self.assertTrue(self.app.worker.wait(60), "o worker nao terminou")
+        self.app.check_queue()
+
+    def test_cabe_na_tela(self):
+        self.assertLessEqual(self.app.window.minimumSizeHint().width(), 1024)  # portao do G1
+        self.app.on_window_resized(1100)  # painel recolhe abaixo de ~1200
+        self.app.qt_app.processEvents()  # o layout da janela se recalcula no laco de eventos
+        self.assertLessEqual(self.app.window.minimumSizeHint().width(), 800)  # UI-RF-01
+
+    def test_menus_e_atalhos_da_tabela(self):
+        import ui_actions
+        titles = [action.text() for action in self.app.window.menuBar().actions()]
+        self.assertEqual(titles, [title for _key, title in ui_actions.MENUS])
+        for spec in ui_actions.ACTIONS:
+            action = self.app.actions[spec.id]
+            self.assertEqual(action.text(), spec.text)
+            self.assertEqual([key.toString() for key in action.shortcuts()], list(spec.shortcuts), spec.id)
+        self.assertEqual(self.app.actions["generate"].toolTip(), "Gerar o livro a partir do PGN (F5)")
+
+    def test_os_onze_botoes_sairam_e_ha_um_primario(self):
+        from PySide6.QtWidgets import QPushButton, QToolButton
+        widgets = self.app.window.findChildren(QPushButton) + self.app.window.findChildren(QToolButton)
+        variants = [w.property("variant") for w in widgets if w.property("variant") == "primary"]
+        self.assertEqual(variants, ["primary"])
+        self.assertEqual(self.app.toolbar.widgetForAction(self.app.toolbar_generate).property("variant"), "primary")
+
+    def test_gerar_vira_cancelar_e_progresso_so_durante_o_trabalho(self):
+        self.assertFalse(self.app.progress_bar.isVisibleTo(self.app.window))
+        gate = threading.Event()
+        self.app._start_job("Esperando…", lambda progress, cancel: gate.wait(5), lambda result: None)
+        self.assertFalse(self.app.toolbar_generate.isVisible())
+        self.assertTrue(self.app.toolbar_cancel.isVisible())
+        self.assertTrue(self.app.progress_bar.isVisibleTo(self.app.window))
+        self.assertFalse(self.app.actions["export_pdf"].isEnabled())
+        self.app.on_generate()  # F5 durante o trabalho
+        self.assertEqual(self.app.status_lbl.text(), "Já em andamento. Esc cancela.")
+        self.app.on_cancel_action()  # nos primeiros 600 ms e ignorado
+        self.assertFalse(self.app._cancel_requested)
+        gate.set()
+        self.finish()
+        self.assertTrue(self.app.toolbar_generate.isVisible())
+        self.assertFalse(self.app.toolbar_cancel.isVisible())
+        self.assertFalse(self.app.progress_bar.isVisibleTo(self.app.window))
+
+    def test_progresso_determinado_pelo_texto_do_worker(self):
+        self.app.set_busy(True)
+        self.addCleanup(self.app.set_busy, False)
+        self.app.worker._events.put(("status", 0, "Processando partida 2/3..."))
+        self.app.check_queue()
+        self.assertEqual((self.app.progress_bar.value(), self.app.progress_bar.maximum()), (2, 3))
+
+    def test_motor_sem_executavel_avisa_no_campo_e_no_resultado(self):
+        self.app.engine_path_edit.setText("")
+        self.app.engine_enabled_checkbox.setChecked(True)
+        self.addCleanup(self.app.engine_enabled_checkbox.setChecked, False)
+        self.assertIn("Escolha o executável do Stockfish", self.app.engine_error_lbl.text())
+        self.assertFalse(self.app.engine_error_lbl.isHidden())
+        self.assertEqual(self.app.engine_path_edit.accessibleDescription(), self.app.engine_error_lbl.text())
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.assertIn("Análise com motor pulada: executável não encontrado.", self.app.conversion_result.warnings)
+
+    def test_editores_em_fonte_monoespacada(self):
+        from PySide6.QtGui import QFontInfo
+        for editor in (self.app.txt_pgn, self.app.txt_html, self.app.txt_css):
+            self.assertTrue(QFontInfo(editor.font()).fixedPitch(), editor.accessibleName())
+
+    def test_exportar_html_mostra_no_status_com_abrir_pasta(self):
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        path = os.path.join(self.folder.name, "livro.html")
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")):
+            self.app.salvar_html()
+        self.information.assert_not_called()
+        self.assertEqual(self.app.status_lbl.text(), "Livro exportado: livro.html")
+        self.assertFalse(self.app.open_folder_button.isHidden())
+        self.assertEqual(self.app.export_button.defaultAction(), self.app.actions["export_html"])
+        with mock.patch.object(pgn_qt_window.QDesktopServices, "openUrl") as open_url:
+            self.app.open_last_export_folder()
+        self.assertEqual(os.path.normcase(open_url.call_args[0][0].toLocalFile()), os.path.normcase(self.folder.name))
+
+    def test_soltar_arquivos(self):
+        other = os.path.join(self.folder.name, "nota.docx")
+        self.app.open_dropped([other])
+        self.assertEqual(self.app.status_lbl.text(), "Só arquivos .pgn ou .txt.")
+        path = os.path.join(self.folder.name, "jogos.pgn")
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(GAME)
+        self.app.open_dropped([other, path])
+        self.assertEqual(self.app.txt_pgn.toPlainText(), GAME)
+        self.assertEqual(self.app.current_pgn_path, path)
+
+    def test_salvar_pgn(self):
+        path = os.path.join(self.folder.name, "meu.pgn")
+        self.app.txt_pgn.setPlainText(OTHER)
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(path, "")):
+            self.app.salvar_pgn()  # sem arquivo: Salvar como
+        with open(path, encoding="utf-8") as file_obj:
+            self.assertEqual(file_obj.read(), OTHER)
+        self.assertFalse(self.app.pgn_edited())
+        self.assertEqual(self.app.window.windowTitle(), "meu.pgn — PGN → Livro de Xadrez")
+
+    def test_faixas_de_largura(self):
+        self.app.on_window_resized(1300)
+        self.assertEqual(self.app.preview_placement, "side")
+        self.assertFalse(self.app.book_panel.isHidden())
+        self.app.on_window_resized(1100)
+        self.assertTrue(self.app.book_panel.isHidden())
+        self.assertEqual(self.app.preview_placement, "side")
+        self.app.on_window_resized(950)
+        self.assertEqual(self.app.preview_placement, "tab")
+        self.assertEqual(self.app.left_tabs.tabText(self.app.left_tabs.indexOf(self.app.viewer_tab)), "Prévia")
+        self.app.on_window_resized(1000)  # histerese: continua em aba
+        self.assertEqual(self.app.preview_placement, "tab")
+        self.app.on_window_resized(1300)
+        self.assertEqual(self.app.preview_placement, "side")
+        self.assertEqual(self.app.left_tabs.indexOf(self.app.viewer_tab), -1)
+
+    def test_ctrl_1_traz_o_painel_recolhido(self):
+        self.app.on_window_resized(1100)
+        self.app.actions["focus_book"].trigger()
+        self.assertFalse(self.app.book_panel.isHidden())
+        self.app.on_window_resized(1150)  # escolha manual vence a automatica
+        self.assertFalse(self.app.book_panel.isHidden())
+
+    def test_rotulos_do_painel_nomeiam_os_campos(self):
+        from PySide6.QtGui import QAccessible
+        for widget, name in ((self.app.book_title_edit, "Título"), (self.app.css_preset_combo, "Tema do livro"),
+                             (self.app.comments_combo, "Estilo dos comentários"),
+                             (self.app.engine_path_edit, "Executável do motor")):
+            interface = QAccessible.queryAccessibleInterface(widget)
+            self.assertEqual(interface.text(QAccessible.Text.Name).replace("&", ""), name)
+
+    def test_chip_de_partidas(self):
+        self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.assertEqual(self.app.games_chip.text(), "Partidas: 2 de 2")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -106,6 +106,10 @@ class WindowCase(unittest.TestCase):
         mock.patch.object(w.html_view, "page", return_value=self.page).start()
         self.addCleanup(mock.patch.stopall)
         conftest.reset_window(w)
+        # G2 (2.3): a previa fica ao lado da fonte; estes testes fixam o comportamento
+        # com a previa escondida, que agora e o modo de tela estreita (previa em aba).
+        w.set_preview_placement("tab")
+        w.left_tabs.setCurrentIndex(0)
         self.saved_last_dir = w.last_dir
         self.addCleanup(self.restore_window)  # roda antes de stopall (LIFO)
         self.folder = tempfile.TemporaryDirectory()
@@ -314,7 +318,7 @@ class PreviewEditorSyncTests(WindowCase):
         self.assertFalse(w.html_viewer_dirty)
         self.assertRegex(
             w.viewer_status.text(),
-            rf"^Preview parcial atualizado em {TIME_RE} \| use 'Documento completo' para carregar tudo$",
+            rf"^Preview parcial atualizado em {TIME_RE} \| só a seção atual \(documento grande\)$",
         )
         w.viewer_last_mode = "completo"
         w.pending_scroll_line = None
@@ -628,12 +632,12 @@ class PartialPreviewTests(WindowCase):
         w.update_viewer_pending_status()
         self.assertEqual(w.viewer_status.text(), "Preview pendente...")
         w.auto_viewer_checkbox.setChecked(False)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Auto desligado; use 'Atualizar Viewer'.")
+        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
         self.load_book(LARGE_PGN)
         w.update_viewer_pending_status()
         self.assertEqual(
             w.viewer_status.text(),
-            "Preview pendente. HTML grande: 'Atualizar Viewer' carrega a secao atual; 'Documento completo' carrega tudo.",
+            "Preview pendente. Documento grande: 'Atualizar' carrega a seção atual; 'Carregar o documento inteiro', tudo.",
         )
 
     def test_auto_toggle_stops_or_reschedules_the_viewer(self):
@@ -643,7 +647,7 @@ class PartialPreviewTests(WindowCase):
         w.html_viewer_timer.start(10_000)
         w.auto_viewer_checkbox.setChecked(False)
         self.assertFalse(w.html_viewer_timer.isActive())
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Auto desligado; use 'Atualizar Viewer'.")
+        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
         w.html_viewer_dirty = True
         w.auto_viewer_checkbox.setChecked(True)
         self.assertTrue(w.html_viewer_timer.isActive())
