@@ -46,6 +46,12 @@ def _game_context(game):
     return f"{white} - {black} | {event}"
 
 
+def _set_line(issues, line):
+    """Linha em que a partida comeca, para o painel Problemas (Interface Grafica 3.1)."""
+    for issue in issues:
+        issue.line = line
+
+
 def validate_pgn(pgn_text):
     issues = []
     text = (pgn_text or "").lstrip("\ufeff")
@@ -123,8 +129,7 @@ def validate_pgn(pgn_text):
                     context=context,
                 )
             )
-        for issue in issues[first_issue:]:
-            issue.line = line
+        _set_line(issues[first_issue:], line)
 
     if game_index == 0:
         issues.append(

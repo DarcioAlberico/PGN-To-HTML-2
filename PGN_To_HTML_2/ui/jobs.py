@@ -65,17 +65,7 @@ class JobsMixin:
     def check_queue(self):
         for kind, job_id, data in self.worker.drain():
             if kind == "status":
-                self.status_lbl.setText(data)
-                counts = parse_progress(data)  # "partida 12/300": barra determinada (A07)
-                if not counts:
-                    self.progress_bar.setRange(0, 0)  # etapa sem contagem (gravar o PDF): indeterminada
-                if counts:
-                    self.progress_bar.setRange(0, counts[1])
-                    self.progress_bar.setValue(counts[0])
-                    quarter = counts[0] * 4 // counts[1]
-                    if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
-                        self._progress_quarter = quarter
-                        self.announce(f"{counts[0]} de {counts[1]}")
+                self.show_progress(data)
                 continue
             handler = self._job_handlers.pop(job_id, None)
             self.set_busy(self.worker.busy)
@@ -87,6 +77,20 @@ class JobsMixin:
                 handler(data)
         if not self.worker.busy and not self._job_handlers:
             self.queue_timer.stop()
+
+    def show_progress(self, text):
+        """Texto do worker no status; com "N/M", barra determinada (A07) e anuncio a cada 25%."""
+        self.status_lbl.setText(text)
+        counts = parse_progress(text)
+        if not counts:
+            self.progress_bar.setRange(0, 0)  # etapa sem contagem (gravar o PDF): indeterminada
+            return
+        self.progress_bar.setRange(0, counts[1])
+        self.progress_bar.setValue(counts[0])
+        quarter = counts[0] * 4 // counts[1]
+        if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
+            self._progress_quarter = quarter
+            self.announce(f"{counts[0]} de {counts[1]}")
 
     def show_error(self, message):
         """Erro que impede a acao (UI-RF-05, 3.4): o que aconteceu, por que e o que fazer;

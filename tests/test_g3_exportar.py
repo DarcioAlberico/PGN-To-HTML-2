@@ -59,6 +59,12 @@ class PdfCancelTests(unittest.TestCase):
                 qt_pdf.render_pdf_with_qt("x.html", "x.pdf", cancel_event=cancel)
         self.assertLess(time.monotonic() - started, 10)
 
+    def test_filho_lento_sem_cancelamento_termina_normal(self):
+        command = [sys.executable, "-c", "import time; time.sleep(0.6)"]
+        with mock.patch.object(qt_pdf, "child_command", return_value=command):
+            qt_pdf.render_pdf_with_qt("x.html", "x.pdf")  # sem cancel_event: espera o filho
+            qt_pdf.render_pdf_with_qt("x.html", "x.pdf", cancel_event=threading.Event())
+
     def test_sem_cancelamento_o_erro_do_filho_continua_sendo_erro(self):
         with mock.patch.object(qt_pdf, "child_command", return_value=[sys.executable, "-c", "import sys; sys.exit(3)"]):
             with self.assertRaises(RuntimeError):
