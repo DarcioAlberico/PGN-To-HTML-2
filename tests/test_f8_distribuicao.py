@@ -285,7 +285,7 @@ class LicenseTests(unittest.TestCase):
         with open(os.path.join(REPO_DIR, "THIRD_PARTY_NOTICES.md"), encoding="utf-8") as source:
             notices = source.read()
         for name in ("python-chess", "PySide6", "EbookLib", "python-docx", "Pillow", "fontTools",
-                     "ChessMerida.ttf", "ChessLeipzig.ttf", "ChessAdventurer.ttf"):
+                     "ChessMerida.ttf", "ChessLeipzig.ttf", "ChessAdventurer.ttf", "SkakNew.otf"):
             self.assertIn(name, notices)
 
     def test_executable_carries_the_license_files(self):

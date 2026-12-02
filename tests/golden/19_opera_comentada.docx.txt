@@ -4,9 +4,9 @@
 [align=1 negrito] (1) Morphy, Paul – Duke Karl / Count Isouard [C41]
 [align=1] Paris • Paris FRA • 1858
 [recuo=0.25 italico] Comentarios do corpus de teste.
-[italico] 1. e4 e5 2. Nf3 d6 3. d4 Bg4?! Prende o cavalo cedo demais.
-[recuo=0.35 italico] (3... exd4 4. Nxd4 e as pretas ficam solidas.)
-[italico] 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5! Sacrificio para abrir linhas. 10... cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7! Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+‼ Sacrificio da dama. 16... Nxb8 17. Rd8# Mate.
+[italico fonte=Segoe UI Symbol] 1. e4 e5 2. ♘f3 d6 3. d4 ♗g4?! Prende o cavalo cedo demais.
+[recuo=0.35 italico fonte=Segoe UI Symbol] (3... exd4 4. ♘xd4 e as pretas ficam solidas.)
+[italico fonte=Segoe UI Symbol] 4. dxe5 ♗xf3 5. ♕xf3 dxe5 6. ♗c4 ♘f6 7. ♕b3 ♕e7 8. ♘c3 c6 9. ♗g5 b5 10. ♘xb5! Sacrificio para abrir linhas. 10... cxb5 11. ♗xb5+ ♘bd7 12. O-O-O ♖d8 13. ♖xd7! ♖xd7 14. ♖d1 ♕e6 15. ♗xd7+ ♘xd7 16. ♕b8+‼ Sacrificio da dama. 16... ♘xb8 17. ♖d8# Mate.
 [align=1 imagem]
 [align=1 italico] Xeque-mate
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17 | Chess.com: https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017

@@ -7,11 +7,12 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import chess_diagrams, theme_presets
+    from . import chess_diagrams, figurines, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
 except ImportError:
     import chess_diagrams
+    import figurines
     import theme_presets
     from game_html import format_pgn_date
     from models import BookInfo
@@ -369,7 +370,7 @@ def ensure_diagram_font_css(css_text, diagram_style):
     if has_font_face and has_merida_rules:
         return css_text
 
-    support_css = chess_diagrams.get_additional_css(
+    support_css = chess_diagrams.get_diagram_font_css(
         normalized_style,
         font_href=chess_diagrams.get_diagram_font_href(normalized_style),
     ).strip()
@@ -412,9 +413,18 @@ def ensure_layout_css(css_text):
     return css_text.rstrip() + "\n\n" + LAYOUT_GUARD_CSS
 
 
+def ensure_figurine_css(css_text):
+    """Figurinos dos lances tambem em CSS do usuario ou salvo antes deles."""
+    css_text = css_text or ""
+    if figurines.FIGURINE_CSS_MARKER in css_text:
+        return css_text
+    figurine_css = chess_diagrams.get_figurine_css()
+    return css_text.rstrip() + "\n\n" + figurine_css if figurine_css else css_text
+
+
 def finalize_css(css_text, diagram_style):
-    """CSS pronto para publicar: fontes de diagrama e regras de layout garantidas."""
-    return ensure_layout_css(ensure_diagram_font_css(css_text, diagram_style))
+    """CSS pronto para publicar: fontes de diagrama e de figurinos e regras de layout garantidas."""
+    return ensure_layout_css(ensure_figurine_css(ensure_diagram_font_css(css_text, diagram_style)))
 
 
 def _escape_html(value):
@@ -531,8 +541,7 @@ def _footer_html(info, timestamp):
 def write_html_bundle(html_path, conversion_result, timestamp=True, info=None):
     output_dir = os.path.dirname(html_path)
     font_href = chess_diagrams.get_diagram_font_href(conversion_result.diagram_style)
-    if chess_diagrams.uses_merida_style(conversion_result.diagram_style):
-        chess_diagrams.copy_support_files(conversion_result.diagram_style, output_dir)
+    chess_diagrams.copy_support_files(conversion_result.diagram_style, output_dir)
 
     with open(html_path, "w", encoding="utf-8") as file_obj:
         file_obj.write(

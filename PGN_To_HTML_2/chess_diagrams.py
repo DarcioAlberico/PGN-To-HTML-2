@@ -11,6 +11,11 @@ import chess
 import chess.svg
 
 try:
+    from . import figurines
+except ImportError:
+    import figurines
+
+try:
     from PIL import Image, ImageDraw, ImageFont
 except ImportError:
     Image = None
@@ -422,12 +427,35 @@ def require_merida_font_source_path():
     return font_path
 
 
+def get_figurine_font_path():
+    """Fonte dos figurinos dos lances, ou None se nao estiver no pacote."""
+    path = os.path.join(font_dir(), figurines.FIGURINE_FONT_FILENAME)
+    return path if os.path.isfile(path) else None
+
+
+def get_figurine_font_href(font_dir_name=FONT_OUTPUT_DIRNAME):
+    return f"{font_dir_name}/{figurines.FIGURINE_FONT_FILENAME}"
+
+
+def get_figurine_css():
+    """@font-face e regra .fig dos lances; vazio se a fonte faltar (a letra fica)."""
+    return figurines.figurine_css(get_figurine_font_href()) if get_figurine_font_path() else ""
+
+
 def copy_support_files(style, output_dir, font_filename=None, target_subdir=FONT_OUTPUT_DIRNAME):
+    """Copia para output_dir/Fonts a fonte dos figurinos e, em estilo de fonte, a do diagrama."""
     normalized_style = normalize_diagram_style(style)
     copied_files = []
+    target_dir = os.path.join(output_dir, target_subdir)
+
+    figurine_path = get_figurine_font_path()
+    if figurine_path:
+        ensure_dir(target_dir)
+        target_path = os.path.join(target_dir, figurines.FIGURINE_FONT_FILENAME)
+        shutil.copyfile(figurine_path, target_path)
+        copied_files.append(target_path)
 
     if normalized_style != CLASSIC_DIAGRAM_STYLE:
-        target_dir = os.path.join(output_dir, target_subdir)
         ensure_dir(target_dir)
         spec = get_diagram_font_spec(normalized_style)
         source_path = spec["font_path"]
@@ -443,6 +471,11 @@ def get_support_file_bytes(style):
     normalized_style = normalize_diagram_style(style)
     files = {}
 
+    figurine_path = get_figurine_font_path()
+    if figurine_path:
+        with open(figurine_path, "rb") as file_obj:
+            files[figurines.FIGURINE_FONT_FILENAME] = file_obj.read()
+
     if normalized_style != CLASSIC_DIAGRAM_STYLE:
         spec = get_diagram_font_spec(normalized_style)
         font_path = spec["font_path"]
@@ -454,8 +487,14 @@ def get_support_file_bytes(style):
 
 def get_additional_css(style, font_href=None):
     normalized_style = normalize_diagram_style(style)
+    figurine_css = get_figurine_css()
     if normalized_style == CLASSIC_DIAGRAM_STYLE:
-        return ""
+        return figurine_css
+    return figurine_css + get_diagram_font_css(normalized_style, font_href)
+
+
+def get_diagram_font_css(normalized_style, font_href=None):
+    """@font-face e regras do diagrama em fonte (sem os figurinos)."""
 
     spec = get_diagram_font_spec(normalized_style)
     escaped_href = html.escape(font_href or spec["font_filename"])

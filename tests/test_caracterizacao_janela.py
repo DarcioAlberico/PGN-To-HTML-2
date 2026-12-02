@@ -22,6 +22,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import conftest
+from figurines import strip_figurine_tags
 
 try:
     import pgn_qt_window
@@ -156,7 +157,7 @@ class WindowCase(unittest.TestCase):
     def line_of(self, needle):
         """Numero (1-based) da primeira linha do editor que contem needle."""
         for number, line in enumerate(self.editor_lines(), start=1):
-            if needle in line:
+            if needle in strip_figurine_tags(line):
                 return number
         raise AssertionError(f"{needle!r} nao esta no editor")
 
@@ -468,7 +469,9 @@ class ViewerHtmlBuildingTests(WindowCase):
         self.assertEqual(mode, "completo")
         self.assertIn('<style id="codex-viewer-helper-style">', viewer_html)
         line = self.line_of("3. d4 Bg4?!")
-        self.assertIn(f'<p data-source-line="{line}" class="mainline">1. e4 e5 2. Nf3 d6 3. d4 Bg4?!', viewer_html)
+        # O span do figurino tambem ganha data-source-line: tira o atributo antes de desfazer o figurino.
+        plain = strip_figurine_tags(re.sub(r'<span data-source-line="\d+" class="fig">', '<span class="fig">', viewer_html))
+        self.assertIn(f'<p data-source-line="{line}" class="mainline">1. e4 e5 2. Nf3 d6 3. d4 Bg4?!', plain)
         self.assertIn('<div data-source-line="', viewer_html)
         self.assertIn('<img data-source-line="', viewer_html)
         self.assertRegex(viewer_html, r'<img data-source-line="\d+" src="data:image/svg\+xml;base64,')

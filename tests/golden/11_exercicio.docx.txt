@@ -3,13 +3,13 @@
 []
 [align=1 negrito] Partida 1
 [align=1] Exercicio
-[] 1. e4 e5 2. Qh5
-[] 2... Nc6 3. Bc4 Nf6 4. Qxf7#
+[fonte=Segoe UI Symbol] 1. e4 e5 2. ♕h5
+[fonte=Segoe UI Symbol] 2... ♘c6 3. ♗c4 ♘f6 4. ♕xf7#
 [] 1-0
 []
 [align=1 negrito] Exercício 1
 [align=1 imagem]
 [align=1 italico] Pretas jogam
 [] Como defender?
-[] Solução: Nc6
+[fonte=Segoe UI Symbol] Solução: ♘c6
 [align=1 italico] Gerado em <data>

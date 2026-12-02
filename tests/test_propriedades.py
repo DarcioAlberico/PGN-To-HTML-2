@@ -21,6 +21,7 @@ from hypothesis import strategies as st
 
 import PGN_para_Livro_PERFEITO8 as app
 from conftest import SCRATCH_DIR
+from figurines import UNICODE_FIGURINES, strip_figurine_tags
 
 SAN_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](?:x[a-h])?[1-8](?:=[QRBN])?)(?![A-Za-z0-9])"
@@ -83,7 +84,7 @@ def games(draw):
 
 
 def visible_text(html_text):
-    text = re.sub(r"<[^>]+>", " ", html_text)
+    text = re.sub(r"<[^>]+>", " ", strip_figurine_tags(html_text))
     return re.sub(r"\s+", " ", html_module.unescape(text))
 
 
@@ -107,10 +108,11 @@ class FidelityProperties(unittest.TestCase):
     @PROPERTY_SETTINGS
     @given(games())
     def test_every_comment_appears_in_order(self, game):
-        text = visible_text(app.convert_pgn(str(game), output_dir=SCRATCH_DIR).blocks[0])
+        # Comentario que abre paragrafo ganha maiuscula: compara sem caixa.
+        text = visible_text(app.convert_pgn(str(game), output_dir=SCRATCH_DIR).blocks[0]).casefold()
         position = 0
         for comment in comments_in_pgn_order(game):
-            found = text.find(" ".join(comment.split()), position)
+            found = text.find(" ".join(comment.split()).casefold(), position)
             self.assertGreaterEqual(found, 0, f"comentario ausente ou fora de ordem: {comment!r}")
             position = found
 
@@ -126,6 +128,7 @@ class FidelityProperties(unittest.TestCase):
             path = os.path.join(directory, "livro.docx")
             app.write_docx_file(path, result, timestamp=False)
             docx_text = " ".join(p.text for p in app.Document(path).paragraphs)
+        docx_text = docx_text.translate({ord(fig): letter for letter, fig in UNICODE_FIGURINES.items()})
         self.assertEqual(SAN_RE.findall(docx_text), SAN_RE.findall(visible_text(result.blocks[0])))
 
     @PROPERTY_SETTINGS

@@ -6,5 +6,5 @@
 [align=1 imagem]
 [align=1 italico] Brancas jogam
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/8/8/8/4k3/8/8/4P3/4K3_w_-_-_0_1 | Chess.com: https://www.chess.com/analysis?fen=8/8/8/4k3/8/8/4P3/4K3%20w%20-%20-%200%201
-[] 1. Kd2 Kd4
+[fonte=Segoe UI Symbol] 1. ♔d2 ♔d4
 [align=1 italico] Gerado em <data>

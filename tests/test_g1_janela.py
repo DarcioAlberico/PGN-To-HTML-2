@@ -19,6 +19,7 @@ except ImportError:  # PySide6 ausente
     pgn_qt_window = None
 
 import conftest
+from figurines import strip_figurine_tags
 import settings_schema
 
 GAME = '[Event "Um"]\n[White "Ana"]\n[Black "Bia"]\n\n1. e4 e5 2. Nf3 Nc6 *'
@@ -627,7 +628,7 @@ class EstruturaTests(unittest.TestCase):
     def test_menu_de_contexto_da_previa(self):
         from PySide6.QtWidgets import QMenu
         lines = self.book_lines()
-        line = next(n for n, text in enumerate(lines, start=1) if "2. Nf3" in text)
+        line = next(n for n, text in enumerate(lines, start=1) if "2. Nf3" in strip_figurine_tags(text))
         self.app.on_viewer_context_line(line)  # clique direito numa linha da previa
         menu = QMenu()
         self.app.fill_preview_menu(menu)

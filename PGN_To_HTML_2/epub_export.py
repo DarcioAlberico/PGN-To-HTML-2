@@ -102,8 +102,6 @@ def _add_epub_cover(book, cover):
 
 
 def _add_epub_font_items(book, diagram_style):
-    if not chess_diagrams.uses_merida_style(diagram_style):
-        return
     for file_name, file_bytes in chess_diagrams.get_support_file_bytes(diagram_style).items():
         book.add_item(
             epub.EpubItem(

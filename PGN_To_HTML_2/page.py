@@ -12,6 +12,11 @@ import urllib.parse
 from dataclasses import dataclass
 from typing import Optional
 
+try:
+    from .figurines import figurine_html
+except ImportError:
+    from figurines import figurine_html
+
 
 # ---------------------------------------------------------------- elementos
 
@@ -187,7 +192,7 @@ def _variation_items_html(items):
         elif isinstance(item, VarNested):
             parts.append(f"({_variation_items_html(item.items)})")
         else:
-            parts.append(item.text)
+            parts.append(figurine_html(item.text))
     return " ".join(parts)
 
 
@@ -206,7 +211,7 @@ def _exercise_html(exercise):
         f'<p class="exercise-question">{_escape_html(exercise.question)}</p>'
         '<details class="exercise-solution">'
         '<summary>Solução</summary>'
-        f'<p>{_escape_html(exercise.solution)}</p>'
+        f'<p>{figurine_html(exercise.solution)}</p>'
         '</details>'
         '</section>'
     )
@@ -220,7 +225,7 @@ def _heading_html(heading):
 def _move_token_html(token):
     if isinstance(token, InlineComment):
         return f'<span class="cmt">{_escape_html(token.text)}</span>'
-    return token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
+    return figurine_html(token.text) + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
 
 
 def _moves_html(moves):

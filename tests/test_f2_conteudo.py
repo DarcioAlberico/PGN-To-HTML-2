@@ -13,6 +13,7 @@ import chess
 import chess.pgn
 
 import PGN_para_Livro_PERFEITO8 as app
+from figurines import figurine_html, strip_figurine_tags
 from models import MoveAnalysis
 from conftest import SCRATCH_DIR
 
@@ -20,7 +21,7 @@ from conftest import SCRATCH_DIR
 def visible(html_text):
     import html as html_module
 
-    text = re.sub(r"<[^>]+>", " ", html_text)
+    text = re.sub(r"<[^>]+>", " ", strip_figurine_tags(html_text))
     return re.sub(r"\s+", " ", html_module.unescape(text)).strip()
 
 
@@ -122,7 +123,7 @@ class CursorFenTests(unittest.TestCase):
     def test_cursor_after_comment_counts_moves_of_previous_paragraphs(self):
         pgn = '[Event "C"]\n\n1. e4 {centro} 1... e5 2. Nf3 *'
         html_text = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
-        fen = app.infer_fen_from_html_cursor(pgn, html_text, html_text.index("Nf3") + 3)
+        fen = app.infer_fen_from_html_cursor(pgn, html_text, html_text.index(figurine_html("Nf3")) + len(figurine_html("Nf3")))
         board = chess.Board()
         for san in ("e4", "e5", "Nf3"):
             board.push_san(san)
