@@ -770,6 +770,222 @@ def draw_capa_propria(c):
         c.publisher(MARGIN, max(y + 30, HEIGHT - 150), INNER, "#FFFFFF", size=28)
 
 
+# ----------------------------------------------------------------- layouts novos (2026-12-02)
+
+DIAGRAM_FEN = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4"  # mate do pastor
+OPENING_MOVES = ("1. e4 e5", "2. Cf3 Cc6", "3. Bb5 a6", "4. Ba4 Cf6", "5. O-O Be7", "6. Te1 b5")
+
+
+def mix(color_a, color_b, weight=0.5):
+    """Cor entre color_a (weight 0) e color_b (weight 1)."""
+    channels = [round(int(color_a[i:i + 2], 16) * (1 - weight) + int(color_b[i:i + 2], 16) * weight)
+                for i in (1, 3, 5)]
+    return "#" + "".join(f"{value:02X}" for value in channels)
+
+
+def diagram_squares(p):
+    """Casas de um diagrama com pecas classicas (brancas contornadas e pretas) visiveis nas duas.
+
+    Casa clara: a cor da paleta mais clara (contraste com as pecas pretas).
+    Casa escura: um tom medio, nem tao escuro que esconda a peca preta nem tao
+    claro que se confunda com a casa clara."""
+    light = max((p.light, p.bg, p.fg), key=lambda color: contrast(color, "#000000"))
+    candidates = [p.dark, p.accent, p.muted, mix(light, p.accent), mix(light, p.dark), mix(light, "#808080")]
+    candidates = [color for color in candidates if contrast(color, light) >= 1.6] or [mix(light, "#000000", 0.45)]
+    dark = max(candidates, key=lambda color: min(contrast(color, "#000000"), contrast(color, "#FFFFFF")))
+    return light, dark
+
+
+def classic_piece(symbol, x, y, size):
+    """Peca do python-chess nas cores de diagrama (branca com contorno preto, preta cheia)."""
+    markup = re.sub(r'\s(id|class)="[^"]*"', "", chess.svg.PIECES[symbol])
+    return f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 45:.4f})">{markup}</g>'
+
+
+def draw_diagrama(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    square, left, top = 100, 200, 130
+    light, dark = diagram_squares(p)
+    c.rect(left - 22, top - 22, 8 * square + 44, 8 * square + 44, p.accent)
+    c.board(left, top, 8, 8, square, light=light, dark=dark)
+    board = chess.Board(DIAGRAM_FEN)
+    for square_index, piece_obj in board.piece_map().items():
+        col, row = chess.square_file(square_index), 7 - chess.square_rank(square_index)
+        c.add(classic_piece(piece_obj.symbol(), left + col * square + 4, top + row * square + 4, square - 8))
+    y = c.title(MARGIN, 1030, INNER, p.fg, size=120, max_lines=3)
+    y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=44)
+    _bottom_block(c, max(1420 + DY, y + 60), p.fg, p.muted)
+
+
+def draw_tabuleiro_inteiro(c):
+    p = c.p
+    square = WIDTH / 8
+    c.board(0, 0, 8, int(HEIGHT // square) + 1, square)
+    panel_x, panel_y, panel_w, panel_h = 110, 420, WIDTH - 220, 860
+    c.rect(panel_x, panel_y, panel_w, panel_h, p.bg)
+    c.frame(panel_x + 18, panel_y + 18, panel_w - 36, panel_h - 36, p.accent, 5)
+    inner_x, inner_w = panel_x + 70, panel_w - 140
+    y = c.title(inner_x, panel_y + 90, inner_w, p.fg, size=120, max_lines=3)
+    y = c.subtitle(inner_x, y + 24, inner_w, p.muted, size=42)
+    y = c.author(inner_x, max(y + 60, panel_y + panel_h - 230), inner_w, p.fg, size=50)
+    if c.text.publisher:
+        c.publisher(inner_x, max(y + 30, panel_y + panel_h - 110), inner_w, p.muted, size=30)
+
+
+def draw_torre_faixa(c):
+    p = c.p
+    band = 380
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(0, 0, band, HEIGHT, p.accent)
+    c.piece("r", (band - 300) / 2, HEIGHT - 470, 300, p.on_accent, p.accent)
+    for index, symbol in enumerate("pnb"):
+        c.piece(symbol, (band - 120) / 2, 160 + index * 150, 120, p.on_accent, p.accent, opacity=0.55)
+    left = band + 80
+    width = WIDTH - left - 80
+    y = c.title(left, 200, width, p.fg, size=120, align="left")
+    y = c.subtitle(left, y + 30, width, p.muted, size=44, align="left")
+    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
+
+
+def draw_exercito(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    y = c.title(MARGIN, 170, INNER, p.fg, size=130, max_lines=3)
+    y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
+    c.line(WIDTH / 2 - 100, y + 50, WIDTH / 2 + 100, y + 50, p.accent, 5)
+    y = c.author(MARGIN, y + 100, INNER, p.fg, size=54)
+    if c.text.publisher:
+        y = c.publisher(MARGIN, max(y + 50, 1020 + DY), INNER, p.muted, size=30)
+    size, step = 128, WIDTH / 8
+    pieces_top = max(1150 + DY, y + 60)  # desce com textos longos; ate 1340, cabe acima da faixa
+    for row, symbols in enumerate(("pppppppp", "rnbqkbnr")):
+        for col, symbol in enumerate(symbols):
+            c.piece(symbol, col * step + (step - size) / 2, pieces_top + row * 150, size, p.fg, p.bg)
+    c.rect(0, HEIGHT - 70, WIDTH, 70, p.accent)
+
+
+def draw_dama(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    # Cor solida ja misturada (fundo + 14% do destaque), e nao opacidade: mesmo visual, sem
+    # transparencia na impressao, e a auditoria de contraste ve o fundo real sob o titulo.
+    c.piece("q", 80, 330, 1040, mix(p.bg, p.accent, 0.14), p.bg)
+    y = c.title(MARGIN, 560, INNER, p.fg, size=140, max_lines=4)
+    y = c.subtitle(MARGIN, y + 34, INNER, p.muted, size=48)
+    c.rect(WIDTH / 2 - 14, y + 50, 28, 28, p.accent)
+    _bottom_block(c, max(1430 + DY, y + 130), p.fg, p.muted)
+
+
+def draw_molduras(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    for index, width in enumerate((10, 6, 4, 2, 1)):
+        inset = 40 + index * 26
+        c.frame(inset, inset, WIDTH - 2 * inset, HEIGHT - 2 * inset, p.accent, width)
+    c.piece("n", WIDTH / 2 - 60, 330, 120, p.accent)
+    y = c.title(MARGIN + 80, 500, INNER - 160, p.fg, size=120, max_lines=4)
+    y = c.subtitle(MARGIN + 80, y + 30, INNER - 160, p.muted, size=44)
+    y = c.author(MARGIN + 80, max(1300 + DY, y + 80), INNER - 160, p.fg, size=52)
+    if c.text.publisher:
+        c.publisher(MARGIN + 80, max(y + 50, HEIGHT - 250), INNER - 160, p.muted, size=30)
+
+
+def draw_notacao(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    rule_x = 800
+    c.rect(rule_x, 200, 8, 1150 + DY, p.accent)
+    for index, move in enumerate(OPENING_MOVES):
+        c.add(f'<text x="{rule_x + 40}" y="{280 + index * 95}" font-family="{c.t.body_family}" font-size="44" '
+              f'fill="{p.muted}">{html.escape(move)}</text>')
+    width = rule_x - MARGIN - 60
+    y = c.title(MARGIN, 200, width, p.fg, size=120, max_lines=5, align="left")
+    y = c.subtitle(MARGIN, y + 30, width, p.muted, size=44, align="left")
+    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left")
+
+
+def draw_ataque(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    king_x, king_y, king = 720, 1060 + DY, 400
+    target = (king_x + king / 2, king_y + king * 0.55)
+    for start in ((0, 1000 + DY), (0, 1380 + DY), (260, HEIGHT)):
+        c.line(*start, *target, p.accent, 9)
+    c.add(f'<circle cx="{target[0]:.1f}" cy="{target[1]:.1f}" r="{king * 0.62:.1f}" fill="{p.bg}" '
+          f'stroke="{p.accent}" stroke-width="6"/>')
+    c.piece("k", king_x, king_y, king, p.fg, p.bg)
+    y = c.title(MARGIN, 170, INNER, p.fg, size=130, max_lines=3, align="left")
+    y = c.subtitle(MARGIN, y + 30, INNER - 100, p.muted, size=46, align="left")
+    y = c.author(MARGIN, y + 70, INNER - 200, p.fg, size=54, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, y + 36, INNER - 200, p.muted, size=30, align="left")
+
+
+def draw_casas_soltas(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    square = 120
+    for row in range(7):
+        for col in range(10):
+            # Mais casas no canto de cima a direita; o padrao e fixo (mesma capa sempre).
+            density = (col + 1) / 10 + (6 - row) / 12
+            if (col * 37 + row * 61) % 100 / 100 < density - 0.35:
+                color = p.accent if (col * 7 + row * 3) % 11 == 0 else (p.dark if (row + col) % 2 else p.light)
+                c.rect(col * square, row * square, square - 6, square - 6, color)
+    y = c.title(MARGIN, 940 + DY, INNER, p.fg, size=130, max_lines=3, align="left")
+    y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46, align="left")
+    _bottom_block(c, max(1440 + DY, y + 60), p.fg, p.muted, align="left")
+
+
+def draw_cartaz(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.accent)
+    y = c.title(MARGIN, 150, INNER, p.on_accent, size=200, max_lines=4, align="left")
+    c.rect(MARGIN, y + 50, INNER, 14, p.on_accent)
+    y = c.subtitle(MARGIN, y + 100, INNER, p.on_accent, size=50, align="left")
+    c.board(WIDTH - MARGIN - 3 * 60, HEIGHT - 120 - 3 * 60, 3, 3, 60, light=p.on_accent, dark="none")
+    y = c.author(MARGIN, max(1380 + DY, y + 80), INNER - 260, p.on_accent, size=58, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 40, HEIGHT - 150), INNER - 260, p.on_accent, size=30, align="left", mark=False)
+
+
+def draw_foto_medalhao(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    size, left, top = 820, (WIDTH - 820) / 2, 130
+    c.image(left, top, size, size)
+    radius, cx, cy = size / 2, WIDTH / 2, top + size / 2
+    # Mascara: quadrado com furo redondo (evenodd), na cor do fundo, sobre a foto.
+    c.add(f'<path fill="{p.bg}" fill-rule="evenodd" d="M{left - 2},{top - 2} h{size + 4} v{size + 4} h-{size + 4} Z '
+          f'M{cx - radius},{cy} a{radius},{radius} 0 1,0 {2 * radius},0 a{radius},{radius} 0 1,0 -{2 * radius},0 Z"/>')
+    c.add(f'<circle cx="{cx}" cy="{cy}" r="{radius + 14}" fill="none" stroke="{p.accent}" stroke-width="8"/>')
+    if not c.show_text():
+        return
+    y = c.title(MARGIN, 1060, INNER, p.fg, size=110, max_lines=3)
+    y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=42)
+    y = c.author(MARGIN, max(1470 + DY, y + 50), INNER, p.fg, size=50)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 36, HEIGHT - 150), INNER, p.muted, size=30)
+
+
+def draw_foto_lateral(c):
+    p = c.p
+    photo = 540
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.image(0, 0, photo, HEIGHT)
+    c.rect(photo, 0, 12, HEIGHT, p.accent)
+    if not c.show_text():
+        return
+    left = photo + 80
+    width = WIDTH - left - 70
+    y = c.title(left, 200, width, p.fg, size=110, max_lines=6, align="left")
+    y = c.subtitle(left, y + 30, width, p.muted, size=42, align="left")
+    y = c.author(left, max(1400 + DY, y + 70), width, p.fg, size=48, align="left")
+    if c.text.publisher:
+        c.publisher(left, max(y + 36, HEIGHT - 150), width, p.muted, size=28, align="left")
+
+
 LAYOUTS = (
     Layout("classico", "Clássico emoldurado", draw_classico),
     Layout("tabuleiro-topo", "Tabuleiro no topo", draw_tabuleiro_topo),
@@ -786,9 +1002,21 @@ LAYOUTS = (
     Layout("diagonal", "Corte diagonal", draw_diagonal),
     Layout("colunas", "Colunas a–h", draw_colunas),
     Layout("rei-dama", "Rei e dama", draw_rei_dama),
+    Layout("diagrama", "Diagrama de posição", draw_diagrama),
+    Layout("tabuleiro-inteiro", "Tabuleiro inteiro", draw_tabuleiro_inteiro),
+    Layout("torre-faixa", "Torre na faixa", draw_torre_faixa),
+    Layout("exercito", "Exército completo", draw_exercito),
+    Layout("dama", "Dama em destaque", draw_dama),
+    Layout("molduras", "Molduras concêntricas", draw_molduras),
+    Layout("notacao", "Abertura em notação", draw_notacao),
+    Layout("ataque", "Linhas de ataque", draw_ataque),
+    Layout("casas-soltas", "Casas soltas", draw_casas_soltas),
+    Layout("cartaz", "Cartaz", draw_cartaz),
     Layout("foto-cheia", "Foto em página inteira", draw_foto_cheia, uses_image=True),
     Layout("foto-janela", "Foto emoldurada", draw_foto_janela, uses_image=True),
     Layout("foto-metade", "Foto e faixa", draw_foto_metade, uses_image=True),
+    Layout("foto-medalhao", "Foto em medalhão", draw_foto_medalhao, uses_image=True),
+    Layout("foto-lateral", "Foto lateral", draw_foto_lateral, uses_image=True),
     Layout("capa-propria", "Capa própria (imagem inteira)", draw_capa_propria, uses_image=True),
 )
 
