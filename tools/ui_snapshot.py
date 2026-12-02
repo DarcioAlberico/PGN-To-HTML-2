@@ -166,7 +166,7 @@ class _FixedClock(datetime.datetime):
         return FIXED_NOW
 
 
-def snapshot_window(out_dir, size, tab):
+def snapshot_window(out_dir, size, tab, color_mode="light", text_scale=100):
     from unittest import mock
 
     os.environ["APPDATA"] = tempfile.mkdtemp(prefix="ui_snapshot_appdata_")
@@ -180,7 +180,10 @@ def snapshot_window(out_dir, size, tab):
     width, height = (int(part) for part in size.lower().split("x"))
     with mock.patch.object(pgn_qt_window.App, "show_result"):  # sem caixa de "Sucesso" por cima
         window = pgn_qt_window.App(backend)
+        window.set_color_mode(color_mode, save=False)  # G4: modo de cor e tamanho do texto
+        window.set_text_scale(text_scale, save=False)
         window.window.resize(width, height)
+        window.on_window_resized(width)  # como no programa: decide o painel antes de mostrar
         window.window.show()
         window.txt_pgn.setPlainText(sample_pgn())
         window.iniciar_processamento()
@@ -198,7 +201,8 @@ def snapshot_window(out_dir, size, tab):
         image = _settled_grab(window.window)
         colors = preview_colors(_settled_grab(window.html_view)) if tab == "previa" else None
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"janela-{width}x{height}-{tab}.png")
+    suffix = ("" if color_mode == "light" else f"-{color_mode}") + ("" if text_scale == 100 else f"-texto{text_scale}")
+    path = os.path.join(out_dir, f"janela-{width}x{height}-{tab}{suffix}.png")
     image.save(path, "PNG")
     report = {"modo": "janela", "arquivo": path, "cores_previa": colors, "minimo": MIN_PREVIEW_COLORS}
     report["ok"] = colors is None or colors > MIN_PREVIEW_COLORS
@@ -233,13 +237,15 @@ def main(argv=None):
     parser.add_argument("--larguras", default="375,1280")
     parser.add_argument("--tamanho", default=WINDOW_SIZES[0], help="LARGURAxALTURA da janela")
     parser.add_argument("--aba", default="previa", choices=sorted(WINDOW_TABS))
+    parser.add_argument("--cor", default="light", choices=("light", "dark"), help="modo de cor da janela (G4)")
+    parser.add_argument("--texto", type=int, default=100, help="Tamanho do texto da interface, em %%")
     args = parser.parse_args(argv)
     if args.modo == "livro":
         presets = _all_presets() if args.temas == "todos" else args.temas.split(",")
         report = snapshot_book(args.out, presets, [int(w) for w in args.larguras.split(",")])
         report["ok"] = True
     elif args.modo == "janela":
-        report = snapshot_window(args.out, args.tamanho, args.aba)
+        report = snapshot_window(args.out, args.tamanho, args.aba, args.cor, args.texto)
     else:
         report = snapshot_all(args.out)
     print(json.dumps(report, ensure_ascii=False))
