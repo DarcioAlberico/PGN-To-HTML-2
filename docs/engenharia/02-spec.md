@@ -10,7 +10,7 @@ A prioridade é **fidelidade > clareza > aparência > velocidade**.
 
 ### Não-objetivos
 - Gerar PDF diretamente; o PDF vem da impressão do HTML.
-- Fazer OCR de diagramas; isso é papel do plugin Sigil `ChessMeridaOCR`, que é um produto separado.
+- Fazer OCR de diagramas. O plugin Sigil `ChessMeridaOCR`, visto na cópia local antiga, não faz parte do projeto: serviu só de inspiração.
 - Avaliar lances com engine.
 - Trocar o Tkinter por outro toolkit.
 - Ter paginação idêntica entre navegadores.
@@ -133,7 +133,7 @@ pgnbook/
   domain.py        # dataclasses imutáveis: Book, GameEntry, ParsedGame, InvalidGame, GameHeader, Line, MoveItem, Diagram, Warning, DiagramStyle(Enum)
   nags.py          # tabela NAG única
   parsing.py       # FRONTEIRA: bytes/str → Book (python-chess, codificação, game.errors, comandos [%…]); única travessia com Board push/pop
-  diagrams/        # merida_core.py (tabelas, FEN→texto; compartilhado com o plugin), classic.py (SVG/PNG), cache por FEN
+  diagrams/        # merida_core.py (tabelas, FEN→texto), classic.py (SVG/PNG), cache por FEN
   render/
     html.py        # Book → HTML (puro; recebe resolvedor de caminhos de ativo)
     css.py         # CSS de tela e impressão + Merida
@@ -206,12 +206,11 @@ A regra de numeração (`N...`) é uma **função de renderização**: `needs_bl
 
 - Durante a migração, `convert_pgn(...) -> ConversionResult` continua existindo como *adapter* fino sobre `parsing` + `render.html`, para os testes atuais seguirem passando. Ele sai no fim do roadmap.
 - `diagramas.py` e `fallback_parse_game` são removidos. O histórico fica no Git.
-- O plugin `ChessMeridaOCR` passa a usar uma cópia vendorizada de `diagrams/merida_core.py`, gerada por script. Nada muda para o usuário do Sigil.
 
 ## 9. Decisões em aberto (precisam de aprovação)
 
-1. Os comentários inline com limite de 120 caracteres ficam como padrão?
-2. Mostrar `[%clk]`/`[%eval]` discretamente ou sempre ocultar?
+1. Os comentários inline com limite de 120 caracteres ficam como padrão? **Resolvida em F6:** sim, até 120 caracteres.
+2. Mostrar `[%clk]`/`[%eval]` discretamente ou sempre ocultar? **Resolvida em F6:** sempre ocultar.
 3. A sintaxe `[%diag]` para diagramas intermediários serve, ou existe uma convenção que os PGNs do usuário já usam?
 4. A empacotação com PyInstaller é necessária (há usuários sem Python)?
-5. O plugin Sigil entra neste roadmap (consentimento e deduplicação) ou fica como projeto separado?
+5. O plugin Sigil entra neste roadmap (consentimento e deduplicação) ou fica como projeto separado? **Resolvida (2026-12-01):** o plugin não faz parte do projeto; serviu só de inspiração. F7 saiu do roadmap.

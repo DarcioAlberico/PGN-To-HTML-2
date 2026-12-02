@@ -1,6 +1,6 @@
 # Roadmap de implementação: PGN → Livro de Xadrez v2
 
-> **Status (2026-12-01):** F0 e F1 foram executados no ramo `melhorias/f0-f1` (já em `main`), com os ajustes descritos em [00-revalidacao-repositorio.md](00-revalidacao-repositorio.md). F2 foi executada no ramo `melhorias/f2` (já em `main`); o portão está registrado em [04-f2-portao.md](04-f2-portao.md). F3 foi executada no ramo `melhorias/f3` (já em `main`); o portão está registrado em [05-f3-portao.md](05-f3-portao.md). F4 foi executada no ramo `melhorias/f4` (já em `main`); o portão está registrado em [06-f4-portao.md](06-f4-portao.md). F5 foi executada no ramo `melhorias/f5` (já em `main`); o portão está registrado em [07-f5-portao.md](07-f5-portao.md). F6 foi executada no ramo `melhorias/f6`; o portão está registrado em [08-f6-portao.md](08-f6-portao.md). O roadmap foi escrito sobre a cópia local antiga, e a revalidação diz o que já existia no repositório e o que continua aberto.
+> **Status (2026-12-01):** F0 e F1 foram executados no ramo `melhorias/f0-f1` (já em `main`), com os ajustes descritos em [00-revalidacao-repositorio.md](00-revalidacao-repositorio.md). F2 foi executada no ramo `melhorias/f2` (já em `main`); o portão está registrado em [04-f2-portao.md](04-f2-portao.md). F3 foi executada no ramo `melhorias/f3` (já em `main`); o portão está registrado em [05-f3-portao.md](05-f3-portao.md). F4 foi executada no ramo `melhorias/f4` (já em `main`); o portão está registrado em [06-f4-portao.md](06-f4-portao.md). F5 foi executada no ramo `melhorias/f5` (já em `main`); o portão está registrado em [07-f5-portao.md](07-f5-portao.md). F6 foi executada no ramo `melhorias/f6` (já em `main`); o portão está registrado em [08-f6-portao.md](08-f6-portao.md). **F7 saiu do roadmap:** o plugin `ChessMeridaOCR` não faz parte do projeto (decisão 5 da spec), e sem ele não há núcleo Merida a compartilhar. O roadmap foi escrito sobre a cópia local antiga, e a revalidação diz o que já existia no repositório e o que continua aberto.
 
 Data: 2026-12-01. Referências: [01-analise-e-revisoes.md](01-analise-e-revisoes.md) (achados Bxx, Cxx e Mxx) e [02-spec.md](02-spec.md) (RF, RNF e invariantes).
 
@@ -16,7 +16,7 @@ Tamanhos: **P** (≤ 2 h), **M** (≤ 1 dia), **G** (2–3 dias).
 
 ```
 F0 Fundação ─► F1 Correções rápidas ─► F2 Fixar comportamento ─► F3 Modelo + travessia única ─► F4 Renderizadores ─► F5 UI/worker
-                                                                                                   └──► F6 Apresentação ─► F7 Merida/plugin ─► F8 Distribuição
+                                                                                                   └──► F6 Apresentação ─► F8 Distribuição
 ```
 
 ---
@@ -133,13 +133,9 @@ São correções no código atual que **sobrevivem** ao refactor da F3, porque f
 
 ---
 
-## F7: Núcleo Merida compartilhado e plugin (depende da decisão em aberto 5)
+## F7: removida
 
-| # | Unidade | Tam. | Verificação |
-|---|---|---|---|
-| 7.1 | Extrair `diagrams/merida_core.py` (tabelas, FEN→texto, glifos) com testes próprios (M29) | M | `chess_diagrams` usa o núcleo; suíte verde |
-| 7.2 | Script que vendoriza o núcleo no plugin e teste que compara as cópias | P | O teste falha se as cópias divergirem |
-| 7.3 | Plugin: consentimento antes de enviar dados à API ChessOCR; erros visíveis em vez de `except: pass`; User-Agent alinhado com a versão do `plugin.xml` (M09) | M | Testes de unidade das funções puras do plugin |
+O plugin Sigil `ChessMeridaOCR` não faz parte do projeto; serviu só de inspiração (decisão 5 da spec). As unidades 7.1 a 7.3 existiam para compartilhar o código Merida com ele e para corrigir o próprio plugin. Sem o plugin, não há o que compartilhar: o dryer já mede 0 pares duplicados. A única pendência real que tinha ido para F7, os testes de `_read_font_names`, foi para F8 (8.5). A busca da fonte na pasta `ChessMeridaOCR` saiu do código.
 
 ---
 
@@ -151,6 +147,7 @@ São correções no código atual que **sobrevivem** ao refactor da F3, porque f
 | 8.2 | README (uso, GUI, CLI, formatos), glossário e ADRs: modelo vs. HTML intermediário, worker único, `[%diag]` (M44) | P | Revisão |
 | 8.3 | PyInstaller para Windows, se a decisão 4 for "sim" (M45) | M | O executável converte o corpus numa máquina sem Python |
 | 8.4 | Marcar a spec anterior (`docs/superpowers/...`) como substituída | P | — |
+| 8.5 | Testes de `_read_font_names` e `_display_name_from_path` com fontes sintéticas (pendência de F2; CRAP 12,3) | P | crapper abaixo de 10 |
 
 ---
 
@@ -165,7 +162,6 @@ São correções no código atual que **sobrevivem** ao refactor da F3, porque f
 | F4 | ~4 dias | Três formatos a partir de um modelo; CLI |
 | F5 | ~2,5 dias | UI sem travar; converter uma vez, exportar várias |
 | F6 | ~3 dias | Livro mais legível: cabeçalho, sumário, diagramas |
-| F7 | ~2 dias | Plugin sem duplicação e com consentimento |
 | F8 | ~1,5 dia | Instalável e documentado |
 
 **Caminho mínimo de valor:** F0 → F1 corrige os defeitos visíveis em cerca de 2,5 dias. F2 → F3 resolve a fidelidade e o desempenho. O restante pode ser priorizado conforme as decisões em aberto da spec §9.
