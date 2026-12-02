@@ -291,12 +291,13 @@ class PdfRendererChoiceTests(unittest.TestCase):
             self.assertFalse(qt_pdf.available())
 
     def test_child_error_shows_its_last_line(self):
-        import subprocess
 
         import qt_pdf
 
-        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="aviso do Qt\nO motivo de verdade\n")
-        with mock.patch.object(qt_pdf.subprocess, "run", return_value=failed):
+        # G3 (3.7): o filho roda por Popen, para poder ser cancelado no meio.
+        child = mock.Mock(returncode=1)
+        child.communicate.return_value = ("", "aviso do Qt\nO motivo de verdade\n")
+        with mock.patch.object(qt_pdf.subprocess, "Popen", return_value=child):
             with self.assertRaisesRegex(RuntimeError, r"Qt WebEngine: O motivo de verdade$"):
                 qt_pdf.render_pdf_with_qt("livro.html", "livro.pdf")
 

@@ -117,3 +117,7 @@ class ConversionResult:
     block_elements: List[list] = field(default_factory=list)
     # Partidas com erro de PGN (mostradas com o texto original preservado).
     invalid_games: int = 0
+
+
+class ExportCancelled(Exception):
+    """Exportacao cancelada pelo usuario: nada foi gravado (Interface Grafica 3.7)."""

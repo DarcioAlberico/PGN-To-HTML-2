@@ -191,7 +191,7 @@ class FilesMixin:
         self._export(
             texto,
             arq,
-            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
+            lambda path, book, cancel=None: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
             "EPUB",
         )
 
@@ -243,7 +243,8 @@ class FilesMixin:
             return
         self.remember_file_dir(arq)
         info = self.get_book_info()
-        self._export(texto, arq, lambda path, book: self.backend.write_docx_file(path, book, info=info), "DOCX")
+        self._export(texto, arq, lambda path, book, cancel=None: self.backend.write_docx_file(path, book, info=info),
+                     "DOCX")
 
     def salvar_pdf(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -265,7 +266,8 @@ class FilesMixin:
         css_text = self.get_current_css_text()
         info = self.get_book_info()
         self._export(
-            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, info=info),
+            texto, arq, lambda path, book, cancel=None: self.backend.write_pdf_file(
+                path, book, css_text=css_text, info=info, cancel_event=cancel),
             "PDF",
         )
 
