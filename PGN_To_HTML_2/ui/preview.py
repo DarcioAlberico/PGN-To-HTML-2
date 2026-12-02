@@ -185,6 +185,9 @@ class PreviewMixin:
             self.force_full_viewer_load = False
 
     def on_html_viewer_load_finished(self, ok):
+        proxy = self.html_view.focusProxy()  # widget interno do Chromium, criado na primeira carga
+        if proxy is not None and not proxy.accessibleName():
+            proxy.setAccessibleName("Prévia do livro")
         self._preview_failed = not ok
         self.update_preview_banner()
         if not ok:

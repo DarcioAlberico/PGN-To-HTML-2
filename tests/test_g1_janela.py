@@ -710,6 +710,28 @@ class EstruturaTests(unittest.TestCase):
             a11y.announce(self.app.window, "sem leitor de tela")  # offscreen: isActive() e falso
         update.assert_not_called()
 
+    def test_nenhum_controle_focavel_sem_nome(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QAccessible
+        from PySide6.QtWidgets import QWidget
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.app.on_window_resized(1400)
+        self.app.on_html_viewer_load_finished(True)
+        unnamed = []
+        for widget in self.app.window.findChildren(QWidget):
+            if widget.focusPolicy() == Qt.FocusPolicy.NoFocus or not widget.isVisibleTo(self.app.window):
+                continue
+            if self.app.html_view.isAncestorOf(widget):
+                # Excecao prevista (R3-06): o widget interno do Chromium usa a interface acessivel do
+                # proprio Chromium, cujo nome e o titulo da pagina; offscreen a pagina nao carrega.
+                continue
+            interface = QAccessible.queryAccessibleInterface(widget)
+            if not (interface and interface.text(QAccessible.Text.Name).strip()):
+                unnamed.append(f"{type(widget).__name__} em {type(widget.parent()).__name__}")
+        self.assertEqual(unnamed, [])
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

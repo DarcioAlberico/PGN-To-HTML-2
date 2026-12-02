@@ -98,6 +98,7 @@ class LayoutMixin:
         self.window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.book_panel)
         self.left_tabs = QTabWidget()
         self.left_tabs.setDocumentMode(True)
+        self.left_tabs.setAccessibleName("Fonte: PGN, HTML e CSS")
         self.splitter.addWidget(self.left_tabs)
         self._build_tabs()
         self._build_preview_panel()
@@ -403,12 +404,18 @@ class LayoutMixin:
 
         scroll = QScrollArea()
         scroll.setObjectName("book_panel_scroll")
+        scroll.setAccessibleName("Dados do livro, aparência, conteúdo e análise")
         scroll.setWidget(panel)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setMinimumWidth(240)
         scroll.setMaximumWidth(380)
         self.validate_engine_path()
+        # O campo de texto interno do QSpinBox recebe o foco e nao herda o rotulo: mesmo nome.
+        for spin, name in ((self.inline_limit_spin, "Comentário curto na mesma linha até"),
+                           (self.engine_depth_spin, "Profundidade (1 a 30)")):
+            spin.setAccessibleName(name)
+            spin.findChild(QLineEdit).setAccessibleName(name)
         return scroll
 
     def _editor_bar(self, *buttons):
