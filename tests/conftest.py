@@ -34,6 +34,8 @@ logging.getLogger("chess.pgn").setLevel(logging.CRITICAL)
 # convert_pgn exige a pasta (grava diagramas); antes, o padrao "." deixava
 # Diagrams/ na raiz do repositorio.
 import atexit  # noqa: E402
+
+import pytest  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
 
@@ -139,6 +141,7 @@ def pytest_sessionfinish(session, exitstatus):
     _EXIT_STATUS["code"] = int(exitstatus)
 
 
+@pytest.hookimpl(tryfirst=True)  # antes da limpeza dos outros plugins, que coleta objetos do Qt
 def pytest_unconfigure(config):
     if "window" not in _SHARED or "code" not in _EXIT_STATUS:
         return
