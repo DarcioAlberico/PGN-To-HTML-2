@@ -128,6 +128,19 @@ class DiagramCaptionTests(unittest.TestCase):
         self.assertEqual(paragraphs[picture + 1].text, "Pretas jogam")
         self.assertTrue(paragraphs[picture + 1].runs[0].italic)
 
+    @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
+    def test_docx_picture_has_the_same_alt_text_as_the_html(self):
+        # RNF-09 no DOCX: o texto alternativo (wp:docPr/@descr) e o mesmo do alt do HTML.
+        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "livro.docx")
+            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=directory)
+            app.write_docx_file(path, result)
+            shapes = app.Document(path).inline_shapes
+            descriptions = [shape._inline.docPr.get("descr") for shape in shapes]
+        self.assertEqual(descriptions, [f"Diagrama, posição FEN {fen}. Pretas jogam"])
+        self.assertIn(f'alt="Diagrama, posição FEN {fen}. Pretas jogam"', result.blocks[0])
+
 
 def paragraphs(block):
     return [

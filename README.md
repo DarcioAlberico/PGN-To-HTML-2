@@ -67,7 +67,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
-- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga, e os temas têm contraste AA (WCAG).
+- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga (no HTML, EPUB e PDF, e na imagem do DOCX), e os temas têm contraste AA (WCAG). No DOCX em estilo Merida, o diagrama é texto na fonte de xadrez, e o Word não tem texto alternativo para texto.
 
 ### Marcadores de diagrama
 

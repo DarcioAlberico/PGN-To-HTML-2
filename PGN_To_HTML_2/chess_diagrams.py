@@ -692,6 +692,11 @@ def render_merida_diagram_png(
     return png_path
 
 
+def diagram_label(fen, caption=None):
+    """RNF-09: texto para leitor de tela, o mesmo no HTML (alt/aria-label) e no DOCX (descr)."""
+    return f"Diagrama, posição FEN {fen}" + (f". {caption}" if caption else "")
+
+
 def render_diagram_html(
     fen,
     output_dir="Diagrams",
@@ -706,8 +711,7 @@ def render_diagram_html(
     normalized_style = normalize_diagram_style(style)
     # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
     caption_html = f'<p class="diagram-caption">{html.escape(caption)}</p>' if caption else ""
-    # RNF-09: quem usa leitor de tela recebe a posicao e quem joga.
-    label = html.escape(f"Diagrama, posição FEN {fen}" + (f". {caption}" if caption else ""))
+    label = html.escape(diagram_label(fen, caption))
 
     if normalized_style == CLASSIC_DIAGRAM_STYLE:
         cache_key = diagram_cache_key(fen, normalized_style, size) if use_cache else None

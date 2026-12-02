@@ -133,10 +133,12 @@ class DocxWriter:
                 run.bold = True
         return paragraph
 
-    def _picture(self, png_path):
+    def _picture(self, png_path, description=""):
         paragraph = self.document.add_paragraph()
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+        shape = paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+        if description:  # texto alternativo do Word (wp:docPr/@descr), lido pelo leitor de tela
+            shape._inline.docPr.set("descr", description)
 
     @staticmethod
     def _set_run_font(run, font_name, size_pt):
@@ -162,7 +164,7 @@ class DocxWriter:
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
-            self._picture(figure.png_path)
+            self._picture(figure.png_path, chess_diagrams.diagram_label(figure.fen, figure.caption))
         elif figure.text:
             self._font_diagram(figure.text)
         else:
