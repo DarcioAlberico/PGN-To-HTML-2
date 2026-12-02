@@ -1,0 +1,295 @@
+# -*- coding: utf-8 -*-
+"""F8: distribuição (fontes como recurso do pacote, leitura do nome das fontes)."""
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import chess_diagrams
+
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def font_with_names(directory, filename, records):
+    """Cópia da ChessMerida com a tabela name trocada por `records` [(nameID, texto)]."""
+    from fontTools.ttLib import TTFont
+
+    font = TTFont(chess_diagrams.get_merida_font_source_path())
+    table = font["name"]
+    table.names = []
+    # Um idioma por registro: setName substitui registro com os mesmos IDs, e
+    # ao gravar a tabela fica em ordem de idioma, a mesma ordem da lista.
+    for language, (name_id, text) in enumerate(records, start=0x401):
+        table.setName(text, name_id, 3, 1, language)
+    path = os.path.join(directory, filename)
+    font.save(path)
+    return path
+
+
+class FontFamilyTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = folder.name
+
+    def test_family_is_the_first_family_record(self):
+        # O primeiro registro 1 vale, mesmo quando é igual ao nome do arquivo.
+        path = font_with_names(self.dir, "Abc.ttf", [(4, "Abc Completo"), (1, "Abc"), (1, "Outra")])
+        self.assertEqual(chess_diagrams._read_font_family(path), "Abc")
+
+    def test_blank_family_records_are_skipped(self):
+        path = font_with_names(self.dir, "Abc.ttf", [(1, "   "), (1, "Xadrez Fino")])
+        self.assertEqual(chess_diagrams._read_font_family(path), "Xadrez Fino")
+
+    def test_font_without_family_record_uses_the_file_name(self):
+        path = font_with_names(self.dir, "Sem Nome.ttf", [(4, "Nome Completo")])
+        self.assertEqual(chess_diagrams._read_font_family(path), "Sem Nome")
+
+    def test_unreadable_font_uses_the_file_name(self):
+        path = os.path.join(self.dir, "Quebrada.ttf")
+        with open(path, "wb") as out:
+            out.write(b"isto nao e uma fonte")
+        self.assertEqual(chess_diagrams._read_font_family(path), "Quebrada")
+
+    def test_without_fonttools_the_file_name_is_used(self):
+        with mock.patch.object(chess_diagrams, "TTFont", None):
+            self.assertEqual(chess_diagrams._read_font_family("C:/x/ChessMerida.ttf"), "ChessMerida")
+
+    def test_real_fonts_keep_their_families(self):
+        families = {os.path.basename(spec["font_path"]): spec["font_family"]
+                    for spec in chess_diagrams.get_diagram_font_specs()}
+        self.assertEqual(families.get("ChessMerida.ttf"), "Chess Merida")
+        self.assertEqual(families.get("ChessLeipzig.ttf"), "Chess Leipzig")
+
+
+class PackagedFontTests(unittest.TestCase):
+    """RNF-06: as fontes vêm do próprio pacote, achadas com importlib.resources."""
+
+    def test_fonts_are_package_resources(self):
+        package_fonts = os.path.join(os.path.dirname(os.path.abspath(chess_diagrams.__file__)), "Fonts")
+        self.assertEqual(list(chess_diagrams._iter_font_search_dirs()), [package_fonts])
+        self.assertEqual(os.path.dirname(chess_diagrams.get_merida_font_source_path()), package_fonts)
+
+
+@unittest.skipUnless(os.environ.get("PGN_TESTES_LENTOS"), "defina PGN_TESTES_LENTOS=1 para rodar")
+class InstalledPackageTests(unittest.TestCase):
+    """Wheel instalado numa venv fora do repositório, comandos rodando de outra pasta.
+
+    A venv usa os pacotes já instalados no Python (--system-site-packages) para
+    não baixar PySide6 de novo; o próprio programa entra só pelo wheel.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import subprocess
+
+        cls._folder = tempfile.TemporaryDirectory()
+        root = cls._folder.name
+        run = lambda *args: subprocess.run(args, check=True, capture_output=True, text=True, timeout=600)  # noqa: E731
+        run(sys.executable, "-m", "pip", "wheel", REPO_DIR, "--no-deps", "--no-build-isolation", "-w", root)
+        wheel = next(os.path.join(root, n) for n in os.listdir(root) if n.endswith(".whl"))
+        run(sys.executable, "-m", "venv", "--system-site-packages", os.path.join(root, "venv"))
+        cls.scripts = os.path.join(root, "venv", "Scripts")
+        run(os.path.join(cls.scripts, "python.exe"), "-m", "pip", "install", "--no-deps", "--no-index", wheel)
+        cls.work = os.path.join(root, "trabalho")
+        os.makedirs(cls.work)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._folder.cleanup()
+
+    def command(self, *args):
+        import subprocess
+
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return subprocess.run(args, cwd=self.work, env=env, capture_output=True, text=True, timeout=300)
+
+    def test_package_and_fonts_come_from_the_venv(self):
+        probe = self.command(os.path.join(self.scripts, "python.exe"), "-c",
+                             "import PGN_To_HTML_2.chess_diagrams as c; print(c.__file__); "
+                             "print(c.get_merida_font_source_path())")
+        package_file, font = probe.stdout.split()
+        self.assertTrue(package_file.startswith(self.scripts.rsplit(os.sep, 1)[0]), package_file)
+        self.assertTrue(font.startswith(os.path.dirname(package_file)), font)
+
+    def test_command_line_writes_every_format(self):
+        from docx import Document
+
+        source = os.path.join(REPO_DIR, "tests", "corpus", "10_marcadores_diagrama.pgn")
+        cli = os.path.join(self.scripts, "pgn-to-html.exe")
+        for name, style in (("livro.html", "merida"), ("livro.epub", "merida"), ("livro.docx", "classic"),
+                            ("livro.pdf", "classic")):
+            with self.subTest(saida=name):
+                result = self.command(cli, source, "-o", name, "--style", style)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        pictures = Document(os.path.join(self.work, "livro.docx")).inline_shapes
+        self.assertGreater(len(pictures), 0)
+
+    def test_window_entry_point_imports_as_a_package(self):
+        probe = self.command(os.path.join(self.scripts, "python.exe"), "-c",
+                             "from PGN_To_HTML_2.PGN_para_Livro_PERFEITO8 import main; print(callable(main))")
+        self.assertEqual(probe.stdout.strip(), "True", probe.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.scripts, "pgn-to-html-gui.exe")))
+
+
+@unittest.skipUnless(os.environ.get("PGN_TESTES_EXE"), "defina PGN_TESTES_EXE=1 (gera o executavel, alguns minutos)")
+class ExecutableTests(unittest.TestCase):
+    """F8.3: o executável converte o corpus sem Python no ambiente.
+
+    PGN_EXE_DIR aponta para um executável já gerado (pasta PGN-To-HTML);
+    sem ela, o teste gera um com tools/build_exe.py numa pasta temporária.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls._folder = tempfile.TemporaryDirectory()
+        root = cls._folder.name
+        cls.app_dir = os.environ.get("PGN_EXE_DIR")
+        if not cls.app_dir:
+            sys.path.insert(0, os.path.join(REPO_DIR, "tools"))
+            import build_exe
+
+            cls.app_dir = build_exe.build(os.path.join(root, "dist"), os.path.join(root, "build"))
+        cls.work = os.path.join(root, "trabalho")
+        os.makedirs(cls.work)
+        windows = os.environ.get("SystemRoot", r"C:\Windows")
+        cls.env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON") and k.upper() != "PATH"}
+        cls.env["PATH"] = os.pathsep.join([os.path.join(windows, "System32"), windows])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._folder.cleanup()
+
+    def run_program(self, *args, timeout=300):
+        import subprocess
+
+        return subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True, timeout=timeout)
+
+    def test_console_program_converts_the_corpus_to_every_format(self):
+        import shutil
+
+        from docx import Document
+
+        cli = os.path.join(self.app_dir, "pgn-to-html-cli.exe")
+        corpus = os.path.join(REPO_DIR, "tests", "corpus")
+        import PGN_para_Livro_PERFEITO8 as app
+
+        text = "".join(app.read_pgn_file(os.path.join(corpus, n))[0] + "\n\n"  # o corpus tem um arquivo cp1252
+                       for n in sorted(os.listdir(corpus)) if n.endswith(".pgn"))
+        with open(os.path.join(self.work, "corpus.pgn"), "w", encoding="utf-8") as out:
+            out.write(text)
+        for name, style in (("livro.html", "merida"), ("livro.epub", "merida"), ("livro.docx", "classic"),
+                            ("livro.pdf", "classic")):
+            with self.subTest(saida=name):
+                result = self.run_program(cli, "corpus.pgn", "-o", name, "--style", style)
+                self.assertIn(result.returncode, (0, 2), result.stdout + result.stderr)  # 2: com avisos (partidas invalidas do corpus)
+                self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        self.assertGreater(len(Document(os.path.join(self.work, "livro.docx")).inline_shapes), 0)
+        shutil.rmtree(os.path.join(self.work, "Diagrams"), ignore_errors=True)
+
+    def test_window_program_starts_and_stays_open(self):
+        import subprocess
+        import time
+
+        env = dict(self.env, QT_QPA_PLATFORM="offscreen")
+        window = subprocess.Popen([os.path.join(self.app_dir, "PGN-To-HTML.exe")], cwd=self.work, env=env)
+        try:
+            time.sleep(10)
+            self.assertIsNone(window.poll(), "a janela fechou sozinha")
+        finally:
+            window.kill()
+            window.wait(30)
+
+
+class FrozenPrintingTests(unittest.TestCase):
+    """No executável não há .py nem Python: o filho da impressão é o próprio programa de console."""
+
+    def test_child_is_the_python_script_outside_the_executable(self):
+        import qt_pdf
+
+        with mock.patch.object(sys, "frozen", False, create=True):
+            self.assertEqual(qt_pdf.child_command("a.html", "a.pdf"),
+                             [sys.executable, os.path.abspath(qt_pdf.__file__), "a.html", "a.pdf"])
+
+    def test_child_is_the_console_program_inside_the_executable(self):
+        import qt_pdf
+
+        app_dir = os.path.join("C:", os.sep, "Programas", "PGN-To-HTML")
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "executable", os.path.join(app_dir, "PGN-To-HTML.exe")):
+            self.assertEqual(qt_pdf.child_command("a.html", "a.pdf"),
+                             [os.path.join(app_dir, "pgn-to-html-cli.exe"), "--imprimir-pdf", "a.html", "a.pdf"])
+
+    def test_launcher_prints_when_asked_and_runs_the_program_otherwise(self):
+        import qt_pdf
+
+        program = mock.Mock(return_value=0)
+        with mock.patch.object(qt_pdf, "print_html_to_pdf") as printer:
+            self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 0)
+            printer.assert_called_once_with("a.html", "a.pdf")
+            program.assert_not_called()
+            self.assertEqual(qt_pdf.dispatch(["exe", "livro.pgn"], program), 0)
+            program.assert_called_once_with()
+        with mock.patch.object(qt_pdf, "print_html_to_pdf", side_effect=RuntimeError("sem pagina")), \
+                mock.patch("sys.stderr") as stderr:
+            self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 1)
+        stderr.write.assert_any_call("sem pagina")
+
+    def test_child_never_opens_a_console_window(self):
+        import subprocess
+
+        import qt_pdf
+
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(qt_pdf.subprocess, "run", return_value=done) as run:
+            qt_pdf.render_pdf_with_qt("a.html", "a.pdf")
+        self.assertEqual(run.call_args.kwargs.get("creationflags"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+class PackagedThemeTests(unittest.TestCase):
+    """Os temas CSS também são recursos do pacote, como as fontes."""
+
+    def test_themes_come_from_the_package(self):
+        import html_export
+
+        package_styles = os.path.join(os.path.dirname(os.path.abspath(html_export.__file__)), "styles")
+        self.assertEqual(html_export._find_style_path("modern.css"), os.path.join(package_styles, "modern.css"))
+        with self.assertRaisesRegex(FileNotFoundError, "Tema CSS não encontrado: nao_existe.css"):
+            html_export._find_style_path("nao_existe.css")
+        with tempfile.TemporaryDirectory() as elsewhere:  # nada de procurar fora do pacote
+            os.makedirs(os.path.join(elsewhere, "styles"))
+            open(os.path.join(elsewhere, "styles", "modern.css"), "w").close()
+            with mock.patch.object(sys, "_MEIPASS", elsewhere, create=True):
+                self.assertEqual(html_export._find_style_path("modern.css"),
+                                 os.path.join(package_styles, "modern.css"))
+
+
+class ClassicPngTests(unittest.TestCase):
+    """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
+
+    def test_png_without_cairo(self):
+        import chess
+        import chess.svg
+        from PIL import Image
+
+        svg = chess.svg.board(chess.Board(), size=360)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "tabuleiro.png")
+            with mock.patch.dict(sys.modules, {"cairosvg": None, "cairocffi": None}):  # maquina sem Cairo
+                chess_diagrams.generate_png(svg, path, size=360)
+            with Image.open(path) as image:
+                pixels = image.convert("RGB")
+                size = image.size
+                # a1 é casa escura e h1 é clara (cores do chess.svg); as peças ficam no meio da casa.
+                a1 = pixels.getpixel((22, 338))
+                h1 = pixels.getpixel((338, 338))
+        self.assertEqual(size, (360, 360))
+        self.assertLess(sum(a1), sum(h1))
+
+
+if __name__ == "__main__":
+    unittest.main()

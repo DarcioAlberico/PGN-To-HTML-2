@@ -7,6 +7,9 @@ sai sem instalar Playwright nem baixar outro navegador.
 A impressão roda num processo próprio: a exportação acontece na thread do
 worker, e objetos do QtWebEngine só podem viver na thread principal de um
 QApplication. Uso direto: python qt_pdf.py livro.html livro.pdf
+
+No executável (PyInstaller) não há .py nem Python: o filho é o programa de
+console da mesma pasta, chamado com --imprimir-pdf (veja dispatch).
 """
 import importlib.util
 import os
@@ -16,6 +19,8 @@ import sys
 PAGE_MARGIN_MM = 18
 FONT_SETTLE_MS = 1000  # fontes web (Merida) e imagens depois do loadFinished
 TIMEOUT_S = 180
+PRINT_FLAG = "--imprimir-pdf"
+FROZEN_PRINTER = "pgn-to-html-cli.exe"  # o programa sem console nao tem stderr para relatar erro
 
 
 def available():
@@ -28,15 +33,39 @@ def available():
 def render_pdf_with_qt(html_path, pdf_path):
     """Gera pdf_path a partir de html_path num processo filho; erro vira RuntimeError."""
     completed = subprocess.run(
-        [sys.executable, os.path.abspath(__file__), html_path, pdf_path],
+        child_command(html_path, pdf_path),
         capture_output=True,
         text=True,
         timeout=TIMEOUT_S,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # chamado da janela: sem console piscando
     )
     if completed.returncode != 0:  # o arquivo ausente e conferido por write_pdf_file
         detail = completed.stderr.strip().splitlines()
         raise RuntimeError("Não foi possível gerar o PDF com o Qt WebEngine"
                            + (f": {detail[-1]}" if detail else "."))
+
+
+def child_command(html_path, pdf_path):
+    if getattr(sys, "frozen", False):
+        printer = os.path.join(os.path.dirname(sys.executable), FROZEN_PRINTER)
+        return [printer, PRINT_FLAG, html_path, pdf_path]
+    return [sys.executable, os.path.abspath(__file__), html_path, pdf_path]
+
+
+def dispatch(argv, program):
+    """Ponto de entrada dos executaveis: imprime se for o filho da impressao, senao roda o programa."""
+    if argv[1:2] != [PRINT_FLAG]:
+        return program()
+    return _print_child(argv[2:])
+
+
+def _print_child(args):
+    try:
+        print_html_to_pdf(*args)
+    except RuntimeError as exc:
+        sys.stderr.write(str(exc))
+        return 1
+    return 0
 
 
 def print_html_to_pdf(html_path, pdf_path):
@@ -72,8 +101,4 @@ def print_html_to_pdf(html_path, pdf_path):
 
 
 if __name__ == "__main__":
-    try:
-        print_html_to_pdf(sys.argv[1], sys.argv[2])
-    except RuntimeError as exc:
-        print(exc, file=sys.stderr)
-        sys.exit(1)
+    sys.exit(_print_child(sys.argv[1:]))

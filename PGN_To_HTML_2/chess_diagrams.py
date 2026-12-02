@@ -1,20 +1,14 @@
 # -*- coding: utf-8 -*-
 import html
+import importlib.resources
 import hashlib
 import os
 import re
 import shutil
-import sys
 from functools import lru_cache
-from io import BytesIO
 
 import chess
 import chess.svg
-
-try:
-    import cairosvg
-except ImportError:
-    cairosvg = None
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -102,39 +96,28 @@ def _embedded_font_family(filename):
     return f"{EMBEDDED_FONT_FAMILY_PREFIX}-{normalized}"
 
 
-def _read_font_names(font_path):
-    family_name = os.path.splitext(os.path.basename(font_path))[0]
-    display_name = family_name
-
+def _read_font_family(font_path):
+    """Familia da fonte: o primeiro registro 1 (nameID) nao vazio; sem ele, o nome do arquivo."""
+    stem = os.path.splitext(os.path.basename(font_path))[0]
     if TTFont is None:
-        return family_name, display_name
-
+        return stem
     try:
-        font = TTFont(font_path)
+        records = TTFont(font_path)["name"].names
     except Exception:
-        return family_name, display_name
-
-    for record in font["name"].names:
-        try:
+        return stem  # arquivo que nao e fonte: a busca segue com o nome do arquivo
+    for record in records:
+        if record.nameID == 1:
             value = record.toUnicode().strip()
-        except Exception:
-            continue
-        if not value:
-            continue
-        if record.nameID == 1 and family_name == os.path.splitext(os.path.basename(font_path))[0]:
-            family_name = value
-        if record.nameID == 4 and display_name == family_name:
-            display_name = value
-
-    return family_name, display_name
+            if value:
+                return value
+    return stem
 
 
 def _display_name_from_path(font_path):
     stem = os.path.splitext(os.path.basename(font_path))[0]
-    if stem.lower().startswith("chess") and len(stem) > 5:
-        suffix = stem[5:]
-        if suffix:
-            return f"Chess{suffix}"
+    suffix = stem[5:]
+    if stem.lower().startswith("chess") and suffix:
+        return f"Chess{suffix}"
     return stem
 
 
@@ -159,8 +142,7 @@ def _font_has_required_chars(font_path, required_chars):
 
 def _detect_font_encoding(font_path):
     basename = os.path.basename(font_path)
-    family_name, display_name = _read_font_names(font_path)
-    name_blob = _normalize_name(" ".join([basename, family_name, display_name]))
+    name_blob = _normalize_name(" ".join([basename, _read_font_family(font_path)]))
 
     if not _font_has_required_chars(font_path, MERIDA_REQUIRED_FONT_CHARS):
         return None
@@ -181,33 +163,11 @@ def _detect_font_encoding(font_path):
 
 
 def _iter_font_search_dirs():
-    module_dir = os.path.abspath(os.path.dirname(__file__))
-    project_dir = os.path.abspath(os.path.join(module_dir, ".."))
-    candidate_dirs = [
-        os.path.join(module_dir, FONT_OUTPUT_DIRNAME),
-        os.path.join(project_dir, FONT_OUTPUT_DIRNAME),
-        module_dir,
-        project_dir,
-    ]
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        meipass = os.path.abspath(meipass)
-        candidate_dirs.extend(
-            [
-                os.path.join(meipass, FONT_OUTPUT_DIRNAME),
-                os.path.join(meipass, "PGN_To_HTML_2", FONT_OUTPUT_DIRNAME),
-                meipass,
-                os.path.join(meipass, "PGN_To_HTML_2"),
-            ]
-        )
-
-    seen = set()
-    for path in candidate_dirs:
-        resolved = os.path.abspath(path)
-        if resolved in seen or not os.path.isdir(resolved):
-            continue
-        seen.add(resolved)
-        yield resolved
+    """As fontes sao recursos do pacote (RNF-06): no repositorio, instalado pelo
+    pip ou dentro do executavel, ficam em <pacote>/Fonts."""
+    fonts = importlib.resources.files(__package__ or __name__) / FONT_OUTPUT_DIRNAME
+    if fonts.is_dir():
+        yield os.path.abspath(str(fonts))
 
 
 def _font_sort_key(spec):
@@ -244,13 +204,12 @@ def get_diagram_font_specs():
             if style in seen_styles:
                 continue
 
-            family_name, display_name = _read_font_names(font_path)
             raw_specs.append(
                 {
                     "style": style,
                     "font_path": font_path,
                     "font_filename": os.path.basename(font_path),
-                    "font_family": family_name or display_name,
+                    "font_family": _read_font_family(font_path),
                     "css_font_family": _embedded_font_family(font_path),
                     "display_name": _display_name_from_path(font_path),
                     "encoding": encoding,
@@ -371,27 +330,25 @@ def generate_svg(fen, svg_path, size=360):
 
 
 def generate_png(svg_code, png_path, size=360):
-    if cairosvg is not None:
-        cairosvg.svg2png(
-            bytestring=svg_code.encode("utf-8"),
-            write_to=png_path,
-            output_width=size,
-            output_height=size,
-        )
-        return
+    """PNG do diagrama (o DOCX nao aceita SVG), desenhado pelo QtSvg.
 
-    if Image is None:
-        raise RuntimeError(
-            "Nao foi possivel gerar PNG: instale 'cairosvg' ou 'Pillow'."
-        )
+    O Qt ja e dependencia do programa; o Cairo (cairosvg) pedia uma DLL nativa
+    que o pip nao instala. Nao precisa de QApplication.
+    """
+    from PySide6.QtCore import QByteArray, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
 
-    try:
-        image = Image.open(BytesIO(svg_code.encode("utf-8")))
-        image.save(png_path)
-    except Exception as exc:
-        raise RuntimeError(
-            "Nao foi possivel converter SVG para PNG sem 'cairosvg'."
-        ) from exc
+    renderer = QSvgRenderer(QByteArray(svg_code.encode("utf-8")))
+    if not renderer.isValid():
+        raise RuntimeError("Não foi possível ler o SVG do diagrama.")
+    image = QImage(size, size, QImage.Format_ARGB32)
+    image.fill(Qt.white)
+    painter = QPainter(image)
+    renderer.render(painter)
+    painter.end()
+    if not image.save(png_path, "PNG"):
+        raise RuntimeError(f"Não foi possível gravar o PNG do diagrama: {png_path}")
 
 
 def generate_complete_diagram(

@@ -1,213 +1,132 @@
 # PGN To HTML 2
 
-Aplicativo para converter arquivos PGN em livros de xadrez com saída em HTML, EPUB, DOCX e PDF. O projeto usa `python-chess` para ler partidas, gera diagramas em SVG/PNG ou em fonte de xadrez, e inclui uma interface Qt com preview HTML.
+Converte arquivos PGN em livros de xadrez: HTML, EPUB, DOCX e PDF. Lê as partidas com `python-chess`, desenha diagramas (SVG clássico ou fonte de xadrez Merida, Leipzig, Adventurer) e tem uma janela Qt com preview do livro.
 
 ## Instalação
 
-Recomendado usar um ambiente virtual:
+### Executável para Windows (sem Python)
+
+A pasta `PGN-To-HTML` traz dois programas:
+
+- `PGN-To-HTML.exe`: a janela.
+- `pgn-to-html-cli.exe`: a linha de comando (mesmas opções de `pgn-to-html`, abaixo).
+
+Basta copiar a pasta inteira; nada é instalado no sistema. Ela tem cerca de 540 MB, quase todo o Chromium do Qt WebEngine, que mostra o preview e imprime o PDF.
+
+Para gerar a pasta a partir do código (precisa do extra `dev`, que traz o PyInstaller):
+
+```powershell
+python tools/build_exe.py          # cria dist/PGN-To-HTML
+```
+
+### Com Python (3.11 ou mais novo)
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m playwright install chromium
+python -m pip install -e .          # ou: pip install -r requirements.txt
 ```
 
-Para uma instalação mais enxuta, use:
+Isso instala os comandos `pgn-to-html-gui` (janela) e `pgn-to-html` (linha de comando). As dependências estão no `pyproject.toml`; o extra `dev` traz as ferramentas de teste e do executável:
 
 ```powershell
-python -m pip install -r requirements-base.txt
+python -m pip install -e .[dev]
 ```
 
-Recursos extras ficam em:
+## Uso
+
+### Janela
 
 ```powershell
-python -m pip install -r requirements-optional.txt
-python -m playwright install chromium
+pgn-to-html-gui
 ```
 
-## Execução
+Abra ou cole o PGN, escolha tema, estilo de diagrama e título do livro, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
+
+### Linha de comando
+
+O formato vem da extensão do arquivo de saída: `.html`, `.epub`, `.docx` ou `.pdf`.
 
 ```powershell
-python PGN_To_HTML_2\PGN_para_Livro_PERFEITO8.py
+pgn-to-html partidas.pgn -o livro.html --title "Meu livro" --style merida
+pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
-## Linha de comando
-
-Converte sem abrir a interface. O formato vem da extensão do arquivo de saída: `.html`, `.epub`, `.docx` ou `.pdf`.
-
-```powershell
-python PGN_To_HTML_2\cli.py partidas.pgn -o livro.html --title "Meu livro" --style merida
-python PGN_To_HTML_2\cli.py partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
-```
-
-- `--no-timestamp` tira a data de geração. A mesma entrada gera os mesmos bytes, útil para versionar livros.
+- `--style`: `classic` (padrão), `merida` ou `font:<arquivo>`.
+- `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
 - Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
 
-## Marcadores de diagrama
+Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para_Livro_PERFEITO8.py` também funcionam.
 
-Para inserir um diagrama no meio da partida, adicione um marcador no comentário do lance:
+## O livro
+
+- **Cabeçalho** com jogadores, Elo, ECO, evento, local, rodada, data legível (`1999.03.??` vira `03/1999`), abertura e anotador. Valores desconhecidos (`?`, `-`, Elo `0`) ficam de fora. Partida sem jogadores aparece como "Partida N".
+- **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam", e o tabuleiro é sempre visto do lado das brancas.
+- **Comentários** de até 120 caracteres ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
+- **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
+- **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
+- **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
+- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga, e os temas têm contraste AA (WCAG).
+
+### Marcadores de diagrama
+
+Para um diagrama no meio da partida, ponha um marcador no comentário do lance:
 
 ```pgn
 12. Nf6+ {#diagram Posição crítica}
-```
-
-Também é aceito:
-
-```pgn
 12. Nf6+ {[%diagram]}
-```
-
-E PGNs que usam a marcação curta também geram diagrama:
-
-```pgn
 12. Nf6+ {[#]}
 ```
 
-O marcador é removido do texto final e o diagrama é gerado na posição após o lance comentado.
+O marcador sai do texto, e o diagrama mostra a posição depois do lance.
 
-Também é possível inserir um diagrama manualmente no HTML já gerado. Posicione o cursor no editor `HTML gerado` e clique em `Gerar Diagrama`; o aplicativo tenta identificar a posição correspondente no PGN e insere o diagrama naquele ponto do HTML.
+Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor no editor `HTML gerado` e clique em `Gerar Diagrama`. O programa procura a posição correspondente no PGN e insere o diagrama ali.
 
-## Modo exercícios
-
-Para transformar uma posição em exercício, adicione um marcador no comentário do lance:
+### Exercícios
 
 ```pgn
 12. Nf6+ {#exercise Encontre o melhor lance}
-```
-
-Também é aceito:
-
-```pgn
 12. Nf6+ {[%exercise "Brancas jogam e ganham"]}
 ```
 
-O exercício é criado com a posição após o lance comentado. Quando houver um próximo lance na linha principal, ele é usado como solução sugerida. O marcador é removido do comentário normal.
-
-A interface tem o seletor `Exercícios` com três modos:
-
-- `Livro completo`: gera o livro normal e mantém os exercícios apenas como metadados internos.
-- `Somente exercícios`: gera apenas os blocos de exercícios.
-- `Livro + exercícios`: gera o livro normal seguido pelos exercícios.
-
-## Análise Stockfish
-
-A interface Qt tem a opção `Análise Stockfish`. Para usar:
-
-1. Baixe o executável do Stockfish para o seu sistema.
-2. Marque `Análise Stockfish`.
-3. Escolha o caminho do `stockfish.exe`.
-4. Ajuste a profundidade.
-5. Processe ou exporte normalmente.
-
-Quando ativada, a análise adiciona uma pequena avaliação ao lado de cada lance, com tooltip indicando avaliação e melhor lance sugerido. A análise é opcional: sem caminho de motor, a conversão continua normal. Se o motor falhar, o aplicativo registra um aviso e mantém a exportação.
-
-As preferências locais do motor ficam em `.pgn_to_html_settings.json`, arquivo ignorado pelo Git.
-
-Durante uma análise longa, use `Cancelar` para parar ao fim da etapa atual. A chamada em execução do motor termina antes do cancelamento ser aplicado.
-
-O mesmo arquivo de preferências guarda a última pasta usada para abrir PGN ou salvar HTML, EPUB, DOCX, PDF e CSS.
-
-## Sumário
-
-O HTML final inclui automaticamente um sumário navegável quando o PGN tem uma ou mais partidas. Cada partida recebe um identificador estável, como `game-1`, `game-2`, e o índice usa os metadados do PGN: jogadores, ECO, evento, local, data e resultado.
-
-## Validação de PGN
-
-A interface tem o botão `Validar PGN`, que verifica o texto antes da conversão e mostra:
-
-- erros de parsing do `python-chess`, como lances ilegais;
-- tags importantes ausentes, como `White`, `Black` e `Result`;
-- partidas sem lances na linha principal;
-- texto vazio ou sem partida PGN reconhecível.
-
-A validação não bloqueia a conversão automaticamente; ela informa os problemas para o usuário decidir como prosseguir.
-
-## Seleção e filtros de partidas
-
-O botão `Selecionar Partidas` permite marcar quais partidas serão convertidas. A janela de seleção inclui filtros por:
-
-- jogador;
-- ECO;
-- resultado.
-
-A seleção é respeitada no processamento para HTML e também nas exportações diretas para EPUB e DOCX. Quando todas as partidas estão marcadas, o aplicativo trata como conversão completa.
-
-## Cache de diagramas
-
-Diagramas clássicos em SVG/PNG usam cache por posição. O nome do arquivo é baseado em hash de FEN, estilo e tamanho, por exemplo `diagram_abc123def456.svg`. Quando a mesma posição aparece novamente, o aplicativo reutiliza o mesmo arquivo.
-
-O botão `Limpar Cache` remove os arquivos cacheados da pasta `Diagrams` associada ao PGN aberto, sem remover nomes antigos como `diagram_partida_1_1.svg`.
+O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
 
 ## Exportação PDF
 
-O botão `Salvar PDF` converte o livro para PDF usando Playwright/Chromium. Depois de instalar as dependências, execute uma vez:
-
-```powershell
-python -m playwright install chromium
-```
-
-A exportação PDF respeita a seleção de partidas, o estilo de diagramas e o CSS/tema atual.
-
-## Preview HTML
-
-A aba `HTML Viewer` inclui controles para:
-
-- navegar diretamente para uma partida pelo seletor `Partida`;
-- alternar o modo de visualização entre `Normal`, `A4` e `E-reader`;
-- ajustar o zoom entre 75% e 200%;
-- manter ou desligar atualização automática do preview.
-
-Em documentos grandes, o botão `Atualizar Viewer` carrega uma seção parcial próxima à posição atual do editor HTML. Use `Documento completo` quando quiser carregar o HTML inteiro no viewer.
+O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
 
 ## Temas CSS
 
-A interface oferece presets de tema no seletor "Tema":
+O seletor "Tema" da janela tem 20 temas: Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde e Minimalista amplo, com variantes "comentários limpos" e "sem fundo". Eles ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
 
-- Clássico
-- Moderno limpo
-- Impressão A4
-- E-reader
-- Estudo tático
-- Manuscrito editorial
-- Alto contraste
-- Revista enxadrista
-- Tabuleiro verde
-- Minimalista amplo
-- Manuscrito editorial - comentários limpos
-- Alto contraste - comentários limpos
-- Revista enxadrista - comentários limpos
-- Tabuleiro verde - comentários limpos
-- Minimalista amplo - comentários limpos
-- Clássico sem fundo
-- Moderno limpo sem fundo
-- Impressão A4 sem fundo
-- E-reader sem fundo
-- Estudo tático sem fundo
+## Outros recursos da janela
 
-Os presets ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base, mantendo compatibilidade com diagramas clássicos e fontes de xadrez.
+- **Validar PGN:** mostra lances ilegais, tags importantes ausentes e partidas sem lances, sem bloquear a conversão.
+- **Selecionar Partidas:** marca o que converter, com filtros por jogador, ECO e resultado.
+- **Análise Stockfish** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Se o motor falhar, a conversão continua com um aviso.
+- **Preview:** navegação por partida, modos Normal, A4 e E-reader, zoom de 75% a 200%. Em documentos grandes, carrega uma parte e oferece `Documento completo`.
+- **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). `Limpar Cache` apaga os arquivos em cache.
+- As preferências (motor, última pasta, título do livro) ficam em `.pgn_to_html_settings.json`.
 
 ## Testes
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m pytest -q
 ```
 
-Também funciona com `python -m pytest`. A configuração fica em `pyproject.toml` e `tests/conftest.py`.
+A configuração fica em `pyproject.toml` e `tests/conftest.py`. Camadas:
 
-Dependências de desenvolvimento (pytest, hypothesis, coverage, ruff): `python -m pip install -r requirements-dev.txt`.
-
-A suíte tem quatro camadas:
-- **Comportamento:** `tests/test_*.py`.
+- **Comportamento:** `tests/test_*.py`, incluindo a janela Qt de verdade, offscreen.
 - **Golden:** cada PGN de `tests/corpus/` é comparado com `tests/golden/`. Depois de uma mudança intencional, rode com `ATUALIZAR_GOLDEN=1` e revise o diff.
 - **Propriedades:** `hypothesis`, com o número de exemplos em `PGN_PROP_EXEMPLOS`.
-- **Desempenho:** só com `PGN_TESTES_LENTOS=1`.
+- **Visual:** largura em celular, contraste AA e PDF no Chromium do Qt (`tests/pagina_chromium.py`); são pulados sem Qt WebEngine.
+- **Lentos:** `PGN_TESTES_LENTOS=1` roda desempenho e instalação do wheel numa venv fora do repositório.
+- **Executável:** `PGN_TESTES_EXE=1` gera o executável e o testa sem Python no ambiente. Para reaproveitar um já gerado, aponte `PGN_EXE_DIR` para a pasta `PGN-To-HTML`.
 
 ## Qualidade (ub-mode)
 
-O projeto segue a disciplina *ub-mode*: TDD, CRAP < 10, duplicação < 0,8 e mutação. As métricas vêm de três ferramentas de Uncle Bob: [crapper](https://github.com/unclebob/crapper), [dryer](https://github.com/unclebob/dryer) e [mutator](https://github.com/unclebob/mutator). Instale-as fora do repositório, num venv próprio:
+O projeto segue a disciplina *ub-mode*: TDD, CRAP < 10, duplicação < 0,8 e mutação ≥ 80%. As métricas vêm de três ferramentas de Uncle Bob: [crapper](https://github.com/unclebob/crapper), [dryer](https://github.com/unclebob/dryer) e [mutator](https://github.com/unclebob/mutator). Instale-as fora do repositório, num venv próprio:
 
 ```powershell
 git clone https://github.com/unclebob/crapper; git clone https://github.com/unclebob/dryer; git clone https://github.com/unclebob/mutator
@@ -223,34 +142,39 @@ Na raiz do repositório:
 ```powershell
 crapper PGN_To_HTML_2                      # CRAP por função -> .metrics/crap.edn
 dryer PGN_To_HTML_2                        # pares de código parecido (>= 0,82)
-mutator --use-existing-coverage --test-command "python -m pytest -q -x" PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py
+mutator --use-existing-coverage --test-command "python -m pytest -q -x" PGN_To_HTML_2/game_html.py
 python tools/ub_summary.py                 # resumo: CRAP >= 10 no núcleo e escore de mutação
 ```
 
-Análise, especificação e roadmap ficam em `docs/engenharia/`.
+## Documentação
 
-## Estrutura atual
+- [`docs/glossario.md`](docs/glossario.md): os termos do domínio e onde ficam no código.
+- [`docs/adr/`](docs/adr/): as decisões de arquitetura e por que foram tomadas.
+- [`docs/engenharia/`](docs/engenharia/): análise, especificação, roadmap e o registro de cada fase (F0 a F8).
+- [`docs/historico/`](docs/historico/): planos e revisões anteriores, substituídos pela engenharia.
 
-- `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py`: ponto de entrada (abre a janela Qt) e fachada que a janela usa como `backend`. A interface Tk legada foi removida em F5 (está no histórico do Git).
-- `PGN_To_HTML_2/converter.py`: API de conversão (entrada preferida para integrações): `convert_pgn`, `export_book`, leitura de PGN, sumário e filtros.
-- `PGN_To_HTML_2/models.py`: modelos de resultado e assets.
-- `PGN_To_HTML_2/domain.py`: modelo de domínio imutável do livro (partida, lance, variante).
-- `PGN_To_HTML_2/pgn_parsing.py`: leitura do PGN para o modelo, numa única passada, e marcadores de comentário.
-- `PGN_To_HTML_2/game_html.py`: HTML de cada partida a partir do modelo (`GameRenderer`).
-- `PGN_To_HTML_2/nags.py`: símbolos dos NAGs.
-- `PGN_To_HTML_2/page.py`: elementos de página (cabeçalho, diagrama, lances, variante...) e sua forma HTML.
-- `PGN_To_HTML_2/docx_export.py`, `epub_export.py`: exportadores DOCX e EPUB a partir do resultado da conversão.
-- `PGN_To_HTML_2/cli.py`: linha de comando.
-- `PGN_To_HTML_2/worker.py`: execução das tarefas pesadas da janela, uma por vez, em segundo plano.
-- `PGN_To_HTML_2/ui_messages.py`: mensagem de resultado (partidas, erros de PGN e avisos), igual em todos os fluxos.
-- `PGN_To_HTML_2/html_export.py`: CSS, HTML final e gravação do bundle HTML.
-- `PGN_To_HTML_2/pdf_export.py`: exportação PDF via Playwright/Chromium.
-- `PGN_To_HTML_2/engine_analysis.py`: análise opcional com Stockfish.
-- `PGN_To_HTML_2/pgn_qt_window.py`: interface Qt/PySide6.
-- `PGN_To_HTML_2/chess_diagrams.py`: geração de diagramas e suporte a fontes.
-- `archive/diagramas_legacy.py`: versão Tkinter legada mantida apenas para referência.
-- `tests/`: testes de conversão e exportação.
+## Estrutura
+
+Pacote `PGN_To_HTML_2/`:
+
+| Módulo | Papel |
+|---|---|
+| `pgn_parsing.py` | Lê o PGN para o modelo, numa única passada; marcadores de comentário |
+| `domain.py` | Modelo imutável do livro: `Book`, `BookEntry`, `ParsedGame`, `InvalidGame`, `MoveItem` |
+| `game_html.py` | `GameRenderer`: do modelo aos elementos de página de cada partida |
+| `page.py` | Elementos de página (cabeçalho, lances, figura, variante, exercício) e sua forma HTML |
+| `converter.py` | API de conversão: `convert_pgn`, `export_book`, leitura de arquivo, filtros |
+| `html_export.py`, `epub_export.py`, `docx_export.py`, `pdf_export.py` | Um exportador por formato, todos a partir do mesmo resultado |
+| `qt_pdf.py` | Impressão em PDF com o Qt WebEngine, num processo filho |
+| `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
+| `cli.py` | Linha de comando |
+| `pgn_qt_window.py`, `worker.py`, `ui_messages.py` | Janela Qt, tarefas em segundo plano (uma por vez) e mensagens de resultado |
+| `PGN_para_Livro_PERFEITO8.py` | Abre a janela (`main`) e é a fachada que ela usa como backend |
+| `engine_analysis.py`, `pgn_validation.py`, `nags.py` | Stockfish, validação de PGN, símbolos dos NAGs |
+
+Fora do pacote: `packaging/` (spec do PyInstaller e pontos de entrada do executável), `tools/` (geração do executável e resumo das métricas), `tests/`, `archive/` (versão Tkinter antiga, só para referência).
 
 ## Observações
 
-A pasta `PGN/` é tratada como dados locais e não deve ser versionada. Saídas como DOCX, EPUB, PDF e diagramas gerados também ficam fora do Git.
+- A pasta `PGN/` é tratada como dados locais e não vai para o Git. Saídas (DOCX, EPUB, PDF, diagramas, `dist/`, `build/`) também ficam fora.
+- O repositório ainda não tem arquivo de licença.

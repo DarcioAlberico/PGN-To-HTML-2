@@ -1,6 +1,6 @@
 # Roadmap de implementação: PGN → Livro de Xadrez v2
 
-> **Status (2026-12-01):** F0 e F1 foram executados no ramo `melhorias/f0-f1` (já em `main`), com os ajustes descritos em [00-revalidacao-repositorio.md](00-revalidacao-repositorio.md). F2 foi executada no ramo `melhorias/f2` (já em `main`); o portão está registrado em [04-f2-portao.md](04-f2-portao.md). F3 foi executada no ramo `melhorias/f3` (já em `main`); o portão está registrado em [05-f3-portao.md](05-f3-portao.md). F4 foi executada no ramo `melhorias/f4` (já em `main`); o portão está registrado em [06-f4-portao.md](06-f4-portao.md). F5 foi executada no ramo `melhorias/f5` (já em `main`); o portão está registrado em [07-f5-portao.md](07-f5-portao.md). F6 foi executada no ramo `melhorias/f6` (já em `main`); o portão está registrado em [08-f6-portao.md](08-f6-portao.md). **F7 saiu do roadmap:** o plugin `ChessMeridaOCR` não faz parte do projeto (decisão 5 da spec), e sem ele não há núcleo Merida a compartilhar. O roadmap foi escrito sobre a cópia local antiga, e a revalidação diz o que já existia no repositório e o que continua aberto.
+> **Status (2026-12-01):** F0 e F1 foram executados no ramo `melhorias/f0-f1` (já em `main`), com os ajustes descritos em [00-revalidacao-repositorio.md](00-revalidacao-repositorio.md). F2 foi executada no ramo `melhorias/f2` (já em `main`); o portão está registrado em [04-f2-portao.md](04-f2-portao.md). F3 foi executada no ramo `melhorias/f3` (já em `main`); o portão está registrado em [05-f3-portao.md](05-f3-portao.md). F4 foi executada no ramo `melhorias/f4` (já em `main`); o portão está registrado em [06-f4-portao.md](06-f4-portao.md). F5 foi executada no ramo `melhorias/f5` (já em `main`); o portão está registrado em [07-f5-portao.md](07-f5-portao.md). F6 foi executada no ramo `melhorias/f6` (já em `main`); o portão está registrado em [08-f6-portao.md](08-f6-portao.md). **F7 saiu do roadmap:** o plugin `ChessMeridaOCR` não faz parte do projeto (decisão 5 da spec), e sem ele não há núcleo Merida a compartilhar. F8 foi executada no ramo `melhorias/f8`; o portão está registrado em [09-f8-portao.md](09-f8-portao.md). O roadmap foi escrito sobre a cópia local antiga, e a revalidação diz o que já existia no repositório e o que continua aberto.
 
 Data: 2026-12-01. Referências: [01-analise-e-revisoes.md](01-analise-e-revisoes.md) (achados Bxx, Cxx e Mxx) e [02-spec.md](02-spec.md) (RF, RNF e invariantes).
 
@@ -146,7 +146,7 @@ O plugin Sigil `ChessMeridaOCR` não faz parte do projeto; serviu só de inspira
 | 8.1 | Fonte via `importlib.resources` (RNF-06) | P | Teste de instalação em venv limpo, fora do repositório |
 | 8.2 | README (uso, GUI, CLI, formatos), glossário e ADRs: modelo vs. HTML intermediário, worker único, `[%diag]` (M44) | P | Revisão |
 | 8.3 | PyInstaller para Windows, se a decisão 4 for "sim" (M45) | M | O executável converte o corpus numa máquina sem Python |
-| 8.4 | Marcar a spec anterior (`docs/superpowers/...`) como substituída | P | — |
+| 8.4 | Marcar a spec anterior como substituída (neste repositório: `PLANO_MELHORIAS.md` e `FINDINGS_REVISAO_GERAL.md`, movidos para `docs/historico/`) | P | — |
 | 8.5 | Testes de `_read_font_names` e `_display_name_from_path` com fontes sintéticas (pendência de F2; CRAP 12,3) | P | crapper abaixo de 10 |
 
 ---

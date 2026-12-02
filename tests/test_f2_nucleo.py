@@ -10,7 +10,6 @@ import io
 import logging
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -26,7 +25,7 @@ import pgn_validation
 from models import PgnValidationIssue
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FONTS_DIR = os.path.join(PROJECT_DIR, "Fonts")
+FONTS_DIR = os.path.join(PROJECT_DIR, "PGN_To_HTML_2", "Fonts")
 
 
 # ---------------------------------------------------------------- engine
@@ -193,12 +192,13 @@ class FontDiscoveryTests(unittest.TestCase):
     def test_display_name_keeps_names_outside_the_chess_prefix(self):
         self.assertEqual(chess_diagrams._display_name_from_path("Leipzig2.ttf"), "Leipzig2")
         self.assertEqual(chess_diagrams._display_name_from_path("chesskingdom.ttf"), "Chesskingdom")
+        self.assertEqual(chess_diagrams._display_name_from_path("chess.ttf"), "chess")
 
     def test_merida_font_without_chess_in_the_name_is_recognised(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = os.path.join(directory, "Merida.ttf")
             shutil.copyfile(os.path.join(FONTS_DIR, "ChessMerida.ttf"), copy)
-            with mock.patch.object(chess_diagrams, "_read_font_names", return_value=("Merida", "Merida")):
+            with mock.patch.object(chess_diagrams, "_read_font_family", return_value="Merida"):
                 self.assertEqual(chess_diagrams._detect_font_encoding(copy), "merida")
 
     def test_codepoint_outside_unicode_does_not_break_font_check(self):
@@ -212,11 +212,6 @@ class FontDiscoveryTests(unittest.TestCase):
         with mock.patch.object(chess_diagrams, "TTFont", return_value=font):
             self.assertTrue(chess_diagrams._font_has_required_chars("x.ttf", {"A"}))
             self.assertFalse(chess_diagrams._font_has_required_chars("x.ttf", {"A", "B"}))
-
-    def test_packaged_layout_does_not_repeat_search_directories(self):
-        with mock.patch.object(sys, "_MEIPASS", PROJECT_DIR, create=True):
-            directories = list(chess_diagrams._iter_font_search_dirs())
-        self.assertEqual(len(directories), len(set(directories)))
 
     def test_font_is_looked_up_only_in_this_project(self):
         # ChessMeridaOCR (plugin do Sigil) nao faz parte do projeto.

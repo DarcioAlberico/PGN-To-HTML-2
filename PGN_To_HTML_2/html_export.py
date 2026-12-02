@@ -2,7 +2,7 @@
 import os
 import re
 import html
-import sys
+import importlib.resources
 from datetime import datetime
 from functools import lru_cache
 
@@ -233,35 +233,12 @@ def get_css_preset_options():
     return [(label, key) for key, (label, _filename) in STYLE_PRESETS.items()]
 
 
-def _iter_resource_roots():
-    module_dir = os.path.abspath(os.path.dirname(__file__))
-    project_dir = os.path.abspath(os.path.join(module_dir, ".."))
-    candidates = []
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        meipass = os.path.abspath(meipass)
-        candidates.extend([meipass, os.path.join(meipass, "PGN_To_HTML_2")])
-    candidates.extend([module_dir, project_dir])
-
-    seen = set()
-    for path in candidates:
-        resolved = os.path.abspath(path)
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        yield resolved
-
-
 def _find_style_path(filename):
-    for root in _iter_resource_roots():
-        for relative_path in (
-            os.path.join("styles", filename),
-            os.path.join("PGN_To_HTML_2", "styles", filename),
-        ):
-            candidate = os.path.join(root, relative_path)
-            if os.path.isfile(candidate):
-                return candidate
-    raise FileNotFoundError(f"Tema CSS não encontrado: {filename}")
+    """Temas sao recursos do pacote, como as fontes (RNF-06): <pacote>/styles."""
+    path = importlib.resources.files(__package__ or __name__) / "styles" / filename
+    if not path.is_file():
+        raise FileNotFoundError(f"Tema CSS não encontrado: {filename}")
+    return os.path.abspath(str(path))
 
 
 @lru_cache(maxsize=None)
