@@ -30,6 +30,7 @@ try:
         Variation,
         VarMove,
         VarNested,
+        InlineComment,
         _escape_html,
         _generate_analysis_links,
         _heading_html,
@@ -58,6 +59,7 @@ except ImportError:
         Variation,
         VarMove,
         VarNested,
+        InlineComment,
         _escape_html,
         _generate_analysis_links,
         _heading_html,
@@ -79,14 +81,53 @@ def _clean_header_value(value):
     return cleaned
 
 
-def heading_for(idx, white, black, event, site, date, eco=""):
-    players = [name for name in (_clean_header_value(white), _clean_header_value(black)) if name]
-    title = f"({idx}) " + " – ".join(players) if players else f"({idx})"
+_PGN_DATE = re.compile(r"(\d{4}|\?{4})\.(\d{2}|\?\?)\.(\d{2}|\?\?)")
+
+
+def format_pgn_date(raw):
+    """Data PGN para o leitor: 23/03/2026, 03/1999, 1858; desconhecida some."""
+    cleaned = _clean_header_value(raw)
+    match = _PGN_DATE.fullmatch(cleaned)
+    if not match:
+        return cleaned
+    year, month, day = (None if "?" in part else part for part in match.groups())
+    if not year:
+        return ""
+    if not month:
+        return year
+    return f"{day}/{month}/{year}" if day else f"{month}/{year}"
+
+
+def _player(name, elo):
+    name = _clean_header_value(name)
+    elo = _clean_header_value(elo)
+    if not name:
+        return ""
+    return f"{name} ({elo})" if elo and elo != "0" else name
+
+
+def heading_for(idx, white, black, event, site, date, eco="", round_="", white_elo="", black_elo="",
+                opening="", annotator=""):
+    players = [p for p in (_player(white, white_elo), _player(black, black_elo)) if p]
+    # Sem jogadores, o mesmo nome do sumario e do capitulo do EPUB.
+    title = f"({idx}) " + " – ".join(players) if players else f"Partida {idx}"
     clean_eco = _clean_header_value(eco)
     if clean_eco:
         title += f" [{clean_eco}]"
-    info = " • ".join(part for part in map(_clean_header_value, (event, site, date)) if part)
-    return Heading(title=title, info=info)
+    clean_round = _clean_header_value(round_)
+    info_parts = (
+        _clean_header_value(event),
+        _clean_header_value(site),
+        f"Rodada {clean_round}" if clean_round else "",
+        format_pgn_date(date),
+    )
+    clean_annotator = _clean_header_value(annotator)
+    extra_parts = (_clean_header_value(opening), f"Anotador: {clean_annotator}" if clean_annotator else "")
+    return Heading(
+        title=title,
+        info=" • ".join(part for part in info_parts if part),
+        extra=" • ".join(part for part in extra_parts if part),
+    )
 
 
 def _build_header_html(idx, white, black, event, site, date, eco=""):
@@ -102,8 +143,16 @@ def _heading_from_headers(idx, headers, default="?"):
         site=headers.get("Site", default),
         date=headers.get("Date", "????" if default else ""),
         eco=headers.get("ECO", ""),
+        round_=headers.get("Round", ""),
+        white_elo=headers.get("WhiteElo", ""),
+        black_elo=headers.get("BlackElo", ""),
+        opening=headers.get("Opening", ""),
+        annotator=headers.get("Annotator", ""),
     )
 
+
+# Comentarios ate este tamanho ficam no paragrafo de lances (decisao de F6).
+INLINE_COMMENT_MAX = 120
 
 INVALID_GAME_NOTICE = "Esta partida tem erro de PGN. O texto original foi preservado abaixo."
 
@@ -161,9 +210,10 @@ def variation_items(line):
     return items
 
 
-def variation_text(line):
-    """HTML interno de uma variante (sem os parênteses externos)."""
-    return to_html(Variation(tuple(variation_items(line))))[len('<p class="variant">('):-len(")</p>")]
+def side_to_move_caption(fen):
+    """Legenda do diagrama: quem joga, pelo segundo campo da FEN."""
+    fields = (fen or "").split()
+    return "Pretas jogam" if len(fields) > 1 and fields[1] == "b" else "Brancas jogam"
 
 
 def _move_token(move, needs_number):
@@ -185,9 +235,11 @@ class GameRenderer:
     avisos voltam em RenderedGame.
     """
 
-    def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None):
+    def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None,
+                 inline_comment_max=INLINE_COMMENT_MAX):
         self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
         self.move_analyses = analyses_by_ply(move_analyses)
+        self.inline_comment_max = inline_comment_max
 
     def render(self, game, idx, output_dir="Diagrams"):
         self._out = RenderedGame(html="")
@@ -198,7 +250,7 @@ class GameRenderer:
         headers = game.headers
         self._elements.append(_heading_from_headers(idx, headers))
         fen = headers.get("FEN", "")
-        if fen and headers.get("SetUp", "0") == "1":
+        if fen:  # FEN invalida ja virou InvalidGame; SetUp nao e exigido (B11)
             self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial")
         if game.intro_comment:
             self._elements.append(Comment(game.intro_comment))
@@ -215,19 +267,40 @@ class GameRenderer:
 
     def _render_mainline(self, moves):
         buffer = []
+        needs_number = True  # pretas recebem "N..." no inicio e depois de comentario, diagrama ou variante
         for position, move in enumerate(moves):
             if move.starting_comment:  # B14: comentario guardado antes do lance
-                self._flush(buffer)
-                self._elements.append(Comment(move.starting_comment))
-            buffer.append(self._mainline_token(move, needs_number=not buffer))
-            if move.raw_comment:
-                self._flush(buffer)
-                self._render_comment_block(move, moves[position + 1] if position + 1 < len(moves) else None)
-            if move.variations:
-                self._flush(buffer)
-                for line in move.variations:
-                    self._elements.append(Variation(tuple(variation_items(line))))
+                needs_number = self._add_comment(buffer, move.starting_comment)
+            buffer.append(self._mainline_token(move, needs_number=needs_number))
+            needs_number = False
+            if move.comment:
+                needs_number = self._add_comment(buffer, move.comment)
+            next_move = moves[position + 1] if position + 1 < len(moves) else None
+            if self._break_paragraph(buffer, move, next_move):
+                needs_number = True
         self._flush(buffer)
+
+    def _break_paragraph(self, buffer, move, next_move):
+        """Diagrama, exercicio e variantes saem do paragrafo de lances. Devolve True se sairam."""
+        broke = False
+        if move.wants_diagram or move.exercise_question is not None:
+            self._flush(buffer)
+            self._render_position_blocks(move, next_move)
+            broke = True
+        if move.variations:
+            self._flush(buffer)
+            self._elements.extend(Variation(tuple(variation_items(line))) for line in move.variations)
+            broke = True
+        return broke
+
+    def _add_comment(self, buffer, text):
+        """Comentario curto fica no paragrafo de lances; o longo ganha paragrafo proprio."""
+        if len(text) <= self.inline_comment_max:
+            buffer.append(InlineComment(text))
+        else:
+            self._flush(buffer)
+            self._elements.append(Comment(text))
+        return True
 
     def _mainline_token(self, move, needs_number):
         return MoveToken(_move_token(move, needs_number) + _nag_symbols(move), self.move_analyses.get(move.ply))
@@ -237,12 +310,10 @@ class GameRenderer:
             self._elements.append(Moves(tuple(buffer)))
             buffer.clear()
 
-    def _render_comment_block(self, move, next_move):
-        if move.comment:
-            self._elements.append(Comment(move.comment))
+    def _render_position_blocks(self, move, next_move):
         if move.wants_diagram:
             self._append_diagram(
-                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama apos o lance {move.move_number}"
+                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}"
             )
         if move.exercise_question is not None:
             self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "")
@@ -258,18 +329,19 @@ class GameRenderer:
                 size=360,
                 style=self.diagram_style,
                 web_root=self._output_dir,
+                caption=side_to_move_caption(fen),
             )
         except Exception as exc:
-            self._out.warnings.append(f"Partida {self._idx}: nao foi possivel gerar {warning_label} ({exc}).")
-            return Notice(f"Nao foi possivel gerar {warning_label} desta partida."), False
+            self._out.warnings.append(f"Partida {self._idx}: não foi possível gerar {warning_label} ({exc}).")
+            return Notice(f"Não foi possível gerar {warning_label} desta partida."), False
         asset = result.get("asset")
         if asset:
             self._out.diagram_assets.append(
                 DiagramAsset(fen=fen, svg_path=asset["svg_path"], png_path=asset["png_path"], web_path=asset["web_path"])
             )
-            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"]), True
+            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"], caption=side_to_move_caption(fen)), True
         text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style)
-        return Figure(fen=fen, html=result["html"], text=text), True
+        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen)), True
 
     def _append_diagram(self, fen, base_name, warning_label):
         figure, ok = self._figure(fen, base_name, warning_label)
@@ -285,7 +357,7 @@ class GameRenderer:
             number=number,
             figure=figure,
             question=question or "Encontre o melhor lance.",
-            solution=solution or "Solucao nao informada.",
+            solution=solution or "Solução não informada.",
         )
         html_block = to_html(exercise)
         self._out.exercise_parts.append(html_block)

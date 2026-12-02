@@ -42,6 +42,13 @@ CSS = """
     text-align: center;
 }
 
+.diagram-caption {
+    margin: 6px 0 0;
+    font-style: italic;
+    font-size: 0.9em;
+    color: #555;
+}
+
 .diagram img {
     max-width: 100%;
     border: 1px solid #444;
@@ -123,7 +130,7 @@ footer {
     text-align: center;
     margin: 100px 0 40px;
     font-size: 0.85em;
-    color: #777;
+    color: #666; /* AA sobre os fundos claros dos temas */
     font-style: italic;
 }
 
@@ -152,7 +159,7 @@ footer {
 }
 
 .lichess-btn { background-color: #363636; border-bottom: 2px solid #1b1b1b; }
-.chesscom-btn { background-color: #7fa650; border-bottom: 2px solid #5d7c38; }
+.chesscom-btn { background-color: #4e7a2c; border-bottom: 2px solid #3a5c21; } /* AA: 5,07:1 com texto branco */
 
 .engine-eval {
     display: inline-block;
@@ -254,7 +261,7 @@ def _find_style_path(filename):
             candidate = os.path.join(root, relative_path)
             if os.path.isfile(candidate):
                 return candidate
-    raise FileNotFoundError(f"Tema CSS nao encontrado: {filename}")
+    raise FileNotFoundError(f"Tema CSS não encontrado: {filename}")
 
 
 @lru_cache(maxsize=None)
@@ -395,11 +402,13 @@ def ensure_diagram_font_css(css_text, diagram_style):
 
 
 # Regras que valem para qualquer tema ou CSS do usuario. Sem elas, um <pre> com
-# linha longa (texto original de partida invalida) alarga a pagina no celular.
+# linha longa (texto original de partida invalida) alarga a pagina no celular,
+# e no PDF o titulo de um exercicio fica no pe de uma pagina e o diagrama na outra.
 LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 img, svg { max-width: 100%; height: auto; }
+.exercise { break-inside: avoid; }
 """
 
 

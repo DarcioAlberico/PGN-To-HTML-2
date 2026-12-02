@@ -750,7 +750,8 @@ class ConversionTests(unittest.TestCase):
 
             def fake_renderer(html_path, target_pdf_path):
                 seen["html_exists"] = os.path.exists(html_path)
-                seen["css_exists"] = os.path.exists(os.path.join(os.path.dirname(html_path), "style.css"))
+                with open(html_path, encoding="utf-8") as page:
+                    seen["final_css"] = "robustez de layout" in page.read()
                 seen["diagram_exists"] = os.path.exists(
                     os.path.join(
                         os.path.dirname(html_path),
@@ -765,8 +766,23 @@ class ConversionTests(unittest.TestCase):
 
             self.assertTrue(os.path.exists(pdf_path))
             self.assertTrue(seen["html_exists"])
-            self.assertTrue(seen["css_exists"])
+            self.assertTrue(seen["final_css"])
             self.assertTrue(seen["diagram_exists"])
+
+    def test_pdf_export_skips_a_diagram_file_missing_from_disk(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=temp_dir)
+            os.remove(result.diagram_assets[0].png_path)
+            copied = {}
+
+            def fake_renderer(html_path, target_pdf_path):
+                copied["files"] = sorted(os.listdir(os.path.join(os.path.dirname(html_path), "Diagrams")))
+                with open(target_pdf_path, "wb") as file_obj:
+                    file_obj.write(b"%PDF-1.4\n")
+
+            app.write_pdf_file(os.path.join(temp_dir, "book.pdf"), result, renderer=fake_renderer)
+
+        self.assertEqual(copied["files"], [os.path.basename(result.diagram_assets[0].svg_path)])
 
     def test_merida_png_renderer_is_not_blank(self):
         with tempfile.TemporaryDirectory() as temp_dir:

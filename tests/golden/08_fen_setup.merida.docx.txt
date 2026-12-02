@@ -1,9 +1,10 @@
-[align=1 negrito] Sumario
+[align=1 negrito] Sumário
 [] 1. Partida 1 | Final
 []
-[align=1 negrito] (1)
+[align=1 negrito] Partida 1
 [align=1] Final
 [align=1 fonte=Chess Merida] !""""""""#⏎$ + + + +%⏎$+ + + + %⏎$ + + + +%⏎$+ + L + %⏎$ + + + +%⏎$+ + + + %⏎$ + +p+ +%⏎$+ + K + %⏎/(((((((()
+[align=1 italico] Brancas jogam
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/8/8/8/4k3/8/8/4P3/4K3_w_-_-_0_1 | Chess.com: https://www.chess.com/analysis?fen=8/8/8/4k3/8/8/4P3/4K3%20w%20-%20-%200%201
 [] 1. Kd2 Kd4 2. e3+ Ke4
 [align=1 italico] Gerado em <data>

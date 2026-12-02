@@ -89,6 +89,10 @@ def _build_dom_click_bridge_script():
 """
 
 
+
+DEFAULT_BOOK_TITLE = "Livro de Xadrez"
+
+
 class ClickAwareWebEnginePage(QWebEnginePage):
     def __init__(self, line_click_callback=None, parent=None):
         super().__init__(parent)
@@ -359,6 +363,13 @@ class App:
             self.exercise_mode_combo.addItem(label_text, mode_value)
         self.exercise_mode_combo.setMinimumWidth(160)
         options_row.addWidget(self.exercise_mode_combo)
+        title_label = QLabel("Título:")
+        title_label.setStyleSheet("font-weight:600;")
+        options_row.addWidget(title_label)
+        self.book_title_edit = QLineEdit(self.user_settings.get("book_title") or DEFAULT_BOOK_TITLE)
+        self.book_title_edit.setMinimumWidth(200)
+        self.book_title_edit.editingFinished.connect(self.save_user_settings)
+        options_row.addWidget(self.book_title_edit)
         options_row.addStretch(1)
         top_layout.addLayout(options_row)
 
@@ -532,6 +543,10 @@ class App:
     def get_selected_exercise_mode(self):
         return self.exercise_mode_combo.currentData() if hasattr(self, "exercise_mode_combo") else "book"
 
+    def get_book_title(self):
+        title = self.book_title_edit.text().strip() if hasattr(self, "book_title_edit") else ""
+        return title or DEFAULT_BOOK_TITLE
+
     def load_user_settings(self):
         for settings_path in get_settings_load_candidates(self.project_dir):
             try:
@@ -552,6 +567,7 @@ class App:
             "engine_path": self.engine_path_edit.text().strip(),
             "engine_depth": self.engine_depth_spin.value(),
             "last_dir": self.last_dir,
+            "book_title": self.get_book_title(),
         }
         try:
             ensure_settings_dir(self.settings_path)
@@ -1242,7 +1258,7 @@ class App:
     def write_current_html_bundle(self, html_path):
         html_text = self.get_current_html_text().strip()
         if not html_text:
-            raise RuntimeError("Nao ha HTML para salvar.")
+            raise RuntimeError("Não há HTML para salvar.")
 
         output_dir = os.path.dirname(html_path)
         os.makedirs(output_dir, exist_ok=True)
@@ -1313,7 +1329,7 @@ class App:
             if warning:
                 QMessageBox.warning(self.window, "Codificação do arquivo", warning)
         except Exception as exc:
-            QMessageBox.critical(self.window, "Erro", f"Nao foi possivel ler o arquivo: {exc}")
+            QMessageBox.critical(self.window, "Erro", f"Não foi possível ler o arquivo: {exc}")
 
     def validar_pgn(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -1327,10 +1343,10 @@ class App:
             QMessageBox.warning(self.window, "Validação PGN", report)
             error_count = sum(1 for issue in issues if issue.severity == "error")
             warning_count = len(issues) - error_count
-            self.status_lbl.setText(f"Validacao: {error_count} erro(s), {warning_count} aviso(s).")
+            self.status_lbl.setText(f"Validação: {error_count} erro(s), {warning_count} aviso(s).")
         else:
             QMessageBox.information(self.window, "Validação PGN", report)
-            self.status_lbl.setText("Validacao: nenhum problema encontrado.")
+            self.status_lbl.setText("Validação: nenhum problema encontrado.")
 
     def selecionar_partidas(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -1459,9 +1475,9 @@ class App:
         chosen = len(self.selected_game_indexes)
         if chosen == total:
             self.selected_game_indexes = None
-            self.status_lbl.setText(f"Selecao: todas as {total} partida(s).")
+            self.status_lbl.setText(f"Seleção: todas as {total} partida(s).")
         else:
-            self.status_lbl.setText(f"Selecao: {chosen}/{total} partida(s).")
+            self.status_lbl.setText(f"Seleção: {chosen}/{total} partida(s).")
 
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
@@ -1570,6 +1586,7 @@ class App:
                 diagram_style=result.diagram_style,
                 css_text=css_text,
                 summaries=result.summaries,
+                title=self.get_book_title(),
             )
         )
         self.show_result(result_message(result, "Sucesso", "Processamento concluído."))
@@ -1653,8 +1670,12 @@ class App:
         self.remember_file_dir(arq)
 
         css_text = self.get_current_css_text()
+        title = self.get_book_title()
         self._export(
-            texto, arq, lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text), "EPUB"
+            texto,
+            arq,
+            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, title=title),
+            "EPUB",
         )
 
     def salvar_docx(self):
@@ -1662,8 +1683,8 @@ class App:
             python_exe = sys.executable or "python"
             QMessageBox.critical(
                 self.window,
-                "DOCX indisponivel",
-                "A exportacao DOCX exige o pacote 'python-docx' no mesmo Python que executa o programa.\n\n"
+                "DOCX indisponível",
+                "A exportação DOCX exige o pacote 'python-docx' no mesmo Python que executa o programa.\n\n"
                 f"Python em uso:\n{python_exe}\n\n"
                 "Instale com:\n"
                 f"\"{python_exe}\" -m pip install python-docx",
@@ -1702,8 +1723,10 @@ class App:
             return
         self.remember_file_dir(arq)
         css_text = self.get_current_css_text() if self.css_user_modified else None
+        title = self.get_book_title()
         self._export(
-            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text), "PDF"
+            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, title=title),
+            "PDF",
         )
 
     def load_css_file(self):
@@ -1729,7 +1752,7 @@ class App:
     def save_css_file(self):
         css_text = self.get_current_css_text()
         if not css_text.strip():
-            QMessageBox.warning(self.window, "Aviso", "Nao ha CSS para salvar.")
+            QMessageBox.warning(self.window, "Aviso", "Não há CSS para salvar.")
             return
         arq, _ = QFileDialog.getSaveFileName(
             self.window,

@@ -37,7 +37,7 @@ class AnalysisCancellationTests(unittest.TestCase):
             engine_factory=lambda _path: Engine(),
             cancel_event=cancel,
         )
-        self.assertEqual(result.warnings, ["Analise Stockfish cancelada pelo usuario."])
+        self.assertEqual(result.warnings, ["Análise Stockfish cancelada pelo usuário."])
         self.assertEqual(result.blocks, [])
 
 
@@ -53,7 +53,7 @@ class CompatibilityFallbackTests(unittest.TestCase):
     def test_parse_failure_falls_back_without_internal_warning(self):
         with mock.patch.object(app.GameRenderer, "render", side_effect=ValueError("lance estranho")):
             result = app.convert_pgn(TWO_GAMES)
-        self.assertIn("lances ilegais ou nao padrao", result.blocks[0])
+        self.assertIn("lances ilegais ou não padrão", result.blocks[0])
         self.assertEqual(result.warnings, [])
 
     def test_compatibility_block_keeps_comments_variations_and_diagram(self):

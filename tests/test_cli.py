@@ -89,7 +89,7 @@ class CliTests(unittest.TestCase):
         self.run_cli(pgn, "-o", output, "--exercise-mode", "exercises", "--no-timestamp")
         with open(output, encoding="utf-8") as file_obj:
             document = file_obj.read()
-        self.assertIn("Exercicio 1", document)
+        self.assertIn("Exercício 1", document)
         self.assertNotIn('class="mainline"', document)
 
     def test_errors_exit_with_code_1(self):

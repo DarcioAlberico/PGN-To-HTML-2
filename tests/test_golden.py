@@ -138,15 +138,13 @@ class KnownBugsTests(unittest.TestCase):
         result = self._convert("13_texto_antes")
         self.assertTrue(any("Texto livre" in warning for warning in result.warnings))
 
-    @unittest.expectedFailure
-    def test_b10_round_and_ratings_are_shown(self):
+    def test_b10_round_and_ratings_are_shown(self):  # corrigido em F6
         block = self._convert("14_tags_extras").blocks[0]
         self.assertIn("2400", block)  # Elo
         self.assertIn("Corpus", block)  # anotador
         self.assertIn("Abertura do Peao do Rei", block)
 
-    @unittest.expectedFailure
-    def test_b11_fen_without_setup_draws_initial_diagram(self):
+    def test_b11_fen_without_setup_draws_initial_diagram(self):  # corrigido em F6
         block = self._convert("09_fen_sem_setup").blocks[0]
         self.assertIn("<img", block)
 

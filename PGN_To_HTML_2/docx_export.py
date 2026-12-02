@@ -19,6 +19,7 @@ try:
         Exercise,
         Figure,
         Heading,
+        InlineComment,
         Moves,
         Notice,
         Result,
@@ -37,6 +38,7 @@ except ImportError:
         Exercise,
         Figure,
         Heading,
+        InlineComment,
         Moves,
         Notice,
         Result,
@@ -109,6 +111,9 @@ class DocxWriter:
         elif kind == "links":
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             fmt.space_after = Pt(10)
+        elif kind == "caption":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.space_after = Pt(8)
         elif kind == "notice":
             fmt.left_indent = Inches(0.15)
             fmt.space_before = Pt(4)
@@ -149,16 +154,21 @@ class DocxWriter:
 
     def _write_heading(self, heading):
         self._text("header_title", heading.title, bold=True)
-        if heading.info:
-            self._text("header_info", heading.info)
+        for line in (heading.info, heading.extra):
+            if line:
+                self._text("header_info", line)
 
     def _write_figure(self, figure):
         if figure.png_path:
-            if os.path.isfile(figure.png_path):
-                self._picture(figure.png_path)
-            return
-        if figure.text:
+            if not os.path.isfile(figure.png_path):
+                return
+            self._picture(figure.png_path)
+        elif figure.text:
             self._font_diagram(figure.text)
+        else:
+            return
+        if figure.caption:
+            self._text("caption", figure.caption, italic=True)
 
     def _font_diagram(self, diagram_text):
         # Figura em texto so existe em estilo de fonte, que sempre tem especificacao.
@@ -199,11 +209,15 @@ class DocxWriter:
         self._text("comment", comment.text, italic=True)
 
     def _write_moves(self, moves):
-        tokens = []
-        for token in moves.tokens:
-            label = badge_label(token.analysis)
-            tokens.append(token.text + (f" {label}" if label else ""))
-        self._text("mainline", " ".join(tokens))
+        paragraph = self._paragraph("mainline")
+        for position, token in enumerate(moves.tokens):
+            if position:
+                paragraph.add_run(" ")
+            if isinstance(token, InlineComment):
+                paragraph.add_run(_flat(token.text)).italic = True
+            else:
+                label = badge_label(token.analysis)
+                paragraph.add_run(token.text + (f" {label}" if label else ""))
 
     def _write_variation(self, variation):
         self._text("variant", f"({variation_plain_text(variation.items)})", italic=True)
@@ -217,16 +231,16 @@ class DocxWriter:
 
     def _write_exercise(self, exercise):
         # No HTML a solucao fica num <details> fechado; no papel, vem rotulada.
-        self._text("header_title", f"Exercicio {exercise.number}", bold=True)
+        self._text("header_title", f"Exercício {exercise.number}", bold=True)
         self.write(exercise.figure)
         self._text("body", exercise.question)
-        self._text("body", f"Solucao: {exercise.solution}")
+        self._text("body", f"Solução: {exercise.solution}")
 
 
 def _write_table_of_contents(document, summaries):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    title_run = title.add_run("Sumario")
+    title_run = title.add_run("Sumário")
     title_run.bold = True
     title_run.font.size = Pt(14)
     for summary in summaries:
@@ -241,7 +255,7 @@ def _write_table_of_contents(document, summaries):
 def write_docx_file(docx_path, conversion_result, timestamp=True):
     """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
-        raise RuntimeError("Exportacao DOCX indisponivel: instale 'python-docx'.")
+        raise RuntimeError("Exportação DOCX indisponível: instale 'python-docx'.")
     if len(conversion_result.block_elements) != len(conversion_result.blocks):
         raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
 

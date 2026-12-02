@@ -10,7 +10,7 @@ dos nomes de classes CSS.
 import html
 import urllib.parse
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional
 
 
 # ---------------------------------------------------------------- elementos
@@ -18,7 +18,8 @@ from typing import Optional, Tuple
 @dataclass(frozen=True)
 class Heading:
     title: str
-    info: str = ""  # partes já unidas por " • "
+    info: str = ""  # evento, local, rodada e data, já unidos por " • "
+    extra: str = ""  # abertura e anotador
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class Figure:
     html: str
     png_path: Optional[str] = None
     text: Optional[str] = None
+    caption: Optional[str] = None  # quem joga; ja incluida no html
 
 
 @dataclass(frozen=True)
@@ -54,8 +56,15 @@ class MoveToken:
 
 
 @dataclass(frozen=True)
+class InlineComment:
+    """Comentário curto dentro do parágrafo de lances."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Moves:
-    tokens: Tuple[MoveToken, ...]
+    tokens: tuple  # MoveToken | InlineComment
 
 
 @dataclass(frozen=True)
@@ -140,7 +149,7 @@ def _render_move_analysis_badge(analysis):
     score = analysis.display_score
     title_parts = []
     if score:
-        title_parts.append(f"Avaliacao: {score}")
+        title_parts.append(f"Avaliação: {score}")
     if analysis.best_move:
         title_parts.append(f"Melhor lance: {analysis.best_move}")
     title = _escape_html(" | ".join(title_parts))
@@ -187,11 +196,11 @@ def variation_plain_text(items):
 def _exercise_html(exercise):
     return (
         f'<section class="exercise" id="exercise-{exercise.game_index}-{exercise.number}">'
-        f'<h2>Exercicio {exercise.number}</h2>'
+        f'<h2>Exercício {exercise.number}</h2>'
         f'{to_html(exercise.figure)}'
         f'<p class="exercise-question">{_escape_html(exercise.question)}</p>'
         '<details class="exercise-solution">'
-        '<summary>Solucao</summary>'
+        '<summary>Solução</summary>'
         f'<p>{_escape_html(exercise.solution)}</p>'
         '</details>'
         '</section>'
@@ -199,15 +208,18 @@ def _exercise_html(exercise):
 
 
 def _heading_html(heading):
-    info_html = f'<div class="info">{_escape_html(heading.info)}</div>' if heading.info else ""
-    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{info_html}</div>'
+    lines = "".join(f'<div class="info">{_escape_html(line)}</div>' for line in (heading.info, heading.extra) if line)
+    return f'<div class="headers"><div>{_escape_html(heading.title)}</div>{lines}</div>'
+
+
+def _move_token_html(token):
+    if isinstance(token, InlineComment):
+        return f'<span class="cmt">{_escape_html(token.text)}</span>'
+    return token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
 
 
 def _moves_html(moves):
-    return '<p class="mainline">' + " ".join(
-        token.text + (_render_move_analysis_badge(token.analysis) if token.analysis else "")
-        for token in moves.tokens
-    ) + "</p>"
+    return '<p class="mainline">' + " ".join(_move_token_html(token) for token in moves.tokens) + "</p>"
 
 
 _HTML = {
