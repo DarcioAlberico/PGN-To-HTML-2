@@ -175,7 +175,7 @@ def snapshot_window(out_dir, size, tab):
     import pgn_qt_window
 
     html_export.datetime = _FixedClock  # "Gerado em ..." sempre igual
-    pgn_qt_window.datetime = _FixedClock  # "Preview atualizado em ..." também
+    pgn_qt_window.preview.datetime = _FixedClock  # "Preview atualizado em ..." também (ui/preview.py)
     _qt_app()
     width, height = (int(part) for part in size.lower().split("x"))
     with mock.patch.object(pgn_qt_window.App, "show_result"):  # sem caixa de "Sucesso" por cima

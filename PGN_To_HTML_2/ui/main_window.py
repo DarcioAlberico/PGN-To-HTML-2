@@ -1,0 +1,113 @@
+# -*- coding: utf-8 -*-
+"""A janela do programa: App junta os mixins de ui/ (Interface Grafica 2.7)."""
+import os
+import sys
+import tempfile
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+try:
+    from .. import cover, settings_schema
+    from ..app_settings import get_settings_path
+    from ..worker import BackgroundWorker
+except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    import cover
+    import settings_schema
+    from app_settings import get_settings_path
+    from worker import BackgroundWorker
+from .widgets import MainWindow, APP_TITLE, build_stylesheet
+from .layout import LayoutMixin
+from .settings import SettingsMixin
+from .editing import EditingMixin
+from .preview import PreviewMixin
+from .navigation import NavigationMixin
+from .files import FilesMixin
+from .games import GamesMixin
+from .jobs import JobsMixin
+
+
+class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, NavigationMixin, FilesMixin, GamesMixin, JobsMixin):
+    def __init__(self, backend):
+        self.backend = backend
+        self.qt_app = QApplication.instance() or QApplication(sys.argv)
+        self.window = MainWindow()
+        self.window.close_guard = lambda: self.confirm_close()
+        self.window.setWindowTitle(APP_TITLE)
+        self.current_pgn_path = None
+        self._css_baseline = ""  # ultimo CSS posto pelo programa (tema ou livro gerado)
+        self._css_exported = None  # CSS gravado na ultima exportacao HTML
+        self._cancel_requested = False
+        self.window.setStyleSheet(build_stylesheet())
+        self._initial_size()
+        self.project_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        self.settings_path = get_settings_path()
+
+        self.blocks = None
+        self.conversion_result = None
+        # Chave das entradas que geraram conversion_result: exportar com as
+        # mesmas entradas reaproveita a conversao (M20).
+        self._result_key = None
+        # Uma unica thread de fundo para todo trabalho pesado (C4, C5).
+        self.worker = BackgroundWorker()
+        self._job_handlers = {}
+        self.action_buttons = []
+        # Pasta da sessao: diagramas da conversao e preview. Antes iam para a
+        # pasta do PGN (C1) e para um mkdtemp novo a cada preview (C3).
+        self.session_temp = tempfile.TemporaryDirectory(prefix="pgn_sessao_")
+        self.session_dir = self.session_temp.name
+        self.manual_diagram_temp = tempfile.TemporaryDirectory(prefix="pgn_manual_diagrams_")
+        self.manual_diagram_root = self.manual_diagram_temp.name
+        self.html_viewer_dirty = False
+        self.viewer_last_mode = "completo"
+        self.force_full_viewer_load = False
+        self.pending_scroll_line = None
+        self.pending_scroll_anchor = None
+        self.suspend_game_nav_change = False
+        self.suspend_html_modified = False
+        self.suspend_css_modified = False
+        self.selected_game_indexes = None
+        self.diagram_style_options = dict(self.backend.chess_diagrams.get_diagram_style_options())
+        self.exercise_mode_options = {
+            "Partidas comentadas": "book",
+            "Só exercícios": "exercises",
+            "Partidas e exercícios": "both",
+        }
+        self.last_export_path = None
+        self._busy_since = 0.0
+        self._generating = False
+        self._preview_failed = False
+        self._generated_inputs = None
+        self._banner_action = None
+        self._preview_context_line = None
+        self._region_focus = {}
+        self._progress_quarter = -1
+        self.user_settings = settings_schema.load(self.load_user_settings())
+        self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
+        self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
+        # Capa (cover.py): escolhas do editor de capas; None = livro sem capa.
+        self.cover_settings = cover.CoverSettings.from_dict(self.user_settings.get("cover"))
+        self.book_subtitle = str(self.user_settings.get("book_subtitle") or "")
+        self.book_publisher = str(self.user_settings.get("book_publisher") or "")
+        self._cover_cache = (None, None)  # (chave, BookCover)
+
+        self.html_viewer_timer = QTimer()
+        self.html_viewer_timer.setSingleShot(True)
+        self.html_viewer_timer.timeout.connect(self.refresh_html_viewer)
+
+        self.css_apply_timer = QTimer()
+        self.css_apply_timer.setSingleShot(True)
+        self.css_apply_timer.timeout.connect(self.apply_css_changes)
+
+        self.queue_timer = QTimer()
+        self.queue_timer.timeout.connect(self.check_queue)
+
+        self._build_ui()
+        for document in (self.txt_pgn.document(), self.txt_html.document()):
+            document.modificationChanged.connect(self.update_title)
+        self.txt_css.textChanged.connect(self.update_title)
+        self.qt_app.aboutToQuit.connect(self.close_session)
+
+    def run(self):
+        self.window.show()
+        return self.qt_app.exec()

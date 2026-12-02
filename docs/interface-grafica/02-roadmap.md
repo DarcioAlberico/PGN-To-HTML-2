@@ -2,7 +2,7 @@
 
 > **Status (2026-12-02):** roadmap aprovado pelo usuário ("começa a implementar"). G0 executado no ramo `interface/g0-base`; portão em [portao-g0.md](portao-g0.md), com as decisões D1–D9 (D7: exportações sempre do modelo, então a unidade 3.9 sai).
 
-> **Status (2026-12-02):** G0 concluído ([portao-g0.md](portao-g0.md), PR #13). **MVP implementado** no ramo `interface/mvp`; o portão e o que ficou de fora estão em [portao-mvp.md](portao-mvp.md).
+> **Status (2026-12-02):** G0 concluído ([portao-g0.md](portao-g0.md), PR #13). **MVP implementado** (PR #17; [portao-mvp.md](portao-mvp.md)). **G2 implementado** no ramo `interface/g2` (PR #21; [portao-g2.md](portao-g2.md)); falta o roteiro com leitor de tela (2.8).
 
 Data: 2026-12-02. Estado: **proposta para aprovação, versão 2** (depois de 5 revisões; [03-revisoes.md](03-revisoes.md)). Referências: [01-spec.md](01-spec.md) (achados `Axx`/`Bxx`, requisitos `UI-RF`/`UI-RNF`, decisões `Dx`).
 

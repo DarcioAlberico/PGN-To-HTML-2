@@ -533,6 +533,205 @@ class EstruturaTests(unittest.TestCase):
         self.app.populate_recent_menu()
         self.assertFalse(self.app.recent_menu.actions()[0].isEnabled())
 
+    # ------------------------------------------------------------ 2.3 estados da previa
+
+    def test_previa_vazia_gerando_e_desatualizada(self):
+        banner = self.app.preview_banner
+        self.assertFalse(banner.isHidden())
+        self.assertEqual(self.app.preview_banner_label.text(), "O livro aparece aqui depois de Gerar livro (F5).")
+        self.app.txt_pgn.setPlainText(GAME)
+        gate = threading.Event()
+        original = self.app.backend.convert_pgn
+
+        def slow(*args, **kwargs):
+            gate.wait(10)
+            return original(*args, **kwargs)
+
+        with mock.patch.object(self.app.backend, "convert_pgn", slow):
+            self.app.iniciar_processamento()
+            self.assertEqual(self.app.preview_banner_label.text(), "Gerando o livro…")
+            gate.set()
+            self.finish()
+        self.assertTrue(banner.isHidden())
+        self.app.book_title_edit.setText("Outro título")
+        self.app.book_title_edit.editingFinished.emit()
+        self.assertFalse(banner.isHidden())
+        self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título mudou.")
+        self.assertFalse(self.app.preview_banner_button.isHidden())
+        index = self.app.diagram_style_combo.findData("font:chessmerida.ttf")
+        self.app.diagram_style_combo.setCurrentIndex(index)
+        self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título e diagramas mudaram.")
+        self.app.preview_banner_button.click()
+        self.finish()
+        self.assertTrue(banner.isHidden())
+
+    def test_falha_da_previa_oferece_tentar_de_novo(self):
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.app.on_html_viewer_load_finished(False)
+        self.assertEqual(self.app.preview_banner_label.text(), "Não foi possível mostrar a prévia.")
+        self.assertEqual(self.app.preview_banner_button.text(), "Tentar de novo")
+
+    # ------------------------------------------------------------ 2.2 painel do livro
+
+    def test_painel_e_dock_fechavel_e_fixo(self):
+        from PySide6.QtWidgets import QDockWidget
+        dock = self.app.book_panel
+        self.assertIsInstance(dock, QDockWidget)
+        self.assertEqual(dock.objectName(), "book_dock")
+        features = dock.features()
+        self.assertTrue(features & QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self.assertFalse(features & QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+        self.assertFalse(features & QDockWidget.DockWidgetFeature.DockWidgetMovable)
+
+    def test_secoes_recolhem_com_nome_e_resumo(self):
+        button, content = self.app.sections["Conteúdo e análise"]
+        self.assertTrue(button.isChecked())
+        self.assertEqual(button.accessibleName(), "Conteúdo e análise, aberta")
+        button.click()
+        self.assertTrue(content.isHidden())
+        self.assertEqual(button.accessibleName(), "Conteúdo e análise, recolhida")
+        self.assertIn("Partidas comentadas", button.text())
+        self.assertIn("motor desligado", button.text())
+        button.click()
+        self.assertFalse(content.isHidden())
+        self.assertEqual(button.text(), "Conteúdo e análise")
+
+    def test_secoes_recolhidas_sao_lembradas(self):
+        self.app.sections["Aparência"][0].click()
+        self.app.save_user_settings()
+        saved = settings_schema.load(self.app.load_user_settings())
+        self.assertEqual(saved["closed_sections"], ["Aparência"])
+        conftest.reset_window(self.app)
+        self.assertFalse(self.app.sections["Aparência"][1].isHidden())
+        self.app.apply_user_settings(saved)
+        self.assertTrue(self.app.sections["Aparência"][1].isHidden())
+
+    def test_fechar_o_dock_mostra_o_botao_e_nao_reabre_sozinho(self):
+        self.app.book_panel.close()
+        self.assertTrue(self.app.toolbar_show_panel.isVisible())
+        self.app.on_window_resized(1300)
+        self.assertTrue(self.app.book_panel.isHidden())  # o usuario fechou: largura nao reabre
+        self.app.toolbar_show_panel.trigger()
+        self.assertFalse(self.app.book_panel.isHidden())
+
+    # ------------------------------------------------------------ 2.4 inserir diagrama pelos menus
+
+    def book_lines(self):
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        return self.app.txt_html.toPlainText().splitlines()
+
+    def test_menu_de_contexto_da_previa(self):
+        from PySide6.QtWidgets import QMenu
+        lines = self.book_lines()
+        line = next(n for n, text in enumerate(lines, start=1) if "2. Nf3" in text)
+        self.app.on_viewer_context_line(line)  # clique direito numa linha da previa
+        menu = QMenu()
+        self.app.fill_preview_menu(menu)
+        texts = [action.text() for action in menu.actions() if action.text()]
+        self.assertEqual(texts[-2:], ["Inserir diagrama depois deste lance", "Mostrar no HTML"])
+        self.app.show_in_html(line)
+        self.assertIs(self.app.left_tabs.currentWidget().isAncestorOf(self.app.txt_html), True)
+        self.assertEqual(self.app.txt_html.textCursor().blockNumber() + 1, line)
+        self.app.left_tabs.setCurrentIndex(0)
+        self.app.insert_diagram_after_line(line)
+        after = self.app.txt_html.toPlainText().splitlines()
+        self.assertEqual(after[line - 1], lines[line - 1])  # a linha do lance fica intacta
+        self.assertIn('class="diagram"', "\n".join(after[line:line + 4]))
+        self.assertEqual(self.app.left_tabs.currentIndex(), 0)  # inserir pela previa nao troca de aba
+
+    def test_previa_sem_linha_desliga_as_acoes(self):
+        from PySide6.QtWidgets import QMenu
+        self.app._preview_context_line = None
+        self.app.pending_scroll_line = None
+        menu = QMenu()
+        self.app.fill_preview_menu(menu)
+        self.assertFalse(any(a.isEnabled() for a in menu.actions() if a.text().startswith(("Inserir", "Mostrar"))))
+
+    def test_menu_de_contexto_do_html_tem_inserir_diagrama(self):
+        menu = self.app.txt_html.build_context_menu()
+        self.assertIn(self.app.actions["insert_diagram"], menu.actions())
+
+    def test_ponte_da_previa_entrega_o_clique_direito(self):
+        page = self.app.html_view.page()
+        page.javaScriptConsoleMessage(0, pgn_qt_window.VIEWER_CONTEXT_PREFIX + "7", 1, "x")
+        self.assertEqual(self.app._preview_context_line, 7)
+        self.assertIn("contextmenu", pgn_qt_window._build_dom_click_bridge_script())
+
+    # ------------------------------------------------------------ 2.5 teclado e anuncios
+
+    def test_f6_percorre_as_regioes_e_lembra_o_ultimo_foco(self):
+        self.assertEqual(self.app.actions["next_region"].shortcuts()[0].toString(), "F6")
+        self.assertEqual(self.app.actions["prev_region"].shortcuts()[0].toString(), "Shift+F6")
+        names = [name for name, _container, _default in self.app.regions()]
+        self.assertEqual(names, ["livro", "fonte", "previa"])
+        with mock.patch.object(pgn_qt_window.QApplication, "focusWidget", return_value=self.app.book_title_edit):
+            self.assertEqual(self.app.region_target(+1), self.app.current_editor())
+            self.assertIs(self.app.region_target(-1), self.app.html_view)
+        self.app.remember_focus(None, self.app.book_author_edit)
+        with mock.patch.object(pgn_qt_window.QApplication, "focusWidget", return_value=self.app.html_view):
+            self.assertIs(self.app.region_target(+1), self.app.book_author_edit)
+        self.app.book_panel.hide()
+        self.assertEqual([n for n, _c, _d in self.app.regions()], ["fonte", "previa"])
+
+    def test_ordem_de_tab_segue_a_leitura(self):
+        chain = []
+        widget = self.app.window
+        for _ in range(400):
+            widget = widget.nextInFocusChain()
+            if widget is self.app.window:
+                break
+            chain.append(widget)
+        order = [self.app.book_title_edit, self.app.book_author_edit, self.app.engine_depth_spin,
+                 self.app.txt_pgn, self.app.game_nav_combo, self.app.viewer_mode_combo]
+        positions = [chain.index(widget) for widget in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_anuncios_ao_leitor_de_tela(self):
+        import a11y
+        messages = []
+        with mock.patch.object(a11y.QAccessible, "isActive", return_value=True),                 mock.patch.object(a11y.QAccessible, "updateAccessibility",
+                                  side_effect=lambda event: messages.append((event.message(), event.politeness()))):
+            self.app.txt_pgn.setPlainText(GAME)
+            self.app.iniciar_processamento()
+            self.finish()
+            self.app.engine_path_edit.setText("")
+            self.app.engine_enabled_checkbox.setChecked(True)
+            self.app.engine_enabled_checkbox.setChecked(False)
+        texts = [text for text, _p in messages]
+        self.assertIn("Gerando o livro…", texts)
+        self.assertIn("Livro gerado: 1 partida.", texts)
+        polite = a11y.QAccessible.AnnouncementPoliteness
+        self.assertIn(("Escolha o executável do Stockfish, por exemplo stockfish.exe.", polite.Assertive), messages)
+        with mock.patch.object(a11y.QAccessible, "updateAccessibility") as update:
+            a11y.announce(self.app.window, "sem leitor de tela")  # offscreen: isActive() e falso
+        update.assert_not_called()
+
+    def test_nenhum_controle_focavel_sem_nome(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QAccessible
+        from PySide6.QtWidgets import QWidget
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.app.on_window_resized(1400)
+        self.app.on_html_viewer_load_finished(True)
+        unnamed = []
+        for widget in self.app.window.findChildren(QWidget):
+            if widget.focusPolicy() == Qt.FocusPolicy.NoFocus or not widget.isVisibleTo(self.app.window):
+                continue
+            if self.app.html_view.isAncestorOf(widget):
+                # Excecao prevista (R3-06): o widget interno do Chromium usa a interface acessivel do
+                # proprio Chromium, cujo nome e o titulo da pagina; offscreen a pagina nao carrega.
+                continue
+            interface = QAccessible.queryAccessibleInterface(widget)
+            if not (interface and interface.text(QAccessible.Text.Name).strip()):
+                unnamed.append(f"{type(widget).__name__} em {type(widget.parent()).__name__}")
+        self.assertEqual(unnamed, [])
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

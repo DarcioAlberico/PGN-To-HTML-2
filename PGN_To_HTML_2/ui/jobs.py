@@ -1,0 +1,227 @@
+# -*- coding: utf-8 -*-
+"""Trabalho em segundo plano: gerar, cancelar, exportar, progresso e resultado (UI-RF-04, UI-RF-05).
+
+Mixin do App (pgn_qt_window). Saiu do arquivo unico na Interface Grafica 2.7."""
+import os
+import time
+
+from PySide6.QtWidgets import QMessageBox
+
+try:
+    from ..ui_messages import parse_progress, result_message, status_text
+except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    from ui_messages import parse_progress, result_message, status_text
+
+
+class JobsMixin:
+    # ------------------------------------------------------------ trabalho em segundo plano
+
+    @property
+    def processing_active(self):
+        return self.worker.busy
+
+    def _conversion_key(self, texto):
+        options = self._conversion_options()
+        selection = options.get("selected_game_indexes")
+        return (
+            texto,
+            tuple(sorted(selection)) if selection is not None else None,
+            tuple(sorted((k, v) for k, v in options.items() if k != "selected_game_indexes")),
+        )
+
+    def set_busy(self, busy):
+        for button in self.action_buttons:
+            button.setEnabled(not busy)
+        self.cancel_button.setEnabled(busy)
+        # Gerar e Cancelar trocam de lugar na barra (UI-RF-02).
+        self.toolbar_generate.setVisible(not busy)
+        self.toolbar_cancel.setVisible(busy)
+        self.toolbar_cancel.setEnabled(busy)
+        self.toolbar_cancel.setText("Cancelar")
+        # Ociosa, a barra de progresso nao aparece (A06); sem contagem, indeterminada.
+        self.progress_bar.setVisible(busy)
+        if not busy and getattr(self, "_generating", False):
+            self._generating = False  # falha da tarefa: a faixa nao fica presa em "Gerando"
+            self.update_preview_banner()
+        if busy:
+            self._busy_since = time.monotonic()
+            self.progress_bar.setRange(0, 0)
+
+    def _start_job(self, status, fn, on_done):
+        """Roda fn(progress, cancel_event) no worker; on_done(resultado) volta na thread da UI."""
+        if self.worker.busy:
+            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            return False
+        self.set_busy(True)
+        self.status_lbl.setText(status)
+        self._job_handlers[self.worker.submit(fn)] = on_done
+        self.queue_timer.start(100)
+        return True
+
+    def check_queue(self):
+        for kind, job_id, data in self.worker.drain():
+            if kind == "status":
+                self.status_lbl.setText(data)
+                counts = parse_progress(data)  # "partida 12/300": barra determinada (A07)
+                if counts:
+                    self.progress_bar.setRange(0, counts[1])
+                    self.progress_bar.setValue(counts[0])
+                    quarter = counts[0] * 4 // counts[1]
+                    if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
+                        self._progress_quarter = quarter
+                        self.announce(f"{counts[0]} de {counts[1]}")
+                continue
+            handler = self._job_handlers.pop(job_id, None)
+            self.set_busy(self.worker.busy)
+            if kind == "error":
+                self.status_lbl.setText("Falha na tarefa.")
+                self.announce("Falha na tarefa.", assertive=True)
+                QMessageBox.critical(self.window, "Erro", data)
+            elif handler is not None:
+                handler(data)
+        if not self.worker.busy and not self._job_handlers:
+            self.queue_timer.stop()
+
+    def show_result(self, message):
+        """Sucesso nao abre caixa (UI-RF-05): o status ja diz. Avisos abrem a caixa com detalhes."""
+        if message.tone == "info":
+            return
+        box = QMessageBox(QMessageBox.Warning, message.title, message.text, parent=self.window)
+        box.setDetailedText(message.details)
+        box.exec()
+
+    def iniciar_processamento(self):
+        texto = self.txt_pgn.toPlainText().strip()
+        if not texto:
+            # UI-RF-02: sem caixa; o foco vai ao editor e o motivo aparece no status.
+            self.status_lbl.setText("Abra ou cole um PGN para gerar o livro.")
+            self.txt_pgn.setFocus()
+            return
+        if self.worker.busy:
+            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            return
+        if self.html_edited() and not self.ask(
+            "Substituir o HTML editado?",
+            "O livro gerado de novo substitui as edições feitas à mão no HTML.",
+            "Substituir",
+            "Manter edição",
+        ):
+            return
+
+        # O livro anterior fica no editor e na previa ate o novo ficar pronto (UI-RF-06).
+        self._cancel_requested = False
+        self.save_user_settings()
+        options = self._conversion_options()
+        key = self._conversion_key(texto)
+        output_dir = self.session_dir
+
+        def convert(progress, cancel):
+            return self.backend.convert_pgn(
+                texto, output_dir=output_dir, progress_callback=progress, cancel_event=cancel, **options
+            )
+
+        status = "Gerando o livro… A prévia mostra a versão anterior." if self.txt_html.toPlainText().strip() else "Gerando o livro…"
+        inputs = self.generation_inputs()
+        if self._start_job(status, convert, lambda result: self._on_processing_done(result, key, inputs)):
+            self.announce(status)
+            self._progress_quarter = -1
+            self._generating = True
+            self.update_preview_banner()
+
+    def _on_processing_done(self, result, key, inputs=None):
+        self._generating = False
+        if self._cancel_requested:
+            self._cancel_requested = False
+            self.status_lbl.setText("Geração cancelada. O livro anterior foi mantido.")
+            self.announce(self.status_lbl.text())
+            self.update_preview_banner()
+            return
+        self._generated_inputs = inputs
+        self.conversion_result = result
+        self._result_key = key
+        self.blocks = result.blocks
+        self.populate_game_navigation(result.summaries)
+        self.update_games_chip(len(result.summaries))
+        engine_note = self.engine_skip_warning()
+        if engine_note:
+            result.warnings.append(engine_note)  # nunca em silencio (A11)
+        self.status_lbl.setText(status_text(result))
+        self.announce(self.status_lbl.text())
+        css_text = self.get_current_css_text()
+        self.set_html_text(
+            self.backend.gerar_html_final(
+                self.blocks,
+                diagram_style=result.diagram_style,
+                css_text=css_text,
+                summaries=result.summaries,
+                info=self.get_book_info(),
+            )
+        )
+        self.show_result(result_message(result, "Sucesso", "Processamento concluído."))
+
+    def cancelar_processamento(self):
+        if not self.worker.busy:
+            return
+        self.worker.cancel()
+        self._cancel_requested = True
+        self.cancel_button.setEnabled(False)
+        self.status_lbl.setText("Cancelando ao fim da etapa atual...")
+
+    def _export(self, texto, path, writer, label):
+        """Grava path no worker; reaproveita a conversao se as entradas nao mudaram."""
+        key = self._conversion_key(texto)
+        cached = self.conversion_result if key == self._result_key else None
+        options = self._conversion_options()
+        # D7: EPUB, DOCX e PDF saem sempre do modelo; edicoes do HTML nao entram (1.7).
+        note = (f"\n\nO {label} foi feito a partir do PGN; as edições do HTML não entram nele."
+                if self.html_edited() else "")
+
+        def export(progress, cancel):
+            if cached is not None:
+                writer(path, cached)
+                return cached
+            return self.backend.export_book(texto, path, writer, **options)
+
+        self._set_default_export(label)
+        self._start_job(
+            f"Exportando {label}…",
+            export,
+            lambda result: self._on_export_done(result, label, path, note),
+        )
+
+    def _on_export_done(self, result, label, path, note):
+        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos na caixa."""
+        self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}")
+        self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}"))
+
+    def mark_exported(self, path, status):
+        self.last_export_path = path
+        self.status_lbl.setText(status)
+        self.announce(status)
+        self.open_folder_button.show()
+
+    def _set_default_export(self, label):
+        """O botao Exportar repete o ultimo formato usado."""
+        action = self.actions.get(f"export_{label.lower()}")
+        if action is not None:
+            self.export_button.setDefaultAction(action)
+
+    def close_session(self):
+        """Encerra o worker e apaga as pastas temporarias da sessao (C3, M21)."""
+        self.worker.shutdown()
+        for temp in (self.session_temp, self.manual_diagram_temp):
+            temp.cleanup()
+
+    def on_generate(self):
+        if self.worker.busy:  # F5 durante o trabalho nao faz nada (UI-RF-02)
+            self.status_lbl.setText("Já em andamento. Esc cancela.")
+            return
+        self.iniciar_processamento()
+
+    def on_cancel_action(self):
+        """Cancelar pela barra, menu ou Esc; cliques nos primeiros 600 ms sao ignorados."""
+        if not self.worker.busy or time.monotonic() - self._busy_since < 0.6:
+            return
+        self.toolbar_cancel.setText("Cancelando…")
+        self.toolbar_cancel.setEnabled(False)
+        self.cancelar_processamento()

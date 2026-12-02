@@ -1,0 +1,302 @@
+# -*- coding: utf-8 -*-
+"""Abrir, salvar e exportar arquivos; diagrama inserido a mao.
+
+Mixin do App (pgn_qt_window). Saiu do arquivo unico na Interface Grafica 2.7."""
+import os
+import shutil
+import sys
+import webbrowser
+
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+try:
+    from .. import settings_schema
+except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    import settings_schema
+
+
+class FilesMixin:
+    def copy_current_support_files(self, output_dir):
+        if self.conversion_result is None:
+            return
+
+        if self.backend.chess_diagrams.uses_merida_style(self.conversion_result.diagram_style):
+            self.backend.chess_diagrams.copy_support_files(self.conversion_result.diagram_style, output_dir)
+
+        if not self.conversion_result.diagram_assets:
+            return
+
+        diagram_dir = os.path.join(output_dir, "Diagrams")
+        os.makedirs(diagram_dir, exist_ok=True)
+        for asset in self.conversion_result.diagram_assets:
+            for asset_path in (asset.svg_path, asset.png_path):
+                if not asset_path or not os.path.isfile(asset_path):
+                    continue
+                target_path = os.path.join(diagram_dir, os.path.basename(asset_path))
+                if os.path.abspath(asset_path) == os.path.abspath(target_path):
+                    continue
+                shutil.copyfile(asset_path, target_path)
+
+    def write_current_html_bundle(self, html_path):
+        html_text = self.get_current_html_text().strip()
+        if not html_text:
+            raise RuntimeError("Não há HTML para salvar.")
+
+        output_dir = os.path.dirname(html_path)
+        os.makedirs(output_dir, exist_ok=True)
+        self.copy_current_support_files(output_dir)
+
+        with open(html_path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(html_text)
+
+        with open(os.path.join(output_dir, "style.css"), "w", encoding="utf-8") as file_obj:
+            file_obj.write(self.get_current_css_text())
+
+    def get_manual_diagram_dir(self):
+        diagram_dir = os.path.join(self.manual_diagram_root, "Diagrams")
+        os.makedirs(diagram_dir, exist_ok=True)
+        return diagram_dir
+
+    def gerar_diagrama_no_html(self):
+        pgn_text = self.txt_pgn.toPlainText().strip()
+        html_text = self.txt_html.toPlainText()
+        if not pgn_text or not html_text.strip():
+            QMessageBox.warning(self.window, "Gerar Diagrama", "Gere o livro antes de inserir um diagrama.")
+            return
+
+        cursor = self.txt_html.textCursor()
+        if cursor.hasSelection():  # A27: nunca substituir a linha selecionada
+            cursor.setPosition(cursor.selectionEnd())
+        insert_pos = cursor.position()
+        try:
+            fen = self.backend.infer_fen_from_html_cursor(pgn_text, html_text, insert_pos)
+            diagram_dir = self.get_manual_diagram_dir()
+            diagram_result = self.backend.chess_diagrams.render_diagram_html(
+                fen,
+                output_dir=diagram_dir,
+                base_name="manual_diagram",
+                idx=insert_pos,
+                size=360,
+                style=self.get_effective_diagram_style(),
+                web_root=self.manual_diagram_root,
+            )
+            snippet = "\n\n" + diagram_result["html"] + "\n" + self.backend._generate_analysis_links(fen) + "\n"
+            cursor.insertText(snippet)
+            self.txt_html.setTextCursor(cursor)
+
+            asset = diagram_result.get("asset")
+            if asset and self.conversion_result is not None:
+                self.conversion_result.diagram_assets.append(
+                    self.backend.DiagramAsset(
+                        fen=fen,
+                        svg_path=asset["svg_path"],
+                        png_path=asset["png_path"],
+                        web_path=asset["web_path"],
+                    )
+                )
+            self.html_viewer_dirty = True
+            self.update_viewer_pending_status()
+            self.schedule_html_viewer_update(250)
+            self.status_lbl.setText("Diagrama inserido no HTML.")
+        except Exception as exc:
+            QMessageBox.warning(self.window, "Gerar Diagrama", str(exc))
+
+    def abrir(self):
+        arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn *.txt)")
+        if arq:
+            self.open_pgn_path(arq)
+
+    def open_pgn_path(self, arq):
+        self.remember_file_dir(arq)
+        try:
+            text, warning = self.backend.read_pgn_file(arq)
+            self.txt_pgn.setPlainText(text)
+            self.txt_pgn.document().setModified(False)
+            self.current_pgn_path = arq
+            self.selected_game_indexes = None  # selecao era do arquivo anterior (R1-12)
+            self.update_games_chip()
+            self.recent_files = settings_schema.add_recent(self.recent_files, arq)
+            self.save_user_settings()
+            self.update_title()
+            self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}")
+            if warning:
+                QMessageBox.warning(self.window, "Codificação do arquivo", warning)
+        except Exception as exc:
+            QMessageBox.critical(self.window, "Erro", f"Não foi possível ler o arquivo: {exc}")
+
+    def preview(self):
+        if not self.txt_html.toPlainText().strip():
+            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            return
+
+        try:
+            html_path = os.path.join(self.session_dir, "preview.html")
+            self.write_current_html_bundle(html_path)
+            webbrowser.open("file://" + html_path)
+        except Exception as exc:
+            QMessageBox.critical(self.window, "Erro no Preview", str(exc))
+
+    def salvar_html(self):
+        if not self.txt_html.toPlainText().strip():
+            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            return
+        if not self.require_cover_text():
+            return
+
+        arq, _ = QFileDialog.getSaveFileName(
+            self.window,
+            "Salvar HTML",
+            self.initial_file_path("livro.html"),
+            "HTML (*.html)",
+        )
+        if not arq:
+            return
+        self.remember_file_dir(arq)
+        try:
+            self.write_current_html_bundle(arq)
+            self.txt_html.document().setModified(False)
+            self._css_exported = self.txt_css.toPlainText()
+            self.update_title()
+            self._set_default_export("HTML")
+            self.mark_exported(arq, f"Livro exportado: {os.path.basename(arq)}")
+        except Exception as exc:
+            QMessageBox.critical(self.window, "Erro ao Salvar", str(exc))
+
+    def salvar_epub(self):
+        if not self.backend.HAS_EPUB:
+            QMessageBox.information(self.window, "EPUB indisponível",
+                                    "Esta instalação não tem suporte a EPUB (pacote ebooklib).")
+            return
+        texto = self.txt_pgn.toPlainText().strip()
+        if not texto:
+            self.warn_no_pgn()
+            return
+        arq, _ = QFileDialog.getSaveFileName(
+            self.window,
+            "Salvar EPUB",
+            self.initial_file_path("livro.epub"),
+            "EPUB (*.epub)",
+        )
+        if not arq:
+            return
+        if not self.require_cover_text():
+            return
+        self.remember_file_dir(arq)
+
+        css_text = self.get_current_css_text()
+        info = self.get_book_info()
+        self._export(
+            texto,
+            arq,
+            lambda path, book: self.backend.write_epub_file(path, book, css_text=css_text, info=info),
+            "EPUB",
+        )
+
+    def salvar_docx(self):
+        if not self.backend.HAS_DOCX:
+            python_exe = sys.executable or "python"
+            QMessageBox.critical(
+                self.window,
+                "DOCX indisponível",
+                "A exportação DOCX exige o pacote 'python-docx' no mesmo Python que executa o programa.\n\n"
+                f"Python em uso:\n{python_exe}\n\n"
+                "Instale com:\n"
+                f"\"{python_exe}\" -m pip install python-docx",
+            )
+            return
+
+        texto = self.txt_pgn.toPlainText().strip()
+        if not texto:
+            self.warn_no_pgn()
+            return
+
+        arq, _ = QFileDialog.getSaveFileName(
+            self.window,
+            "Salvar DOCX",
+            self.initial_file_path("livro.docx"),
+            "DOCX (*.docx)",
+        )
+        if not arq:
+            return
+        if not self.require_cover_text():
+            return
+        self.remember_file_dir(arq)
+        info = self.get_book_info()
+        self._export(texto, arq, lambda path, book: self.backend.write_docx_file(path, book, info=info), "DOCX")
+
+    def salvar_pdf(self):
+        texto = self.txt_pgn.toPlainText().strip()
+        if not texto:
+            self.warn_no_pgn()
+            return
+
+        arq, _ = QFileDialog.getSaveFileName(
+            self.window,
+            "Salvar PDF",
+            self.initial_file_path("livro.pdf"),
+            "PDF (*.pdf)",
+        )
+        if not arq:
+            return
+        if not self.require_cover_text():
+            return
+        self.remember_file_dir(arq)
+        css_text = self.get_current_css_text()
+        info = self.get_book_info()
+        self._export(
+            texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, info=info),
+            "PDF",
+        )
+
+    def salvar_pgn(self):
+        if not self.current_pgn_path:
+            self.salvar_pgn_como()
+            return
+        self.write_pgn(self.current_pgn_path)
+
+    def salvar_pgn_como(self):
+        start = self.current_pgn_path or self.initial_file_path("partidas.pgn")
+        path, _ = QFileDialog.getSaveFileName(self.window, "Salvar PGN como", start, "PGN (*.pgn)")
+        if path:
+            self.write_pgn(path)
+
+    def write_pgn(self, path):
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as file_obj:
+                file_obj.write(self.txt_pgn.toPlainText())
+        except OSError as exc:
+            QMessageBox.critical(self.window, "Não foi possível salvar o PGN",
+                                 f"Não foi possível gravar {os.path.basename(path)}. Verifique se a pasta "
+                                 f"existe e se você tem permissão de escrita.\n\n{exc}")
+            return
+        self.current_pgn_path = path
+        self.remember_file_dir(path)
+        self.recent_files = settings_schema.add_recent(self.recent_files, path)
+        self.txt_pgn.document().setModified(False)
+        self.update_title()
+        self.status_lbl.setText(f"PGN salvo: {os.path.basename(path)}")
+
+    def open_dropped(self, paths):
+        """Arquivos soltos na janela (UI-RF-10): abre o primeiro .pgn ou .txt."""
+        # O Qt entrega caminhos com "/"; normalizar evita o mesmo arquivo duas vezes nos recentes.
+        pgn = [os.path.normpath(path) for path in paths if os.path.splitext(path)[1].lower() in (".pgn", ".txt")]
+        if not pgn:
+            self.status_lbl.setText("Só arquivos .pgn ou .txt.")
+            return
+        if self.pgn_edited() and not self.ask(
+            "Substituir o PGN editado?", "Abrir outro arquivo descarta as edições do PGN atual.",
+            "Abrir mesmo assim", "Manter o PGN",
+        ):
+            return
+        self.open_pgn_path(pgn[0])
+        if len(pgn) > 1:
+            self.status_lbl.setText(f"PGN aberto: {os.path.basename(pgn[0])} (só o primeiro dos {len(pgn)} arquivos)")
+
+    def open_last_export_folder(self):
+        if not self.last_export_path:
+            self.status_lbl.setText("Nada foi exportado nesta sessão.")
+            return
+        folder = os.path.dirname(os.path.abspath(self.last_export_path))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))

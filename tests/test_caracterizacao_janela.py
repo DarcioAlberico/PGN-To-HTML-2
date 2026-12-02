@@ -12,6 +12,7 @@ apos clicar na previa substitui a linha selecionada) e um expectedFailure.
 """
 import copy
 import os
+import pathlib
 import re
 import shutil
 import tempfile
@@ -408,7 +409,7 @@ class ViewerHtmlBuildingTests(WindowCase):
         rewritten = w._rewrite_viewer_font_urls(css)
         self.assertRegex(rewritten, r'^src: url\("data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}"\) format\("truetype"\); ')
         self.assertEqual(rewritten.count("format("), 2)
-        missing = pgn_qt_window.Path(os.path.join(w.backend.chess_diagrams.font_dir(), "Nao.otf")).as_uri()
+        missing = pathlib.Path(os.path.join(w.backend.chess_diagrams.font_dir(), "Nao.otf")).as_uri()
         self.assertTrue(rewritten.endswith(f'x: url("{missing}") format("opentype"); y: url(img/a.png)'))
     def test_font_url_without_format_gets_one(self):
         rewritten = self.window._rewrite_viewer_font_urls("src: url('Fonts/ChessMerida.ttf')")

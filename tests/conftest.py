@@ -88,6 +88,9 @@ def reset_window(window):
     window._cancel_requested = False
     window.set_preview_placement("side")
     window.book_panel.show()
+    window._panel_user_closed = False
+    for button, _content in window.sections.values():
+        button.setChecked(True)
     window.toolbar_show_panel.setVisible(False)
     window._panel_forced = False
     window.last_export_path = None
@@ -113,4 +116,41 @@ def reset_window(window):
     window.txt_html.setPlainText("")
     window.txt_html.document().setModified(False)
     window.suspend_html_modified = False
+    window._generating = False
+    window._preview_failed = False
+    window._generated_inputs = None
+    window._preview_context_line = None
+    window._region_focus = {}
     window.update_title()
+    window.update_preview_banner()
+
+
+# ---------------------------------------------------------------- fim da sessao
+# A janela compartilhada nunca e destruida (UI-RNF-09). Na saida do interpretador,
+# o Python desmonta os objetos do Qt numa ordem que depende de detalhes do codigo
+# (no G2, acrescentar duas acoes ao menu bastou para a saida cair com violacao de
+# acesso, depois de todos os testes passarem). Com a janela criada, a sessao
+# termina sem essa desmontagem: grava a cobertura (crapper, mutator) e sai com o
+# codigo do pytest.
+_EXIT_STATUS = {}
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _EXIT_STATUS["code"] = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    if "window" not in _SHARED or "code" not in _EXIT_STATUS:
+        return
+    try:
+        import coverage
+
+        current = coverage.Coverage.current()
+        if current is not None:
+            current.stop()
+            current.save()
+    except ImportError:
+        pass
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(_EXIT_STATUS["code"])

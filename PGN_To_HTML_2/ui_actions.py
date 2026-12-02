@@ -50,6 +50,8 @@ ACTIONS = (
     Action("focus_book", "Ir para os &dados do livro", "view", ("Ctrl+1",)),
     Action("focus_source", "Ir para a &fonte", "view", ("Ctrl+2",)),
     Action("focus_preview", "Ir para a &prévia", "view", ("Ctrl+3",)),
+    Action("next_region", "Próxima re&gião", "view", ("F6",), tip="Ir para a próxima região da janela"),
+    Action("prev_region", "Região a&nterior", "view", ("Shift+F6",)),
     Action("toggle_wrap", "&Quebrar linhas", "view", checkable=True),
     Action("generate", "&Gerar livro", "book", ("F5", "Ctrl+Return"), tip="Gerar o livro a partir do PGN"),
     Action("cancel", "&Cancelar", "book", ("Esc",), tip="Cancelar o trabalho em andamento"),
@@ -114,3 +116,34 @@ def shortcut_rows():
         for action in ACTIONS
         if action.shortcuts
     ]
+
+
+# ---------------------------------------------------------------- previa desatualizada (2.3, UI-RF-12)
+
+# Entradas que so valem na proxima geracao: chave -> nome no aviso, na ordem do aviso.
+STALE_LABELS = (
+    ("pgn", "PGN"),
+    ("games", "partidas"),
+    ("book_title", "título"),
+    ("book_author", "autor"),
+    ("book_footer", "rodapé"),
+    ("diagram_style", "diagramas"),
+    ("content", "conteúdo"),
+    ("inline_comment_max", "comentário curto"),
+    ("engine", "análise com motor"),
+)
+
+
+def stale_reasons(current, generated):
+    """O que mudou desde a ultima geracao ([] sem geracao ou sem mudanca)."""
+    if not generated:
+        return []
+    return [label for key, label in STALE_LABELS if current.get(key) != generated.get(key)]
+
+
+def stale_sentence(reasons):
+    if not reasons:
+        return ""
+    names = reasons[0] if len(reasons) == 1 else ", ".join(reasons[:-1]) + " e " + reasons[-1]
+    verb = "mudou" if len(reasons) == 1 else "mudaram"
+    return f"Prévia desatualizada: {names} {verb}."

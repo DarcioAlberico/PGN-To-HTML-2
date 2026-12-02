@@ -110,5 +110,13 @@ class LimitesTests(unittest.TestCase):
         self.assertEqual(schema.decode_bytes("YWJj!!"), b"")
 
 
+
+class SecoesTests(unittest.TestCase):
+    def test_secoes_recolhidas(self):
+        self.assertEqual(schema.load({"closed_sections": ["Aparência", 3, "Aparência"]})["closed_sections"],
+                         ["Aparência"])
+        self.assertEqual(schema.load({"closed_sections": "Aparência"})["closed_sections"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

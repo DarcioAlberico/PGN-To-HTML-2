@@ -12,7 +12,7 @@ import glob
 import re
 import sys
 
-UI_MARKERS = ("pgn_qt_window", "archive.")
+UI_MARKERS = ("pgn_qt_window", "PGN_To_HTML_2.ui.", "archive.")  # ui/: a janela desde a 2.7
 CRAP_LIMIT = 10.0
 
 ENTRY_RE = re.compile(

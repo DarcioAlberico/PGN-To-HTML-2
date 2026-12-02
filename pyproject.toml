@@ -13,7 +13,7 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.11"
 dependencies = [
     "chess>=1.11",
-    "PySide6>=6.6",
+    "PySide6>=6.8",  # QAccessibleAnnouncementEvent (UI-RF-15)
     "EbookLib>=0.18",
     "python-docx>=1.1",
     "Pillow>=10",
@@ -33,7 +33,7 @@ pgn-to-html = "PGN_To_HTML_2.cli:main"
 pgn-to-html-gui = "PGN_To_HTML_2.PGN_para_Livro_PERFEITO8:main"
 
 [tool.setuptools]
-packages = ["PGN_To_HTML_2"]
+packages = ["PGN_To_HTML_2", "PGN_To_HTML_2.ui"]  # ui/: a janela (Interface Grafica 2.7)
 
 [tool.setuptools.package-data]
 PGN_To_HTML_2 = ["Fonts/*.ttf", "styles/*.css"]
