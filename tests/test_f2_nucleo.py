@@ -218,6 +218,19 @@ class FontDiscoveryTests(unittest.TestCase):
             directories = list(chess_diagrams._iter_font_search_dirs())
         self.assertEqual(len(directories), len(set(directories)))
 
+    def test_font_is_looked_up_only_in_this_project(self):
+        # ChessMeridaOCR (plugin do Sigil) nao faz parte do projeto.
+        with mock.patch("os.path.isdir", return_value=True):  # todos os candidatos, existam ou nao
+            directories = list(chess_diagrams._iter_font_search_dirs())
+        self.assertFalse([d for d in directories if "ChessMeridaOCR" in d])
+        with mock.patch.object(chess_diagrams, "get_merida_font_source_path", return_value=None):
+            with self.assertRaises(RuntimeError) as raised:
+                chess_diagrams.require_merida_font_source_path()
+        self.assertEqual(
+            str(raised.exception),
+            f"A fonte ChessMerida.ttf não foi encontrada. Coloque-a em '{chess_diagrams.FONT_OUTPUT_DIRNAME}/ChessMerida.ttf'.",
+        )
+
     def test_support_file_types_follow_the_extension(self):
         self.assertEqual(chess_diagrams.get_support_file_media_type("x.OTF"), "font/otf")
         self.assertEqual(chess_diagrams.get_support_file_media_type("x.ttf"), "font/ttf")

@@ -188,7 +188,6 @@ def _iter_font_search_dirs():
         os.path.join(project_dir, FONT_OUTPUT_DIRNAME),
         module_dir,
         project_dir,
-        os.path.join(project_dir, "ChessMeridaOCR"),
     ]
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
@@ -452,8 +451,7 @@ def require_merida_font_source_path():
     font_path = get_merida_font_source_path()
     if font_path is None:
         raise RuntimeError(
-            "A fonte ChessMerida.ttf nao foi encontrada. Coloque-a em "
-            f"'{FONT_OUTPUT_DIRNAME}/ChessMerida.ttf' ou em 'ChessMeridaOCR/ChessMerida.ttf'."
+            f"A fonte ChessMerida.ttf não foi encontrada. Coloque-a em '{FONT_OUTPUT_DIRNAME}/ChessMerida.ttf'."
         )
     return font_path
 
