@@ -77,6 +77,25 @@ class BookInfoTests(unittest.TestCase):
         self.assertIn("<p>© Ana 2026</p>", seen["html"])
 
 
+class PdfDateTests(unittest.TestCase):
+    def page(self, **options):
+        seen = {}
+
+        def renderer(html_path, pdf_path):
+            with open(html_path, encoding="utf-8") as page:
+                seen["html"] = page.read()
+            with open(pdf_path, "wb") as out:
+                out.write(b"%PDF-1.4\n")
+
+        with tempfile.TemporaryDirectory() as directory:
+            app.write_pdf_file(os.path.join(directory, "livro.pdf"), result_in(directory), renderer=renderer, **options)
+        return seen["html"]
+
+    def test_pdf_has_the_generation_date_unless_asked_not_to(self):
+        self.assertIn("Gerado em", self.page())
+        self.assertNotIn("Gerado em", self.page(timestamp=False))
+
+
 class InlineLimitTests(unittest.TestCase):
     def test_limit_decides_which_comments_stay_in_the_move_paragraph(self):
         inline = result_in(SCRATCH_DIR).blocks[0]
