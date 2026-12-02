@@ -8,6 +8,20 @@ invalido de proposito poluiam a saida.
 import logging
 import os
 import sys
+import tempfile
+
+# Ambiente dos testes de janela (UI-RNF-09). Antes de qualquer import do Qt:
+# offscreen, Chromium sem GPU (sem isso a previa sai em branco), fontes do
+# Windows, e APPDATA temporario para nenhum teste ler ou gravar as
+# preferencias reais do usuario.
+REAL_APPDATA = os.environ.get("APPDATA", "")
+TEST_APPDATA = tempfile.mkdtemp(prefix="pgn_testes_appdata_")
+os.environ["APPDATA"] = TEST_APPDATA
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
+_WINDOWS_FONTS = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts")
+if os.path.isdir(_WINDOWS_FONTS):
+    os.environ.setdefault("QT_QPA_FONTDIR", _WINDOWS_FONTS)
 
 PROJECT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "PGN_To_HTML_2"))
 if PROJECT_DIR not in sys.path:
@@ -25,3 +39,48 @@ import tempfile  # noqa: E402
 
 SCRATCH_DIR = tempfile.mkdtemp(prefix="pgn_testes_")
 atexit.register(shutil.rmtree, SCRATCH_DIR, True)
+atexit.register(shutil.rmtree, TEST_APPDATA, True)
+
+
+def child_env():
+    """Ambiente para processos filhos de teste: o mesmo APPDATA temporario e o Qt offscreen."""
+    return dict(os.environ)
+
+
+# ---------------------------------------------------------------- janela unica
+# Destruir uma janela com QWebEngineView no processo de teste da segfault na
+# saida; criar varias e mante-las vivas, nao. Uma janela por sessao, nunca
+# destruida; cada teste comeca com reset_window. Testes que precisam fechar
+# uma janela rodam num processo filho (tests/janela_fechar.py).
+_SHARED = {}
+APP_FONT = ("Segoe UI", 9)  # fonte fixa da interface antes de criar a janela (capturas comparaveis)
+
+
+def shared_window():
+    if "window" not in _SHARED:
+        from PySide6.QtGui import QFont
+        from PySide6.QtWidgets import QApplication
+
+        import PGN_para_Livro_PERFEITO8 as backend
+        import pgn_qt_window
+
+        qt_app = QApplication.instance() or QApplication([sys.argv[0]])
+        qt_app.setFont(QFont(*APP_FONT))
+        _SHARED["window"] = pgn_qt_window.App(backend)
+    return _SHARED["window"]
+
+
+def reset_window(window):
+    """Estado limpo entre testes: sem resultado, editores vazios, opcoes padrao."""
+    import pgn_qt_window
+
+    window.worker.wait(60)
+    window.check_queue()
+    window.conversion_result = None
+    window._result_key = None
+    window.selected_game_indexes = None
+    window.txt_pgn.setPlainText("")
+    window.book_title_edit.setText(pgn_qt_window.DEFAULT_BOOK_TITLE)
+    window.book_author_edit.setText("")
+    window.book_footer_edit.setText("")
+    window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)

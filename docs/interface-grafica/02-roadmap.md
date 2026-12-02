@@ -1,5 +1,7 @@
 # Interface Gráfica: roadmap
 
+> **Status (2026-12-02):** roadmap aprovado pelo usuário ("começa a implementar"). G0 executado no ramo `interface/g0-base`; portão em [portao-g0.md](portao-g0.md), com as decisões D1–D9 (D7: exportações sempre do modelo, então a unidade 3.9 sai).
+
 Data: 2026-12-02. Estado: **proposta para aprovação, versão 2** (depois de 5 revisões; [03-revisoes.md](03-revisoes.md)). Referências: [01-spec.md](01-spec.md) (achados `Axx`/`Bxx`, requisitos `UI-RF`/`UI-RNF`, decisões `Dx`).
 
 ## Regras de execução
