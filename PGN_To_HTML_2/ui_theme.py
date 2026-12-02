@@ -2,12 +2,15 @@
 """Tokens do sistema de design da janela (docs/interface-grafica/01-spec.md, §5.1–5.3).
 
 Dados puros, sem Qt: cores por esquema (claro e escuro), tipografia e espaço.
-O QPalette, a folha QSS e apply_appearance entram no G4 e leem daqui.
+A folha QSS (build_stylesheet), os papeis do QPalette (palette_colors), as
+variantes de botao (button_look) e o resto da aparencia do G4 tambem sao puros;
+ui/appearance.py so os aplica no Qt.
 
 USED_PAIRS lista cada par de cores usado de fato na janela, com o contraste
 mínimo (WCAG 2.x: 4,5:1 para texto, 3:1 para borda, foco e componentes). O
 teste mede todos os pares nos dois esquemas.
 """
+import re
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -39,6 +42,9 @@ _COLORS = {
     "text.disabled": ("#69727E", "#8C95A3"),
     "accent.bg": ("#1F5FBF", "#5B9BFF"),
     "accent.fg": ("#FFFFFF", "#0B1422"),
+    # Hover e pressionado do botao primario e do de perigo (G4, 4.3; a spec nao tinha).
+    "accent.bg.hover": ("#1A51A3", "#7AAEFF"),
+    "accent.bg.pressed": ("#16448A", "#8AB8FF"),
     "accent.subtle": ("#E8F0FC", "#1E2D45"),
     "state.hover": ("#EEF1F5", "#2B313A"),
     "state.pressed": ("#E2E7EE", "#333A45"),
@@ -52,6 +58,8 @@ _COLORS = {
     "warning.bg": ("#FFF4D6", "#3A2E12"),
     "danger.fg": ("#A3261B", "#FF8A7F"),
     "danger.bg": ("#FDECEA", "#3D1A17"),
+    "danger.bg.hover": ("#FAD9D5", "#4D211D"),
+    "danger.bg.pressed": ("#F5C4BE", "#5C2823"),
     "tooltip.bg": ("#1B2430", "#E6EAF0"),
     "tooltip.fg": ("#FFFFFF", "#1B2430"),
     "editor.line.current": ("#F3F6FA", "#2A3038"),
@@ -90,7 +98,8 @@ USED_PAIRS = (
     *(("text.secondary", bg, TEXT, "rótulo, status, placeholder") for bg in ("bg.window", "bg.surface", "bg.subtle")),
     *(("text.disabled", bg, TEXT, "texto desabilitado legível") for bg in ("bg.window", "bg.surface")),
     ("editor.gutter.fg", "bg.surface", TEXT, "números de linha"),
-    ("accent.fg", "accent.bg", TEXT, "botão primário"),
+    *(("accent.fg", bg, TEXT, "botão primário") for bg in ("accent.bg", "accent.bg.hover", "accent.bg.pressed")),
+    *(("danger.fg", bg, TEXT, "botão de perigo") for bg in ("danger.bg.hover", "danger.bg.pressed")),
     ("success.fg", "success.bg", TEXT, "faixa de sucesso"),
     ("success.fg", "bg.surface", TEXT, "status de sucesso"),
     ("warning.fg", "warning.bg", TEXT, "faixa de aviso"),
@@ -156,3 +165,232 @@ FOCUS_RING_PX = 2
 RADIUS_FOCUS = RADIUS_CONTROL + FOCUS_RING_PX  # concêntrico ao controle
 CONTROL_PADDING_V = 6  # altura mínima = altura da fonte + 2 x 6, nunca fixa
 MIN_TARGET_PX = 24
+
+# ---------------------------------------------------------------- modo de cor (UI-RF-14, 4.2)
+
+COLOR_MODES = (("system", "Seguir o &Windows"), ("light", "&Claro"), ("dark", "&Escuro"))
+
+
+def resolve_scheme(mode, system_dark):
+    """Chave do esquema ("light"/"dark") para o modo escolhido; desconhecido = seguir o Windows."""
+    if mode in ("light", "dark"):
+        return mode
+    return "dark" if system_dark else "light"
+
+
+# ---------------------------------------------------------------- tamanho do texto (§5.2, 4.6)
+
+TEXT_SCALES = (100, 125, 150, 175, 200)
+
+
+def scaled_point_size(base_points, percent):
+    """Tamanho da fonte com o "Tamanho do texto da interface" (100-200%)."""
+    return base_points * percent / 100
+
+
+# ---------------------------------------------------------------- paleta (§5.1)
+
+_PALETTE_ROLES = (
+    ("all", "Window", "bg.window"),
+    ("all", "WindowText", "text.primary"),
+    ("all", "Base", "bg.surface"),
+    ("all", "AlternateBase", "bg.subtle"),
+    ("all", "Text", "text.primary"),
+    ("all", "Button", "bg.surface"),
+    ("all", "ButtonText", "text.primary"),
+    ("all", "BrightText", "danger.fg"),
+    ("all", "Highlight", "selection.bg"),
+    ("all", "HighlightedText", "text.primary"),
+    ("all", "PlaceholderText", "text.secondary"),
+    ("all", "ToolTipBase", "tooltip.bg"),
+    ("all", "ToolTipText", "tooltip.fg"),
+    ("all", "Link", "accent.bg"),
+    ("all", "LinkVisited", "accent.bg"),
+    ("all", "Accent", "accent.bg"),
+    ("all", "Mid", "border.control"),
+    ("all", "Dark", "border.control"),
+    ("all", "Midlight", "border.default"),
+    ("all", "Light", "bg.surface"),
+    ("all", "Shadow", "border.control"),
+    ("Inactive", "Highlight", "selection.bg.inactive"),
+    ("Disabled", "WindowText", "text.disabled"),
+    ("Disabled", "Text", "text.disabled"),
+    ("Disabled", "ButtonText", "text.disabled"),
+    ("Disabled", "Highlight", "selection.bg.inactive"),
+)
+
+
+def palette_colors(scheme):
+    """{(grupo, papel): cor} do QPalette; grupo "all" vale para os tres grupos antes dos especificos."""
+    return {(group, role): scheme[token] for group, role, token in _PALETTE_ROLES}
+
+
+# ---------------------------------------------------------------- componentes (§5.4, 4.3)
+
+BUTTON_VARIANTS = ("primary", "secondary", "ghost", "danger", "chip")
+BUTTON_STATES = ("normal", "hover", "pressed", "disabled")
+
+# variante -> estado -> (fundo, texto, borda); None = transparente / sem borda.
+_BUTTONS = {
+    "primary": {"normal": ("accent.bg", "accent.fg", "accent.bg"),
+                "hover": ("accent.bg.hover", "accent.fg", "accent.bg.hover"),
+                "pressed": ("accent.bg.pressed", "accent.fg", "accent.bg.pressed")},
+    "secondary": {"normal": ("bg.surface", "text.primary", "border.control"),
+                  "hover": ("state.hover", "text.primary", "border.control"),
+                  "pressed": ("state.pressed", "text.primary", "border.control")},
+    "ghost": {"normal": (None, "text.primary", None),
+              "hover": ("state.hover", "text.primary", None),
+              "pressed": ("state.pressed", "text.primary", None)},
+    "danger": {"normal": ("danger.bg", "danger.fg", "danger.fg"),
+               "hover": ("danger.bg.hover", "danger.fg", "danger.fg"),
+               "pressed": ("danger.bg.pressed", "danger.fg", "danger.fg")},
+    "chip": {"normal": ("accent.subtle", "text.primary", "border.control"),
+             "hover": ("state.hover", "text.primary", "border.control"),
+             "pressed": ("state.pressed", "text.primary", "border.control")},
+}
+_DISABLED = {"ghost": (None, "text.disabled", None)}
+
+
+def button_look(scheme, variant, state):
+    """{"bg", "fg", "border"} de um botao numa variante e estado (cores do esquema ou None)."""
+    if state == "disabled":
+        tokens = _DISABLED.get(variant, ("bg.surface", "text.disabled", "border.default"))
+    else:
+        tokens = _BUTTONS[variant][state]
+    return {key: (scheme[token] if token else None) for key, token in zip(("bg", "fg", "border"), tokens)}
+
+
+def _button_rule(selector, look, extra=""):
+    background = look["bg"] or "transparent"
+    border = f"1px solid {look['border']}" if look["border"] else "none"
+    return f"{selector} {{ background: {background}; color: {look['fg']}; border: {border};{extra} }}\n"
+
+
+_PSEUDO = {"normal": "", "hover": ":hover", "pressed": ":pressed", "disabled": ":disabled"}
+_SHAPE = " border-radius: 6px; padding: 4px 12px;"
+ARROW_NAMES = ("down", "up", "down_disabled", "up_disabled", "check")
+
+
+def _buttons_sheet(colors):
+    sheet = ""
+    for state in BUTTON_STATES:
+        pseudo = _PSEUDO[state]
+        shape = _SHAPE if state == "normal" else ""
+        sheet += _button_rule(f"QPushButton{pseudo}", button_look(colors, "secondary", state), shape)
+        for variant in ("primary", "ghost", "danger", "chip"):
+            weight = " font-weight: 600;" if variant in ("primary", "danger") and state == "normal" else ""
+            sheet += _button_rule(f'QPushButton[variant="{variant}"]{pseudo}, QToolButton[variant="{variant}"]{pseudo}',
+                                  button_look(colors, variant, state), shape + weight)
+    # Ferramenta da barra sem variante: fantasma (so o fundo muda com o mouse).
+    for state in BUTTON_STATES:
+        look = button_look(colors, "ghost", state)
+        extra = " border-radius: 6px; padding: 4px 8px;" if state == "normal" else ""
+        sheet += _button_rule(f"QToolBar QToolButton{_PSEUDO[state]}", look, extra)
+    sheet += f'QToolButton[variant="chip"] {{ border-left: 3px solid {colors["accent.bg"]}; }}\n'
+    sheet += ('QToolButton[variant="section"], QToolButton[variant="section"]:hover {'
+              ' border: none; background: transparent; padding: 2px 0px; }\n')
+    return sheet
+
+
+def _fields_sheet(colors, arrows):
+    sheet = (
+        f"QLineEdit, QSpinBox, QComboBox {{ background: {colors['bg.surface']}; color: {colors['text.primary']};"
+        f" border: 1px solid {colors['border.control']}; border-radius: 6px; padding: 3px 6px;"
+        f" selection-background-color: {colors['selection.bg']}; selection-color: {colors['text.primary']}; }}\n"
+        f"QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {colors['text.disabled']};"
+        f" background: {colors['bg.window']}; border-color: {colors['border.default']}; }}\n"
+        f'QLineEdit[invalid="true"] {{ border: 2px solid {colors["danger.fg"]}; }}\n'
+        f"QComboBox QAbstractItemView {{ background: {colors['bg.surface']}; color: {colors['text.primary']};"
+        f" border: 1px solid {colors['border.control']}; selection-background-color: {colors['selection.bg']};"
+        f" selection-color: {colors['text.primary']}; }}\n"
+        f"QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px;"
+        f" border: 1px solid {colors['border.control']}; background: {colors['bg.surface']}; }}\n"
+        f"QCheckBox::indicator {{ border-radius: 3px; }}\n"
+        f"QRadioButton::indicator {{ border-radius: 8px; }}\n"
+        f"QCheckBox::indicator:checked {{ background: {colors['accent.bg']}; border-color: {colors['accent.bg']}; }}\n"
+        f"QRadioButton::indicator:checked {{ border: 4px solid {colors['accent.bg']}; width: 8px; height: 8px; }}\n"
+        f"QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ background: {colors['bg.window']};"
+        f" border-color: {colors['border.default']}; }}\n"
+    )
+    if not arrows:
+        return sheet
+    return sheet + (
+        "QComboBox { padding-right: 22px; }\n"
+        "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 20px; border: none; }\n"
+        f"QComboBox::down-arrow {{ image: url({arrows['down']}); width: 12px; height: 12px; }}\n"
+        f"QComboBox::down-arrow:disabled {{ image: url({arrows['down_disabled']}); }}\n"
+        "QSpinBox { padding-right: 20px; }\n"
+        "QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: border; width: 18px; border: none; background: transparent; }\n"
+        "QSpinBox::up-button { subcontrol-position: top right; }\n"
+        "QSpinBox::down-button { subcontrol-position: bottom right; }\n"
+        f"QSpinBox::up-arrow {{ image: url({arrows['up']}); width: 10px; height: 10px; }}\n"
+        f"QSpinBox::up-arrow:disabled {{ image: url({arrows['up_disabled']}); }}\n"
+        f"QSpinBox::down-arrow {{ image: url({arrows['down']}); width: 10px; height: 10px; }}\n"
+        f"QSpinBox::down-arrow:disabled {{ image: url({arrows['down_disabled']}); }}\n"
+        "QToolButton::menu-button { border: none; width: 16px; }\n"
+        f"QToolButton::menu-arrow {{ image: url({arrows['down']}); width: 10px; height: 10px; }}\n"
+        f"QCheckBox::indicator:checked {{ image: url({arrows['check']}); }}\n"
+    )
+
+
+def build_stylesheet(scheme=None, arrows=None):
+    """A folha unica da aplicacao (§5): botoes por variante e estado, campos com borda de
+    controle (>= 3:1), mensagens por papel. arrows: {nome: caminho} das setas e do visto
+    recoloridos (ARROW_NAMES); sem eles, as setas ficam as do estilo."""
+    colors = scheme or LIGHT
+    return (
+        _buttons_sheet(colors)
+        + _fields_sheet(colors, arrows)
+        + f"QToolTip {{ background: {colors['tooltip.bg']}; color: {colors['tooltip.fg']};"
+          f" border: 1px solid {colors['tooltip.bg']}; padding: 4px; }}\n"
+        + f'QLabel[role="error"] {{ color: {colors["danger.fg"]}; }}\n'
+        + f'QLabel[role="warning"] {{ color: {colors["warning.fg"]}; }}\n'
+        + f'QLabel[role="success"] {{ color: {colors["success.fg"]}; }}\n'
+        + f'QLabel[role="note"] {{ color: {colors["text.secondary"]}; }}\n'
+        + f"QFrame#preview_banner {{ background: {colors['bg.subtle']}; border: 1px solid {colors['border.default']};"
+          f" border-radius: 6px; }}\n"
+    )
+
+
+# ---------------------------------------------------------------- icones (§5.5, 4.5)
+
+# Acao da barra -> icone Lucide (PGN_To_HTML_2/icons, licenca em THIRD_PARTY_NOTICES.md).
+TOOLBAR_ICONS = MappingProxyType({
+    "show_panel": "panel-left",
+    "open_pgn": "folder-open",
+    "generate": "play",
+    "cancel": "circle-stop",
+    "export": "download",
+    "open_browser": "external-link",
+})
+ARROW_ICONS = MappingProxyType({"down": "chevron-down", "up": "chevron-up", "check": "check"})
+
+
+def recolor_svg(svg_text, color):
+    """O SVG do Lucide desenha com currentColor; aqui vira a cor do token."""
+    return svg_text.replace("currentColor", color)
+
+
+# ---------------------------------------------------------------- amostra do tema (4.7)
+
+_BODY_RULE = re.compile(r"(?:^|[},])\s*body\s*\{([^}]*)\}")
+_BACKGROUND = re.compile(r"background(?:-color)?\s*:\s*(#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b)")
+_COLOR = re.compile(r"(?<![-\w])color\s*:\s*(#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b)")
+
+
+def _full_hex(color):
+    color = color.lower()
+    return "#" + "".join(c * 2 for c in color[1:]) if len(color) == 4 else color
+
+
+def swatch_colors(css_text):
+    """(fundo, texto) da pagina num CSS de tema: o ultimo body que declara cada um vence."""
+    background, text = "#ffffff", "#000000"
+    for rule in _BODY_RULE.finditer(css_text):
+        found = _BACKGROUND.search(rule.group(1))
+        if found:
+            background = _full_hex(found.group(1))
+        found = _COLOR.search(rule.group(1))
+        if found:
+            text = _full_hex(found.group(1))
+    return background, text

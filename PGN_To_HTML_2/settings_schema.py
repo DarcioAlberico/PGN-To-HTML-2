@@ -60,6 +60,7 @@ FIELDS = {
     "preview_zoom": (1.0, _one_of(0.75, 1.0, 1.25, 1.5, 2.0)),
     "preview_auto": (True, _is_bool),
     "color_mode": ("system", _one_of("system", "light", "dark")),
+    "ui_text_scale": (100, _one_of(100, 125, 150, 175, 200)),  # Tamanho do texto da interface (4.6)
     "recent_files": ([], lambda value: isinstance(value, list)),
     "closed_sections": ([], lambda value: isinstance(value, list)),  # secoes recolhidas do painel
     "window_geometry": ("", _is_str),
