@@ -181,6 +181,63 @@ class QtWindowTests(unittest.TestCase):
         data = self.app.settings_data()
         self.assertEqual((data["book_author"], data["book_footer"], data["inline_comment_max"]), ("Ana", "Fim", 80))
 
+    # ------------------------------------------------------------ capa
+
+    def use_cover(self, author="Ana Souza"):
+        import cover
+
+        self.app.book_author_edit.setText(author)
+        self.app.cover_settings = cover.CoverSettings(template_id=cover.default_template_id())
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(setattr, self.app, "cover_settings", None)
+
+    def test_export_with_cover_but_no_author_is_blocked(self):
+        self.use_cover(author="")
+        self.process(FEN_GAME)
+        self.assertNotIn("book-cover", self.app.get_current_html_text())  # sem autor, a previa sai sem capa
+        with mock.patch.object(pgn_qt_window.QMessageBox, "warning") as warning, \
+                mock.patch.object(pgn_qt_window.App, "open_cover_editor") as editor:
+            path = self.export_docx()
+        self.assertIn("exige título e autor", warning.call_args[0][2])
+        editor.assert_called_once()
+        self.assertFalse(os.path.exists(path))
+
+    def test_cover_reaches_the_html_and_the_docx(self):
+        self.use_cover()
+        self.process(FEN_GAME)
+        html_text = self.app.get_current_html_text()
+        self.assertIn('<section class="book-cover">', html_text)
+        self.assertIn("Ana Souza", html_text)
+        from docx import Document
+
+        path = self.export_docx()
+        self.assertEqual(len(Document(path).inline_shapes), 1 + 1)  # capa + diagrama da FEN
+
+    def test_cover_choice_changes_the_generated_html_without_losing_edits(self):
+        import cover
+
+        self.process(FEN_GAME)
+        edited = self.app.txt_html.toPlainText().replace("Kd2", "Kd2 (editado)")
+        self.app.txt_html.setPlainText(edited)
+        text = cover.CoverText("Finais", "Ana Souza", "200 posições", "Editora Xeque")
+        self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")
+        self.addCleanup(self.app.book_author_edit.setText, "")
+        self.addCleanup(setattr, self.app, "cover_settings", None)
+        self.addCleanup(setattr, self.app, "book_subtitle", "")
+        self.addCleanup(setattr, self.app, "book_publisher", "")
+        self.app.apply_cover_choice(text, cover.CoverSettings(template_id=cover.default_template_id()))
+        html_text = self.app.get_current_html_text()
+        self.assertEqual(html_text.count('class="book-cover"'), 1)
+        self.assertIn("(editado)", html_text)
+        self.assertEqual((self.app.book_title_edit.text(), self.app.book_author_edit.text()), ("Finais", "Ana Souza"))
+        data = self.app.settings_data()
+        self.assertEqual((data["book_publisher"], data["cover"]["template_id"]),
+                         ("Editora Xeque", cover.default_template_id()))
+        self.app.apply_cover_choice(text, None)
+        self.assertNotIn("book-cover", self.app.get_current_html_text())
+        self.assertIn("(editado)", self.app.get_current_html_text())
+        self.assertIsNone(self.app.settings_data()["cover"])
+
     def test_large_html_is_shown_without_highlighting(self):
         # M25: o realce de sintaxe custa ~0,4 s por MB; acima do limite o editor mostra texto puro.
         editor_document = self.app.txt_html.document()

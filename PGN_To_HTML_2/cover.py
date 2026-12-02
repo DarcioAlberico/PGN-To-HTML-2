@@ -1,0 +1,818 @@
+# -*- coding: utf-8 -*-
+"""Capa do livro: catalogo de modelos e desenho em SVG (sem Qt).
+
+Um modelo de capa e a combinacao de um *layout* (onde fica cada coisa), uma
+*paleta* (cores) e uma *tipografia*. O catalogo e o produto cartesiano dos
+tres, ordenado para que os primeiros modelos ja mostrem todos os layouts com
+paletas diferentes. O usuario escolhe um modelo e pode trocar cores, fonte,
+tamanho e alinhamento do titulo e importar uma imagem (CoverSettings).
+
+Titulo e autor sao obrigatorios para montar uma capa (cover_errors); editora
+e subtitulo sao opcionais.
+
+O SVG usa so o que o QtSvg (SVG Tiny 1.2) e os navegadores desenham igual:
+retangulos, caminhos, texto, gradiente linear, transform e <image> com data
+URI ja recortada no tamanho da caixa (Pillow), sem preserveAspectRatio.
+"""
+import base64
+import html
+import io
+import os
+import re
+from dataclasses import asdict, dataclass, fields, replace
+from functools import lru_cache
+
+import chess.svg
+
+WIDTH, HEIGHT = 1200, 1800  # proporcao 2:3 (livro 6 x 9 pol.; A4 com margens de 18 mm)
+MARGIN = 100
+
+TITLE_REQUIRED = "Informe o título do livro."
+AUTHOR_REQUIRED = "Informe o autor do livro."
+
+
+# ----------------------------------------------------------------- dados
+
+
+@dataclass(frozen=True)
+class Palette:
+    id: str
+    name: str
+    bg: str  # fundo
+    fg: str  # texto sobre o fundo (contraste AA)
+    accent: str  # faixas, blocos, molduras
+    on_accent: str  # texto sobre accent (contraste AA)
+    light: str  # casa clara (decorativa)
+    dark: str  # casa escura (decorativa)
+    muted: str  # subtitulo e editora sobre o fundo (contraste AA)
+
+
+@dataclass(frozen=True)
+class TypePair:
+    id: str
+    name: str
+    title_family: str
+    body_family: str
+    title_weight: str = "700"
+    uppercase: bool = False
+    italic: bool = False
+    width_factor: float = 0.56  # largura media de um caractere, em em
+
+
+@dataclass(frozen=True)
+class Layout:
+    id: str
+    name: str
+    draw: object  # funcao(canvas) -> None
+    uses_image: bool = False
+
+
+@dataclass(frozen=True)
+class CoverTemplate:
+    layout: Layout
+    palette: Palette
+    typepair: TypePair
+
+    @property
+    def id(self):
+        return f"{self.layout.id}.{self.palette.id}.{self.typepair.id}"
+
+    @property
+    def name(self):
+        return f"{self.layout.name} · {self.palette.name} · {self.typepair.name}"
+
+
+@dataclass(frozen=True)
+class CoverText:
+    title: str
+    author: str
+    subtitle: str = ""
+    publisher: str = ""
+
+    @classmethod
+    def from_info(cls, info):
+        return cls(
+            title=(info.title or "").strip(),
+            author=(info.author or "").strip(),
+            subtitle=(getattr(info, "subtitle", "") or "").strip(),
+            publisher=(getattr(info, "publisher", "") or "").strip(),
+        )
+
+
+ALIGNMENTS = ("", "left", "center", "right")  # "" = o do layout
+
+
+@dataclass
+class CoverSettings:
+    """Escolhas do usuario sobre um modelo; vazio = o valor do modelo."""
+
+    template_id: str = ""
+    image_path: str = ""
+    bg: str = ""
+    fg: str = ""
+    accent: str = ""
+    title_family: str = ""
+    title_scale: float = 1.0
+    align: str = ""
+    overlay: float = 0.55  # escurecimento da imagem sob o texto (0 a 0,9)
+    show_text: bool = True
+
+    def to_dict(self):
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        """Le as preferencias gravadas; valores invalidos voltam ao padrao."""
+        if not isinstance(data, dict):
+            return None
+        settings = cls()
+        for item in fields(cls):
+            default = getattr(settings, item.name)
+            setattr(settings, item.name, _coerce(data.get(item.name, default), default))
+        settings.title_scale = min(max(settings.title_scale, 0.5), 1.6)
+        settings.overlay = min(max(settings.overlay, 0.0), 0.9)
+        for name in ("bg", "fg", "accent"):
+            if getattr(settings, name) and not is_color(getattr(settings, name)):
+                setattr(settings, name, "")
+        if settings.align not in ALIGNMENTS:
+            settings.align = ""
+        if get_template(settings.template_id) is None:
+            settings.template_id = default_template_id()
+        return settings
+
+
+def _coerce(value, default):
+    """value com o tipo de default (bool, float ou str); sem conversao possivel, default."""
+    if isinstance(default, bool):
+        return bool(value)
+    if isinstance(default, float):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+    return value if isinstance(value, str) else default
+
+
+def is_color(value):
+    return bool(re.fullmatch(r"#[0-9A-Fa-f]{6}", value or ""))
+
+
+def cover_errors(title, author):
+    """Campos obrigatorios da capa que faltam: {campo: mensagem}."""
+    errors = {}
+    if not (title or "").strip():
+        errors["title"] = TITLE_REQUIRED
+    if not (author or "").strip():
+        errors["author"] = AUTHOR_REQUIRED
+    return errors
+
+
+def alt_text(text):
+    parts = [f"Capa: {text.title}"]
+    if text.subtitle:
+        parts.append(text.subtitle)
+    parts.append(f"de {text.author}")
+    if text.publisher:
+        parts.append(text.publisher)
+    return ", ".join(parts)
+
+
+# ----------------------------------------------------------------- contraste (WCAG 2.2)
+
+
+def _channel(value):
+    value /= 255
+    return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def luminance(color):
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
+
+
+def contrast(color_a, color_b):
+    high, low = sorted((luminance(color_a), luminance(color_b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def readable_on(color):
+    """Preto ou branco, o que contrastar mais com color."""
+    return "#FFFFFF" if contrast("#FFFFFF", color) >= contrast("#111111", color) else "#111111"
+
+
+def legible_on(background, candidates, minimum=4.5):
+    """A cor de candidates que mais contrasta com background; abaixo do minimo, preto ou branco.
+
+    As casas claras e escuras sao decorativas e nem sempre contrastam entre si
+    (a auditoria do FigCraft achou letras a-h a 2,3:1 sobre as colunas)."""
+    best = max(candidates, key=lambda color: contrast(color, background))
+    return best if contrast(best, background) >= minimum else readable_on(background)
+
+
+# ----------------------------------------------------------------- catalogo
+
+PALETTES = (
+    Palette("marfim", "Ébano e marfim", "#F5F0E6", "#1C1A17", "#1C1A17", "#F5F0E6", "#EDE3CF", "#2B2620", "#5A5246"),
+    Palette("torneio", "Verde de torneio", "#F3F1E7", "#1F3A2B", "#2E5E43", "#FFFFFF", "#EEEED2", "#769656", "#4A5A4F"),
+    Palette("marinho", "Azul-marinho e ouro", "#14213D", "#F4EBD0", "#C9A227", "#14213D", "#E5D3A1", "#24375E", "#C9B98A"),
+    Palette("vinho", "Vinho e creme", "#5B1A2B", "#F8EBD8", "#E8C07D", "#3A0F1B", "#F3DFC1", "#7A2A3E", "#E7C9B5"),
+    Palette("grafite", "Grafite e coral", "#22252A", "#F2F2F2", "#E0533D", "#16181C", "#3A3F47", "#2C3036", "#B8BDC6"),
+    Palette("sepia", "Sépia antigo", "#EADBC0", "#3B2A1A", "#7A4E2D", "#FBF3E4", "#F2E6CF", "#B58863", "#6B513A"),
+    Palette("areia", "Areia e ferrugem", "#E9E2D4", "#2D2A26", "#A4522A", "#FFFFFF", "#F3EDE2", "#8C7B66", "#5E574D"),
+    Palette("floresta", "Floresta", "#1E3B2F", "#EEF3E8", "#A7C957", "#14261E", "#C9DDB0", "#2D5443", "#B9CDB0"),
+    Palette("oceano", "Oceano", "#E8F1F5", "#0E2A3B", "#0B5D7A", "#FFFFFF", "#CFE3EC", "#2F7FA0", "#3C5A6B"),
+    Palette("terracota", "Terracota", "#F6E9DF", "#3D1F12", "#B34A26", "#FFFFFF", "#F0D5C2", "#C4693F", "#6E4330"),
+    Palette("lavanda", "Lavanda", "#EFEAF6", "#2A1E44", "#5B3E96", "#FFFFFF", "#DDD3EE", "#8E79B9", "#55467A"),
+    Palette("noite", "Noite e âmbar", "#0F1020", "#E9E6FF", "#F2C14E", "#1A1426", "#2A2C4A", "#1B1D36", "#B3AFD6"),
+    Palette("papel", "Papel e tinta", "#FFFFFF", "#111111", "#D7263D", "#FFFFFF", "#EEEEEE", "#222222", "#555555"),
+    Palette("madeira", "Madeira", "#F0D9B5", "#2B1B0E", "#B58863", "#1E120A", "#F0D9B5", "#B58863", "#5C3F26"),
+)
+
+TYPEPAIRS = (
+    TypePair("classica", "Serifa clássica", "Georgia, 'Times New Roman', serif", "Georgia, 'Times New Roman', serif",
+             width_factor=0.56),
+    TypePair("elegante", "Elegante", "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+             "'Palatino Linotype', 'Book Antiqua', Palatino, serif", title_weight="400", italic=True,
+             width_factor=0.5),
+    TypePair("moderna", "Moderna", "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
+             "'Segoe UI', 'Helvetica Neue', Arial, sans-serif", width_factor=0.56),
+    TypePair("impacto", "Impacto", "Impact, 'Arial Narrow', sans-serif", "'Segoe UI', Arial, sans-serif",
+             title_weight="400", uppercase=True, width_factor=0.62),
+    TypePair("editorial", "Editorial", "Georgia, 'Times New Roman', serif", "'Trebuchet MS', 'Segoe UI', sans-serif",
+             uppercase=True, width_factor=0.76),
+)
+
+# Fontes oferecidas no editor (as de TYPEPAIRS e outras comuns no Windows).
+TITLE_FONTS = (
+    "Georgia", "Palatino Linotype", "Book Antiqua", "Times New Roman", "Cambria", "Garamond",
+    "Segoe UI", "Arial", "Arial Black", "Trebuchet MS", "Verdana", "Tahoma", "Impact", "Century Gothic",
+    "Franklin Gothic Medium", "Bookman Old Style", "Constantia", "Calibri",
+)
+
+
+# ----------------------------------------------------------------- pecas e imagens
+
+
+def _piece_markup(symbol, fill, detail):
+    """Peca do python-chess (45 x 45) recolorida: fill no corpo, detail nos tracos claros."""
+    markup = chess.svg.PIECES[symbol.lower()]  # pecas pretas: corpo cheio, detalhes claros
+    markup = re.sub(r'\s(id|class)="[^"]*"', "", markup)
+    # Em dois passos: se fill for branco, a segunda troca nao pode pega-lo.
+    markup = re.sub(r"#000000\b|#000\b", "@FILL@", markup)
+    markup = re.sub(r"#ffffff\b|#fff\b", "@DETAIL@", markup, flags=re.IGNORECASE)
+    return markup.replace("@FILL@", fill).replace("@DETAIL@", detail)
+
+
+def piece(symbol, x, y, size, fill, detail, opacity=1.0):
+    scale = size / 45
+    opacity_attr = f' opacity="{opacity:.2f}"' if opacity < 1 else ""
+    return (f'<g transform="translate({x:.1f},{y:.1f}) scale({scale:.4f})"{opacity_attr}>'
+            f"{_piece_markup(symbol, fill, detail)}</g>")
+
+
+@lru_cache(maxsize=64)
+def _image_data_uri(path, mtime, box_w, box_h):
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as image:
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        fitted = ImageOps.fit(image, (box_w, box_h), method=Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    fitted.save(buffer, format="JPEG", quality=88, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def image_data_uri(path, box_w, box_h):
+    """Imagem recortada (como object-fit: cover) no tamanho da caixa, ou "" se nao abrir."""
+    try:
+        return _image_data_uri(os.path.abspath(path), os.path.getmtime(path), int(box_w), int(box_h))
+    except (OSError, ValueError):
+        return ""
+
+
+def check_image(path):
+    """Mensagem de erro se o arquivo nao e uma imagem legivel; "" se esta tudo bem."""
+    if not os.path.isfile(path):
+        return "Arquivo de imagem não encontrado."
+    try:
+        from PIL import Image
+
+        with Image.open(path) as image:
+            image.verify()
+    except Exception:  # Pillow levanta varios tipos para arquivo invalido
+        return "Não foi possível abrir a imagem (use PNG, JPEG, WEBP, BMP ou GIF)."
+    return ""
+
+
+# ----------------------------------------------------------------- texto
+
+
+def _clean(text):
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text or "")
+
+
+def wrap_words(text, max_chars):
+    lines, current = [], ""
+    for word in text.split():
+        candidate = f"{current} {word}".strip()
+        if current and len(candidate) > max_chars:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines
+
+
+def fit_text(text, width, size, factor, max_lines, min_size=28):
+    """(tamanho, linhas) com o maior tamanho <= size em que o texto cabe em max_lines."""
+    while True:
+        max_chars = max(1, int(width / (size * factor)))
+        lines = wrap_words(text, max_chars)
+        if len(lines) <= max_lines and all(len(line) <= max_chars for line in lines):
+            return size, lines
+        if size <= min_size:
+            lines = lines[:max_lines]
+            if lines and len(lines[-1]) > max_chars:
+                lines[-1] = lines[-1][: max(1, max_chars - 1)] + "…"
+            return size, lines
+        size = max(min_size, size * 0.92)
+
+
+def resolve_palette(template, settings):
+    """Paleta do modelo com as cores do usuario; texto sobre destaque sempre legivel."""
+    overrides = {name: getattr(settings, name) for name in ("bg", "fg", "accent") if getattr(settings, name)}
+    palette = replace(template.palette, **overrides)
+    if "accent" in overrides:
+        palette = replace(palette, on_accent=readable_on(palette.accent))
+    if "bg" in overrides and "fg" not in overrides and contrast(palette.fg, palette.bg) < 4.5:
+        palette = replace(palette, fg=readable_on(palette.bg))
+    if "bg" in overrides or "fg" in overrides:
+        palette = replace(palette, muted=palette.fg)
+    return palette
+
+
+class Canvas:
+    """Area de desenho de uma capa: paleta e fontes ja com as escolhas do usuario."""
+
+    def __init__(self, template, settings, text):
+        self.template = template
+        self.settings = settings
+        self.text = CoverText(*(_clean(value) for value in (text.title, text.author, text.subtitle, text.publisher)))
+        self.p = resolve_palette(template, settings)
+        self.t = template.typepair
+        self.title_family = (f"'{settings.title_family}', {self.t.title_family}"
+                             if settings.title_family else self.t.title_family)
+        self.parts = []
+        self.defs = []
+
+    # -- primitivas
+    def add(self, markup):
+        self.parts.append(markup)
+
+    def rect(self, x, y, w, h, fill, opacity=1.0, stroke=None, stroke_width=0, rx=0):
+        attrs = f'x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill}"'
+        if opacity < 1:
+            attrs += f' fill-opacity="{opacity:.2f}"'
+        if stroke:
+            attrs += f' stroke="{stroke}" stroke-width="{stroke_width}"'
+        if rx:
+            attrs += f' rx="{rx}"'
+        self.add(f"<rect {attrs}/>")
+
+    def frame(self, x, y, w, h, color, width):
+        self.rect(x, y, w, h, "none", stroke=color, stroke_width=width)
+
+    def line(self, x1, y1, x2, y2, color, width, opacity=1.0):
+        extra = f' stroke-opacity="{opacity:.2f}"' if opacity < 1 else ""
+        self.add(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" '
+                 f'stroke-width="{width}"{extra}/>')
+
+    def gradient(self, gid, stops, vertical=True):
+        coords = 'x1="0" y1="0" x2="0" y2="1"' if vertical else 'x1="0" y1="0" x2="1" y2="1"'
+        stop_tags = "".join(
+            f'<stop offset="{offset}" stop-color="{color}" stop-opacity="{opacity:.2f}"/>'
+            for offset, color, opacity in stops
+        )
+        self.defs.append(f'<linearGradient id="{gid}" {coords}>{stop_tags}</linearGradient>')
+        return f"url(#{gid})"
+
+    def board(self, x, y, cols, rows, square, light=None, dark=None, opacity=1.0, start_dark=False):
+        light, dark = light or self.p.light, dark or self.p.dark
+        group = [f'<g opacity="{opacity:.2f}">' if opacity < 1 else "<g>"]
+        for row in range(rows):
+            for col in range(cols):
+                is_dark = (row + col + start_dark) % 2 == 1
+                color = dark if is_dark else light
+                if color != "none":
+                    group.append(f'<rect x="{x + col * square:.1f}" y="{y + row * square:.1f}" '
+                                 f'width="{square:.1f}" height="{square:.1f}" fill="{color}"/>')
+        group.append("</g>")
+        self.add("".join(group))
+
+    def piece(self, symbol, x, y, size, fill, detail=None, opacity=1.0):
+        self.add(piece(symbol, x, y, size, fill, detail or self.p.bg, opacity))
+
+    def image(self, x, y, w, h):
+        """Imagem do usuario na caixa; sem imagem, um fundo de exemplo."""
+        uri = image_data_uri(self.settings.image_path, w, h) if self.settings.image_path else ""
+        if uri:
+            self.add(f'<image x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" xlink:href="{uri}"/>')
+            return
+        fill = self.gradient(f"ph{len(self.defs)}", [(0, self.p.dark, 1), (1, self.p.accent, 1)], vertical=False)
+        self.rect(x, y, w, h, fill)
+        size = min(w, h) * 0.7
+        self.piece("n", x + (w - size) / 2, y + (h - size) / 2, size, self.p.light, self.p.dark, opacity=0.35)
+
+    # -- texto
+    def _anchor(self, x, width, default):
+        align = self.settings.align or default
+        return {"left": (x, "start"), "right": (x + width, "end")}.get(align, (x + width / 2, "middle"))
+
+    def text_lines(self, lines, x, y, width, size, color, family, weight="400", italic=False, align="center",
+                   spacing=1.12, letter=0.0):
+        """Escreve linhas a partir do topo y; devolve o y logo abaixo da ultima linha."""
+        ax, anchor = self._anchor(x, width, align)
+        style = ' font-style="italic"' if italic else ""
+        if letter:
+            style += f' letter-spacing="{letter:.1f}"'
+        for index, line in enumerate(lines):
+            baseline = y + size * 0.82 + index * size * spacing
+            self.add(
+                f'<text x="{ax:.1f}" y="{baseline:.1f}" font-family="{family}" font-size="{size:.1f}" '
+                f'font-weight="{weight}" fill="{color}" text-anchor="{anchor}"{style}>{html.escape(line)}</text>'
+            )
+        return y + size * spacing * len(lines) - size * (spacing - 1)
+
+    def title(self, x, y, width, color, size=150, max_lines=4, align="center"):
+        text = self.text.title.upper() if self.t.uppercase else self.text.title
+        size, lines = fit_text(text, width, size * self.settings.title_scale, self.t.width_factor, max_lines)
+        return self.text_lines(lines, x, y, width, size, color, self.title_family, self.t.title_weight,
+                               self.t.italic, align, spacing=1.08)
+
+    def subtitle(self, x, y, width, color, size=54, align="center"):
+        if not self.text.subtitle:
+            return y
+        size, lines = fit_text(self.text.subtitle, width, size, 0.5, 2, min_size=24)
+        return self.text_lines(lines, x, y, width, size, color, self.t.body_family, "400", True, align)
+
+    def author(self, x, y, width, color, size=60, align="center"):
+        text = self.text.author.upper() if self.t.uppercase else self.text.author
+        size, lines = fit_text(text, width, size, 0.6 if self.t.uppercase else 0.52, 2, min_size=24)
+        return self.text_lines(lines, x, y, width, size, color, self.t.body_family, "600", False, align,
+                               letter=size * 0.06 if self.t.uppercase else 0.0)
+
+    def publisher(self, x, y, width, color, size=36, align="center", mark=True):
+        """Editora com um pequeno cavalo de colofao; nada se vazia."""
+        if not self.text.publisher:
+            return y
+        text = self.text.publisher.upper()
+        size, lines = fit_text(text, width - size * 1.6, size, 0.62, 1, min_size=20)
+        ax, anchor = self._anchor(x, width, align)
+        label_width = len(lines[0]) * size * 0.62
+        if mark:
+            mark_size = size * 1.3
+            start = {"start": ax, "end": ax - label_width - mark_size * 1.1}.get(
+                anchor, ax - (label_width + mark_size * 1.1) / 2)
+            self.piece("n", start, y - mark_size * 0.08, mark_size, color, self.p.bg)
+            ax, anchor = start + mark_size * 1.1, "start"
+        self.add(f'<text x="{ax:.1f}" y="{y + size * 0.85:.1f}" font-family="{self.t.body_family}" '
+                 f'font-size="{size:.1f}" font-weight="600" letter-spacing="{size * 0.12:.1f}" fill="{color}" '
+                 f'text-anchor="{anchor}">{html.escape(lines[0])}</text>')
+        return y + size
+
+    def show_text(self):
+        return self.settings.show_text or not self.template.layout.uses_image
+
+    def svg(self, render_width=None):
+        width_attr = f' width="{render_width}" height="{render_width * 3 // 2}"' if render_width else ""
+        label = html.escape(alt_text(self.text), quote=True)
+        defs = f"<defs>{''.join(self.defs)}</defs>" if self.defs else ""
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" '
+            f'viewBox="0 0 {WIDTH} {HEIGHT}"{width_attr} role="img" aria-label="{label}">'
+            f"<title>{label}</title>{defs}{''.join(self.parts)}</svg>"
+        )
+
+
+# ----------------------------------------------------------------- layouts
+
+INNER = WIDTH - 2 * MARGIN
+
+
+def _bottom_block(c, top, color, muted, align="center", x=MARGIN, width=INNER):
+    """Autor e editora empilhados a partir de top."""
+    y = c.author(x, top, width, color, align=align)
+    if c.text.publisher:
+        c.publisher(x, max(y + 60, HEIGHT - 170), width, muted, align=align)
+
+
+def draw_classico(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.frame(50, 50, WIDTH - 100, HEIGHT - 100, p.accent, 6)
+    c.frame(72, 72, WIDTH - 144, HEIGHT - 144, p.accent, 2)
+    y = c.title(MARGIN + 40, 430, INNER - 80, p.fg)
+    y = c.subtitle(MARGIN + 40, y + 40, INNER - 80, p.muted)
+    c.line(WIDTH / 2 - 120, y + 70, WIDTH / 2 + 120, y + 70, p.accent, 4)
+    c.rect(WIDTH / 2 - 14, y + 56, 28, 28, p.accent)
+    c.piece("k", WIDTH / 2 - 90, 1080, 180, p.accent)
+    _bottom_block(c, 1380, p.fg, p.muted)
+
+
+def draw_tabuleiro_topo(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.board(0, 0, 8, 4, WIDTH / 8)
+    c.rect(0, 600, WIDTH, 12, p.accent)
+    y = c.title(MARGIN, 700, INNER, p.fg, align="left")
+    y = c.subtitle(MARGIN, y + 36, INNER, p.muted, align="left")
+    _bottom_block(c, max(1420, y + 80), p.fg, p.muted, align="left")
+
+
+def draw_tabuleiro_canto(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.add('<g transform="translate(820,1420) rotate(45)">')
+    c.board(-560, -560, 8, 8, 140)
+    c.add("</g>")
+    y = c.title(MARGIN, 160, INNER, p.fg, align="left")
+    y = c.subtitle(MARGIN, y + 36, INNER - 100, p.muted, align="left")
+    y = c.author(MARGIN, y + 70, INNER - 200, p.fg, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, y + 40, 560, p.muted, align="left")
+
+
+def draw_faixa_central(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9)
+    c.rect(0, 560, WIDTH, 620, p.accent)
+    size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
+                           140 * c.settings.title_scale, c.t.width_factor, 3)
+    block = size * 1.08 * len(lines)
+    y = c.title(MARGIN, 560 + (620 - block) / 2 - 20, INNER, p.on_accent, max_lines=3)
+    c.subtitle(MARGIN, min(y + 24, 1110), INNER, p.on_accent, size=44)
+    _bottom_block(c, 1300, p.fg, p.muted)
+
+
+def draw_faixa_lateral(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.board(0, 0, 1, 8, HEIGHT / 8)
+    c.rect(HEIGHT / 8, 0, 10, HEIGHT, p.accent)
+    left = HEIGHT / 8 + 90
+    width = WIDTH - left - MARGIN + 20
+    y = c.title(left, 320, width, p.fg, size=130, align="left")
+    y = c.subtitle(left, y + 36, width, p.muted, align="left")
+    _bottom_block(c, max(1400, y + 80), p.fg, p.muted, align="left", x=left, width=width)
+
+
+def draw_cavalo(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.piece("n", 330, 760, 1050, p.accent, p.bg, opacity=0.95)
+    y = c.title(MARGIN, 150, INNER, p.fg, align="left")
+    y = c.subtitle(MARGIN, y + 36, INNER - 160, p.muted, align="left")
+    c.author(MARGIN, y + 70, INNER - 300, p.fg, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, HEIGHT - 150, 420, p.muted, align="left")
+
+
+def draw_minimalista(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(MARGIN, 220, 160, 10, p.accent)
+    y = c.title(MARGIN, 290, INNER - 120, p.fg, size=110, align="left")
+    c.subtitle(MARGIN, y + 30, INNER - 200, p.muted, size=46, align="left")
+    c.piece("p", WIDTH - MARGIN - 90, HEIGHT - 260, 90, p.accent)
+    c.author(MARGIN, HEIGHT - 330, INNER - 200, p.fg, size=50, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, HEIGHT - 190, INNER - 200, p.muted, size=30, align="left")
+
+
+def draw_blocos(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(0, 0, WIDTH, 1120, p.accent)
+    c.board(WIDTH - 2 * 75 - MARGIN, MARGIN, 2, 2, 75, light=p.on_accent, dark="none")
+    size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
+                           150 * c.settings.title_scale, c.t.width_factor, 4)
+    top = 1120 - 80 - size * 1.08 * len(lines)
+    if c.text.subtitle:
+        top -= 120
+    y = c.title(MARGIN, top, INNER, p.on_accent, align="left")
+    c.subtitle(MARGIN, y + 30, INNER, p.on_accent, align="left")
+    _bottom_block(c, 1230, p.fg, p.muted, align="left")
+
+
+def draw_coordenadas(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    step_x, step_y = WIDTH / 8, HEIGHT / 8
+    for index in range(1, 8):
+        c.line(index * step_x, 0, index * step_x, HEIGHT, p.muted, 2, opacity=0.35)
+        c.line(0, index * step_y, WIDTH, index * step_y, p.muted, 2, opacity=0.35)
+    for index, letter in enumerate("abcdefgh"):
+        c.add(f'<text x="{index * step_x + 14:.1f}" y="{HEIGHT - 16}" font-family="{c.t.body_family}" '
+              f'font-size="34" fill="{p.muted}">{letter}</text>')
+        c.add(f'<text x="{WIDTH - 16}" y="{index * step_y + 44:.1f}" font-family="{c.t.body_family}" '
+              f'font-size="34" fill="{p.muted}" text-anchor="end">{8 - index}</text>')
+    c.rect(step_x - 30, 2 * step_y - 30, 6 * step_x + 60, 3 * step_y + 60, p.bg)
+    c.frame(step_x - 30, 2 * step_y - 30, 6 * step_x + 60, 3 * step_y + 60, p.accent, 6)
+    y = c.title(step_x + 10, 2 * step_y + 30, 6 * step_x - 20, p.fg, size=120, max_lines=4)
+    c.subtitle(step_x + 10, min(y + 24, 5 * step_y - 70), 6 * step_x - 20, p.muted, size=42)
+    c.rect(step_x - 30, 6 * step_y - 10, 6 * step_x + 60, 1.5 * step_y, p.bg)
+    c.author(step_x, 6 * step_y + 20, 6 * step_x, p.fg)
+    if c.text.publisher:
+        c.publisher(step_x, 6 * step_y + 150, 6 * step_x, p.muted)
+
+
+def draw_fileira_peoes(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(0, 1240, WIDTH, HEIGHT - 1240, p.accent)
+    for index in range(8):
+        c.piece("p", index * WIDTH / 8 + 7, 1100, 136, p.accent, p.bg)
+    y = c.title(MARGIN, 240, INNER, p.fg)
+    y = c.subtitle(MARGIN, y + 40, INNER, p.muted)
+    c.line(WIDTH / 2 - 80, y + 60, WIDTH / 2 + 80, y + 60, p.accent, 5)
+    y = c.author(MARGIN, 1330, INNER, p.on_accent)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 50, HEIGHT - 160), INNER, p.on_accent)
+
+
+def draw_tabuleiro_fundo(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.board(0, (HEIGHT - WIDTH) / 2, 8, 8, WIDTH / 8, light="none", dark=p.fg, opacity=0.08)
+    c.rect(0, 0, WIDTH, 26, p.accent)
+    c.rect(0, HEIGHT - 26, WIDTH, 26, p.accent)
+    y = c.title(MARGIN, 520, INNER, p.fg)
+    y = c.subtitle(MARGIN, y + 40, INNER, p.muted)
+    _bottom_block(c, max(1360, y + 80), p.fg, p.muted)
+
+
+def draw_medalhao(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.add(f'<circle cx="{WIDTH / 2}" cy="560" r="330" fill="{p.accent}"/>')
+    c.add(f'<circle cx="{WIDTH / 2}" cy="560" r="355" fill="none" stroke="{p.accent}" stroke-width="4"/>')
+    c.piece("k", WIDTH / 2 - 210, 340, 420, p.on_accent, p.accent)
+    y = c.title(MARGIN, 990, INNER, p.fg, size=120, max_lines=3)
+    y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
+    _bottom_block(c, max(1440, y + 70), p.fg, p.muted)
+
+
+def draw_diagonal(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.add(f'<path d="M0,1180 L{WIDTH},820 L{WIDTH},{HEIGHT} L0,{HEIGHT} Z" fill="{p.accent}"/>')
+    c.add(f'<path d="M0,1130 L{WIDTH},770" stroke="{p.accent}" stroke-width="8"/>')
+    y = c.title(MARGIN, 180, INNER, p.fg, align="left")
+    c.subtitle(MARGIN, y + 36, INNER - 100, p.muted, align="left")
+    y = c.author(MARGIN, 1330, INNER, p.on_accent, align="right")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 60, HEIGHT - 170), INNER, p.on_accent, align="right")
+
+
+def draw_colunas(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    for index in range(8):
+        column = p.dark if index % 2 else p.light
+        c.rect(index * WIDTH / 8, 0, WIDTH / 8, 760, column)
+        letter = legible_on(column, (p.light, p.dark, p.fg, p.bg), minimum=3.0)
+        c.add(f'<text x="{index * WIDTH / 8 + WIDTH / 16:.1f}" y="720" font-family="{c.t.body_family}" '
+              f'font-size="40" text-anchor="middle" fill="{letter}">{"abcdefgh"[index]}</text>')
+    c.rect(0, 760, WIDTH, 14, p.accent)
+    y = c.title(MARGIN, 860, INNER, p.fg, max_lines=3)
+    y = c.subtitle(MARGIN, y + 36, INNER, p.muted)
+    _bottom_block(c, max(1450, y + 70), p.fg, p.muted)
+
+
+def draw_rei_dama(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(0, HEIGHT - 420, WIDTH, 420, p.accent)
+    c.piece("q", 210, 900, 460, p.fg, p.bg)
+    c.piece("k", 530, 880, 480, p.accent, p.bg)
+    y = c.title(MARGIN, 170, INNER, p.fg)
+    c.subtitle(MARGIN, y + 36, INNER, p.muted)
+    y = c.author(MARGIN, HEIGHT - 330, INNER, p.on_accent)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 40, HEIGHT - 150), INNER, p.on_accent)
+
+
+def _overlay(c, top, opacity):
+    fill = c.gradient("sombra", [(0, "#000000", 0), (0.35, "#000000", opacity), (1, "#000000", min(0.95, opacity + 0.2))])
+    c.rect(0, top, WIDTH, HEIGHT - top, fill)
+
+
+def draw_foto_cheia(c):
+    c.image(0, 0, WIDTH, HEIGHT)
+    if not c.show_text():
+        return
+    _overlay(c, 820, c.settings.overlay)
+    y = c.title(MARGIN, 1130, INNER, "#FFFFFF", size=130, max_lines=3, align="left")
+    y = c.subtitle(MARGIN, y + 24, INNER, "#F2F2F2", size=46, align="left")
+    y = c.author(MARGIN, max(y + 40, 1500), INNER, "#FFFFFF", size=54, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 40, HEIGHT - 140), INNER, "#FFFFFF", size=32, align="left")
+
+
+def draw_foto_janela(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.image(MARGIN, MARGIN, INNER, 900)
+    c.frame(MARGIN - 16, MARGIN - 16, INNER + 32, 932, p.accent, 8)
+    if not c.show_text():
+        return
+    y = c.title(MARGIN, 1090, INNER, p.fg, size=110, max_lines=3)
+    y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=42)
+    y = c.author(MARGIN, max(1500, y + 50), INNER, p.fg, size=52)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 36, HEIGHT - 150), INNER, p.muted, size=32)
+
+
+def draw_foto_metade(c):
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.accent)
+    c.image(0, 0, WIDTH, 1000)
+    c.board(0, 1000, 8, 1, WIDTH / 8, opacity=1.0)
+    if not c.show_text():
+        return
+    y = c.title(MARGIN, 1210, INNER, p.on_accent, size=100, max_lines=3, align="left")
+    y = c.subtitle(MARGIN, y + 20, INNER, p.on_accent, size=40, align="left")
+    y = c.author(MARGIN, max(1560, y + 40), INNER, p.on_accent, size=48, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 30, HEIGHT - 110), INNER, p.on_accent, size=28, align="right", mark=False)
+
+
+def draw_capa_propria(c):
+    c.image(0, 0, WIDTH, HEIGHT)
+    if not c.settings.show_text:
+        return
+    c.rect(60, HEIGHT - 520, WIDTH - 120, 460, "#000000", opacity=max(c.settings.overlay, 0.35), rx=24)
+    y = c.title(MARGIN, HEIGHT - 480, INNER, "#FFFFFF", size=100, max_lines=2)
+    y = c.author(MARGIN, y + 30, INNER, "#FFFFFF", size=48)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 30, HEIGHT - 150), INNER, "#FFFFFF", size=28)
+
+
+LAYOUTS = (
+    Layout("classico", "Clássico emoldurado", draw_classico),
+    Layout("tabuleiro-topo", "Tabuleiro no topo", draw_tabuleiro_topo),
+    Layout("tabuleiro-canto", "Tabuleiro em diagonal", draw_tabuleiro_canto),
+    Layout("faixa-central", "Faixa central", draw_faixa_central),
+    Layout("faixa-lateral", "Faixa lateral", draw_faixa_lateral),
+    Layout("cavalo", "Cavalo monumental", draw_cavalo),
+    Layout("minimalista", "Minimalista", draw_minimalista),
+    Layout("blocos", "Bloco de cor", draw_blocos),
+    Layout("coordenadas", "Grade de coordenadas", draw_coordenadas),
+    Layout("peoes", "Fileira de peões", draw_fileira_peoes),
+    Layout("tabuleiro-fundo", "Tabuleiro ao fundo", draw_tabuleiro_fundo),
+    Layout("medalhao", "Medalhão do rei", draw_medalhao),
+    Layout("diagonal", "Corte diagonal", draw_diagonal),
+    Layout("colunas", "Colunas a–h", draw_colunas),
+    Layout("rei-dama", "Rei e dama", draw_rei_dama),
+    Layout("foto-cheia", "Foto em página inteira", draw_foto_cheia, uses_image=True),
+    Layout("foto-janela", "Foto emoldurada", draw_foto_janela, uses_image=True),
+    Layout("foto-metade", "Foto e faixa", draw_foto_metade, uses_image=True),
+    Layout("capa-propria", "Capa própria (imagem inteira)", draw_capa_propria, uses_image=True),
+)
+
+
+@lru_cache(maxsize=1)
+def list_templates():
+    """Todos os modelos. Cada rodada passa por todos os layouts com paletas e fontes variadas."""
+    n_pal, n_type = len(PALETTES), len(TYPEPAIRS)
+    templates = []
+    for round_index in range(n_pal * n_type):
+        for layout_index, layout in enumerate(LAYOUTS):
+            palette = PALETTES[(round_index + layout_index) % n_pal]
+            typepair = TYPEPAIRS[(round_index // n_pal + layout_index) % n_type]
+            templates.append(CoverTemplate(layout, palette, typepair))
+    return tuple(templates)
+
+
+@lru_cache(maxsize=1)
+def _templates_by_id():
+    return {template.id: template for template in list_templates()}
+
+
+def get_template(template_id):
+    return _templates_by_id().get(template_id or "")
+
+
+def default_template_id():
+    return list_templates()[0].id
+
+
+def render_cover_svg(settings, text, render_width=None):
+    """SVG da capa. text: CoverText. render_width fixa width/height (sem ele, so viewBox)."""
+    template = get_template(settings.template_id) or list_templates()[0]
+    canvas = Canvas(template, settings, text)
+    template.layout.draw(canvas)
+    return canvas.svg(render_width)

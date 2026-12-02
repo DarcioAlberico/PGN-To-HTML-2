@@ -56,7 +56,12 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     book.set_title(info.title)
     if info.author:
         book.add_author(info.author)
+    if info.publisher:
+        book.add_metadata("DC", "publisher", info.publisher)
+    if info.subtitle:
+        book.add_metadata("DC", "description", info.subtitle)
     book.set_language("pt")
+    has_cover = _add_epub_cover(book, info.cover)
     book.add_item(
         epub.EpubItem(
             uid="style",
@@ -80,12 +85,20 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     _add_epub_diagram_items(book, conversion_result.diagram_assets)
 
     book.toc = chapters
-    book.spine = ["nav"] + chapters
+    book.spine = (["cover"] if has_cover else []) + ["nav"] + chapters
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
     if not timestamp:
         freeze_zip_timestamps(epub_path)
+
+
+def _add_epub_cover(book, cover):
+    """Capa em PNG (a imagem de capa do EPUB) e a pagina de capa no inicio da leitura."""
+    if cover is None or not cover.png:
+        return False
+    book.set_cover("cover.png", cover.png, create_page=True)
+    return True
 
 
 def _add_epub_font_items(book, diagram_style):

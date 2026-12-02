@@ -1,0 +1,158 @@
+# -*- coding: utf-8 -*-
+"""SVG da capa -> PNG ou PDF, com o QtSvg (ja vem com o PySide6 da janela).
+
+Na linha de comando nao ha QApplication: cria-se um offscreen
+(o texto precisa do banco de fontes do Qt). Chamar na thread principal.
+
+O QtSvg le font-family como UM nome: "Georgia, serif" ou "serif" nao casam com
+nada e o texto sai na fonte padrao, que pode ser uma fonte de xadrez (glifos de
+pecas no lugar das letras). qt_font_families troca cada lista pela primeira
+familia instalada; o SVG gravado no livro continua com a lista (navegadores).
+"""
+import html
+import os
+import re
+
+try:
+    from .cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg
+    from .models import BookCover
+except ImportError:
+    from cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg
+    from models import BookCover
+
+_app = None  # QGuiApplication criado aqui (fora da janela); mantido vivo
+GENERIC_FAMILIES = {
+    "serif": ("Georgia", "Times New Roman", "DejaVu Serif", "Liberation Serif"),
+    "sans-serif": ("Segoe UI", "Arial", "Helvetica", "DejaVu Sans", "Liberation Sans"),
+}
+LAST_RESORT = ("Segoe UI", "Arial", "Helvetica", "DejaVu Sans", "Liberation Sans")
+
+
+def _ensure_gui_app():
+    global _app
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtWidgets import QApplication
+
+    # QApplication (e nao QGuiApplication): se depois, no mesmo processo, uma
+    # janela for aberta, ela encontra uma aplicacao que aceita widgets.
+    if QCoreApplication.instance() is None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"))
+        _app = QApplication([])
+
+
+def _installed_families():
+    from PySide6.QtGui import QFontDatabase
+
+    return {family.lower(): family for family in QFontDatabase.families()}
+
+
+def pick_family(family_list, installed):
+    """Primeira familia instalada de uma lista CSS; genericas viram uma familia concreta."""
+    candidates = []
+    for name in family_list.split(","):
+        name = name.strip().strip("'\"")
+        candidates.extend(GENERIC_FAMILIES.get(name.lower(), (name,)))
+    for name in (*candidates, *LAST_RESORT):
+        if name.lower() in installed:
+            return installed[name.lower()]
+    return next(iter(installed.values()), "")
+
+
+def qt_font_families(svg_text):
+    _ensure_gui_app()
+    installed = _installed_families()
+    cache = {}
+
+    def replace(match):
+        value = html.unescape(match.group(1))
+        if value not in cache:
+            cache[value] = pick_family(value, installed)
+        return f'font-family="{cache[value]}"'
+
+    return re.sub(r'font-family="([^"]*)"', replace, svg_text)
+
+
+
+def _renderer(svg_text):
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtSvg import QSvgRenderer
+
+    _ensure_gui_app()
+    renderer = QSvgRenderer(QByteArray(qt_font_families(svg_text).encode("utf-8")))
+    if not renderer.isValid():
+        raise ValueError("SVG da capa inválido.")
+    return renderer
+
+
+def svg_to_image(svg_text, width=WIDTH):
+    """QImage da capa com a largura pedida (altura 3/2)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
+
+    renderer = _renderer(svg_text)
+    height = round(width * HEIGHT / WIDTH)
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+                           | QPainter.RenderHint.SmoothPixmapTransform)
+    renderer.render(painter)
+    painter.end()
+    return image
+
+
+def svg_to_png_bytes(svg_text, width=WIDTH):
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    if not svg_to_image(svg_text, width).save(buffer, "PNG"):
+        raise RuntimeError("Não foi possível gerar o PNG da capa.")
+    buffer.close()
+    return bytes(data.data())
+
+
+def write_cover_pdf(svg_text, pdf_path, title=""):
+    """Uma pagina 6 x 9 pol. (152,4 x 228,6 mm) com a capa em vetor."""
+    from PySide6.QtCore import QMarginsF, QSizeF
+    from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
+
+    renderer = _renderer(svg_text)
+    writer = QPdfWriter(pdf_path)
+    writer.setTitle(title)
+    writer.setCreator("PGN To HTML 2")
+    writer.setResolution(300)
+    writer.setPageSize(QPageSize(QSizeF(152.4, 228.6), QPageSize.Unit.Millimeter, "Capa 6x9"))
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)
+    painter = QPainter(writer)
+    renderer.render(painter)
+    painter.end()
+    if not os.path.isfile(pdf_path):
+        raise RuntimeError("A exportação da capa em PDF terminou sem criar o arquivo.")
+
+
+def write_cover_file(svg_text, path, title=""):
+    """Grava a capa avulsa conforme a extensao: .svg, .png (1600 x 2400 px) ou .pdf."""
+    extension = os.path.splitext(path)[1].lower()
+    if extension == ".svg":
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write('<?xml version="1.0" encoding="UTF-8"?>\n' + svg_text)
+    elif extension == ".png":
+        with open(path, "wb") as file_obj:
+            file_obj.write(svg_to_png_bytes(svg_text, 1600))
+    elif extension == ".pdf":
+        write_cover_pdf(svg_text, path, title)
+    else:
+        raise ValueError(f"Formato de capa não suportado: {extension} (use .png, .svg ou .pdf)")
+
+
+def build_book_cover(settings, info, png_width=WIDTH):
+    """BookCover para os exportadores. Titulo e autor sao obrigatorios (ValueError)."""
+    text = CoverText.from_info(info)
+    errors = cover_errors(text.title, text.author)
+    if errors:
+        raise ValueError(" ".join(errors.values()))
+    svg = render_cover_svg(settings, text)
+    return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text))

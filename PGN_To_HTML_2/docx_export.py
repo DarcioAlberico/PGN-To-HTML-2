@@ -5,6 +5,7 @@ Substitui o DocxBlockParser, que relia o HTML. Cada elemento vira os mesmos
 parágrafos, com a mesma formatação que o parser antigo aplicava por classe
 CSS (o golden DOCX de F2 prova a equivalência).
 """
+import io
 import os
 import re
 import tempfile
@@ -242,6 +243,18 @@ class DocxWriter:
         self._text("body", f"Solução: {exercise.solution}")
 
 
+def _write_cover(document, cover):
+    """Capa na primeira pagina (PNG), seguida de quebra de pagina."""
+    if cover is None or not cover.png:
+        return
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    shape = paragraph.add_run().add_picture(io.BytesIO(cover.png), width=Inches(5.6))
+    if cover.alt:
+        shape._inline.docPr.set("descr", cover.alt)
+    document.add_page_break()
+
+
 def _write_table_of_contents(document, summaries):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -261,6 +274,7 @@ def _new_document(info):
     document = Document()
     document.core_properties.title = info.title
     document.core_properties.author = info.author
+    document.core_properties.subject = info.subtitle
     style = document.styles["Normal"]
     style.font.name = "Georgia"
     style.font.size = Pt(11)
@@ -295,6 +309,7 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
     info = info or BookInfo()
     document = _new_document(info)
     with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
+        _write_cover(document, info.cover)
         if conversion_result.summaries:
             _write_table_of_contents(document, conversion_result.summaries)
         _write_games(document, conversion_result, temp_dir)
