@@ -40,6 +40,10 @@ _tmp_*.png
 ~$*
 .pgn_to_html_settings.json
 
+# Fontes so locais (sem licenca de redistribuicao): ver THIRD_PARTY_NOTICES.md
+/Fonts/
+PGN_To_HTML_2/Fonts/SemFign.TTF
+
 # Metricas das ferramentas ub-mode (crapper, dryer, mutator)
 .metrics/
 target/

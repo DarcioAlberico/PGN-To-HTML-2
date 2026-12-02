@@ -427,14 +427,21 @@ def require_merida_font_source_path():
     return font_path
 
 
+def get_figurine_font_paths():
+    """Fontes de figurinos presentes no pacote, na ordem de preferencia."""
+    paths = (os.path.join(font_dir(), name) for name in figurines.FIGURINE_FONT_FILENAMES)
+    return [path for path in paths if os.path.isfile(path)]
+
+
 def get_figurine_font_path():
-    """Fonte dos figurinos dos lances, ou None se nao estiver no pacote."""
-    path = os.path.join(font_dir(), figurines.FIGURINE_FONT_FILENAME)
-    return path if os.path.isfile(path) else None
+    """Fonte dos figurinos dos lances (a preferida presente), ou None."""
+    paths = get_figurine_font_paths()
+    return paths[0] if paths else None
 
 
 def get_figurine_font_href(font_dir_name=FONT_OUTPUT_DIRNAME):
-    return f"{font_dir_name}/{figurines.FIGURINE_FONT_FILENAME}"
+    path = get_figurine_font_path()
+    return f"{font_dir_name}/{os.path.basename(path)}" if path else None
 
 
 def get_figurine_css():
@@ -448,10 +455,10 @@ def copy_support_files(style, output_dir, font_filename=None, target_subdir=FONT
     copied_files = []
     target_dir = os.path.join(output_dir, target_subdir)
 
-    figurine_path = get_figurine_font_path()
-    if figurine_path:
+    # Todas as presentes: CSS salvo antes pode apontar para a outra.
+    for figurine_path in get_figurine_font_paths():
         ensure_dir(target_dir)
-        target_path = os.path.join(target_dir, figurines.FIGURINE_FONT_FILENAME)
+        target_path = os.path.join(target_dir, os.path.basename(figurine_path))
         shutil.copyfile(figurine_path, target_path)
         copied_files.append(target_path)
 
@@ -471,10 +478,9 @@ def get_support_file_bytes(style):
     normalized_style = normalize_diagram_style(style)
     files = {}
 
-    figurine_path = get_figurine_font_path()
-    if figurine_path:
+    for figurine_path in get_figurine_font_paths():
         with open(figurine_path, "rb") as file_obj:
-            files[figurines.FIGURINE_FONT_FILENAME] = file_obj.read()
+            files[os.path.basename(figurine_path)] = file_obj.read()
 
     if normalized_style != CLASSIC_DIAGRAM_STYLE:
         spec = get_diagram_font_spec(normalized_style)
