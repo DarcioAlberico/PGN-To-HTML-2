@@ -1,0 +1,239 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Partidas de Morphy</title><meta name="author" content="Paul Morphy"><style>
+.diagram {
+    margin: 25px 0 35px;
+    text-align: center;
+}
+
+.diagram-caption {
+    margin: 6px 0 0;
+    font-style: italic;
+    font-size: 0.9em;
+    color: #555;
+}
+
+.diagram img {
+    max-width: 100%;
+    border: 1px solid #444;
+    box-shadow: 1px 1px 6px rgba(0,0,0,0.25);
+    margin-top: 10px;
+}
+
+body {
+    font-family: "Georgia", "Palatino Linotype", serif;
+    max-width: 720px;
+    margin: 70px auto;
+    padding: 0 30px;
+    background: #fbf7ef;
+    color: #222;
+    line-height: 1.75;
+    font-size: 112.5%; /* 18px com o tamanho padrao; segue o tamanho escolhido pelo leitor */
+    hyphens: auto;
+}
+
+/* Cabeçalho */
+.headers {
+    margin: 60px 0 30px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #444;
+    font-variant: small-caps;
+    letter-spacing: 0.5px;
+    font-size: 1.3em;
+}
+
+.headers .info {
+    font-size: 0.85em;
+    color: #555;
+    font-variant: normal;
+    margin-top: 5px;
+}
+
+/* Mainline */
+p.mainline {
+    margin: 14px 0;
+    text-align: justify;
+    font-weight: bold;
+}
+
+/* Comentários (parágrafo fora de variantes) */
+p.comment {
+    margin: 22px 0 22px 20px;
+    padding: 12px 18px;
+    background: #f3efe3;
+    border-left: 4px solid #8c8c8c;
+    font-style: italic;
+    text-align: justify;
+}
+
+/* Comentários inline dentro de variantes */
+.cmt {
+    font-style: italic;
+    color: #555;
+}
+
+/* Variantes */
+p.variant {
+    margin: 18px 0 18px 35px;
+    padding: 12px 16px;
+    background: #f8f6ee;
+    border-left: 4px solid #d4c59a;
+    font-style: italic;
+    text-align: justify;
+}
+
+
+/* Separador entre partidas */
+hr {
+    border: none;
+    border-top: 2px dotted #aaa;
+    margin: 90px 0;
+}
+
+/* Rodapé */
+footer {
+    text-align: center;
+    margin: 100px 0 40px;
+    font-size: 0.85em;
+    color: #666; /* AA sobre os fundos claros dos temas */
+    font-style: italic;
+}
+
+footer p {
+    margin: 0.3em 0;
+}
+
+/* Botões de Análise */
+.analysis-links {
+    text-align: center;
+    margin-top: 10px;
+    margin-bottom: 30px;
+}
+
+.analysis-links a {
+    display: inline-block;
+    margin: 0 8px;
+    padding: 6px 14px;
+    text-decoration: none;
+    color: white;
+    border-radius: 4px;
+    font-size: 0.875rem;
+    font-weight: bold;
+    font-family: sans-serif;
+    box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+}
+.analysis-links a:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.lichess-btn { background-color: #363636; border-bottom: 2px solid #1b1b1b; }
+.chesscom-btn { background-color: #4e7a2c; border-bottom: 2px solid #3a5c21; } /* AA: 5,07:1 com texto branco */
+
+.engine-eval {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: #eef3f8;
+    color: #2c3e50;
+    border: 1px solid #d5e0ea;
+    font-size: 0.78em;
+    font-family: Arial, sans-serif;
+    vertical-align: baseline;
+}
+
+.toc {
+    margin: 20px 0 60px;
+    padding-bottom: 28px;
+    border-bottom: 2px solid #444;
+}
+
+.toc h1 {
+    font-size: 1.55em;
+    font-variant: small-caps;
+    margin: 0 0 18px;
+}
+
+.toc ol {
+    margin: 0;
+    padding-left: 24px;
+}
+
+.toc li {
+    margin: 8px 0;
+}
+
+.toc a {
+    color: #222;
+    text-decoration: none;
+    border-bottom: 1px dotted #777;
+}
+
+.toc .toc-meta {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.exercise {
+    margin: 42px 0;
+    padding: 18px 20px;
+    background: #fffaf0;
+    border: 1px solid #d6b656;
+}
+
+.exercise h2 {
+    margin: 0 0 14px;
+    font-size: 1.2em;
+}
+
+.exercise-question {
+    font-weight: bold;
+}
+
+.exercise-solution {
+    margin-top: 12px;
+}
+
+
+/* pgn-to-html: figurinos v2 */
+@font-face {
+    font-family: "PGN Figurine";
+    src: url("Fonts/SkakNew.otf") format("opentype");
+    font-style: normal;
+    font-weight: normal;
+    font-display: block;
+}
+.fig {
+    font-family: "PGN Figurine", serif;
+    font-style: normal;  /* a fonte nao tem italico: peca inclinada na variante fica estranha */
+    font-size: 1.12em;
+    line-height: 1;
+}
+
+/* pgn-to-html: robustez de layout v2 */
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chess-merida-diagram { white-space: pre; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+img, svg { max-width: 100%; height: auto; }
+.exercise { break-inside: avoid; }
+@media print { .analysis-links { display: none; } }
+@media (max-width: 600px) {
+    body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
+    p.mainline, p.comment, p.variant { text-align: left; }
+    p.comment, p.variant { margin-left: 12px; }
+}
+</style></head><body><nav class="toc"><h1>Sumário</h1><ol><li><a href="#game-1">Morphy, Paul – Duke Karl / Count Isouard [C41]</a> <span class="toc-meta">Paris • Paris FRA • 1858 • 1-0</span></li></ol></nav><section id="game-1" class="game">
+<div class="headers"><div>(1) Morphy, Paul – Duke Karl / Count Isouard [C41]</div><div class="info">Paris • Paris FRA • 1858</div></div>
+<p class="comment">Comentarios do corpus de teste.</p>
+<p class="mainline">1. e4 e5 2. <span class="fig">N</span>f3 d6 3. d4 <span class="fig">B</span>g4?! <span class="cmt">Prende o cavalo cedo demais.</span></p>
+<p class="variant">(3... exd4 4. <span class="fig">N</span>xd4 <span class="cmt">e as pretas ficam solidas.</span>)</p>
+<p class="mainline">4. dxe5 <span class="fig">B</span>xf3 5. <span class="fig">Q</span>xf3 dxe5 6. <span class="fig">B</span>c4 <span class="fig">N</span>f6 7. <span class="fig">Q</span>b3 <span class="fig">Q</span>e7 8. <span class="fig">N</span>c3 c6 9. <span class="fig">B</span>g5 b5 10. <span class="fig">N</span>xb5! <span class="cmt">Sacrificio para abrir linhas.</span> 10... cxb5 11. <span class="fig">B</span>xb5+ <span class="fig">N</span>bd7 12. O-O-O <span class="fig">R</span>d8 13. <span class="fig">R</span>xd7! <span class="fig">R</span>xd7 14. <span class="fig">R</span>d1 <span class="fig">Q</span>e6 15. <span class="fig">B</span>xd7+ <span class="fig">N</span>xd7 16. <span class="fig">Q</span>b8+‼ <span class="cmt">Sacrificio da dama.</span> 16... <span class="fig">N</span>xb8 17. <span class="fig">R</span>d8# <span class="cmt">Mate.</span></p>
+<div class="diagram"><img src="Diagrams/diagram_59eebb528e60.svg" alt="Diagrama após 17. Rd8#. Xeque-mate." data-fen="1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17"><p class="diagram-caption">Xeque-mate</p></div>
+
+    <div class="analysis-links">
+        <a href="https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17" target="_blank" rel="noopener noreferrer" class="lichess-btn">Lichess<span class="sr-only"> (analisar esta posição, abre em nova aba)</span></a>
+        <a href="https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017" target="_blank" rel="noopener noreferrer" class="chesscom-btn">Chess.com<span class="sr-only"> (analisar esta posição, abre em nova aba)</span></a>
+    </div>
+    
+<p class="mainline" style="font-weight:bold; text-align:right">1-0</p>
+</section></body></html>

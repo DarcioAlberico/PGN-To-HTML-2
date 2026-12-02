@@ -1,0 +1,2 @@
+game-1 | pgn-source | [Event "Invalida"] 1. e4 e5 2. Bh6 Nf6 3. d4 *
+game-2 | mainline | 1. d4 d5

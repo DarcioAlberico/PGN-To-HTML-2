@@ -1,0 +1,4 @@
+game-1 | mainline | 1. e4 Centro
+game-1 | mainline | 1... e5
+game-1 | mainline | 2. Nf3
+game-1 | mainline | 2... Nc6
