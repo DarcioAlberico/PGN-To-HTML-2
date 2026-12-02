@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 import html
+import importlib.resources
 import hashlib
 import os
 import re
 import shutil
-import sys
 from functools import lru_cache
 
 import chess
@@ -164,33 +164,11 @@ def _detect_font_encoding(font_path):
 
 
 def _iter_font_search_dirs():
-    module_dir = os.path.abspath(os.path.dirname(__file__))
-    project_dir = os.path.abspath(os.path.join(module_dir, ".."))
-    candidate_dirs = [
-        os.path.join(module_dir, FONT_OUTPUT_DIRNAME),
-        os.path.join(project_dir, FONT_OUTPUT_DIRNAME),
-        module_dir,
-        project_dir,
-    ]
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        meipass = os.path.abspath(meipass)
-        candidate_dirs.extend(
-            [
-                os.path.join(meipass, FONT_OUTPUT_DIRNAME),
-                os.path.join(meipass, "PGN_To_HTML_2", FONT_OUTPUT_DIRNAME),
-                meipass,
-                os.path.join(meipass, "PGN_To_HTML_2"),
-            ]
-        )
-
-    seen = set()
-    for path in candidate_dirs:
-        resolved = os.path.abspath(path)
-        if resolved in seen or not os.path.isdir(resolved):
-            continue
-        seen.add(resolved)
-        yield resolved
+    """As fontes sao recursos do pacote (RNF-06): no repositorio, instalado pelo
+    pip ou dentro do executavel, ficam em <pacote>/Fonts."""
+    fonts = importlib.resources.files(__package__ or __name__) / FONT_OUTPUT_DIRNAME
+    if fonts.is_dir():
+        yield os.path.abspath(str(fonts))
 
 
 def _font_sort_key(spec):

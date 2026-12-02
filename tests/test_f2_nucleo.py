@@ -10,7 +10,6 @@ import io
 import logging
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -26,7 +25,7 @@ import pgn_validation
 from models import PgnValidationIssue
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FONTS_DIR = os.path.join(PROJECT_DIR, "Fonts")
+FONTS_DIR = os.path.join(PROJECT_DIR, "PGN_To_HTML_2", "Fonts")
 
 
 # ---------------------------------------------------------------- engine
@@ -212,11 +211,6 @@ class FontDiscoveryTests(unittest.TestCase):
         with mock.patch.object(chess_diagrams, "TTFont", return_value=font):
             self.assertTrue(chess_diagrams._font_has_required_chars("x.ttf", {"A"}))
             self.assertFalse(chess_diagrams._font_has_required_chars("x.ttf", {"A", "B"}))
-
-    def test_packaged_layout_does_not_repeat_search_directories(self):
-        with mock.patch.object(sys, "_MEIPASS", PROJECT_DIR, create=True):
-            directories = list(chess_diagrams._iter_font_search_dirs())
-        self.assertEqual(len(directories), len(set(directories)))
 
     def test_font_is_looked_up_only_in_this_project(self):
         # ChessMeridaOCR (plugin do Sigil) nao faz parte do projeto.

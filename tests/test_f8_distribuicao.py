@@ -63,6 +63,15 @@ class FontFamilyTests(unittest.TestCase):
         self.assertEqual(families.get("ChessLeipzig.ttf"), "Chess Leipzig")
 
 
+class PackagedFontTests(unittest.TestCase):
+    """RNF-06: as fontes vêm do próprio pacote, achadas com importlib.resources."""
+
+    def test_fonts_are_package_resources(self):
+        package_fonts = os.path.join(os.path.dirname(os.path.abspath(chess_diagrams.__file__)), "Fonts")
+        self.assertEqual(list(chess_diagrams._iter_font_search_dirs()), [package_fonts])
+        self.assertEqual(os.path.dirname(chess_diagrams.get_merida_font_source_path()), package_fonts)
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 
