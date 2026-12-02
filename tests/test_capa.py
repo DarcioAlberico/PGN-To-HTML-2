@@ -42,7 +42,7 @@ def make_image(path, size=(800, 600)):
 class CatalogTests(unittest.TestCase):
     def test_hundreds_of_templates_with_unique_ids(self):
         templates = cover.list_templates()
-        self.assertGreaterEqual(len(templates), 1000)
+        self.assertGreaterEqual(len(templates), 2000)
         self.assertEqual(len({t.id for t in templates}), len(templates))
         self.assertEqual(len(templates), len(cover.LAYOUTS) * len(cover.PALETTES) * len(cover.TYPEPAIRS))
 
@@ -60,6 +60,22 @@ class CatalogTests(unittest.TestCase):
                 self.assertGreaterEqual(cover.contrast(palette.fg, palette.bg), 4.5)
                 self.assertGreaterEqual(cover.contrast(palette.on_accent, palette.accent), 4.5)
                 self.assertGreaterEqual(cover.contrast(palette.muted, palette.bg), 4.5)
+
+    def test_diagram_pieces_show_on_both_square_colours(self):
+        # Pecas classicas: brancas contornadas e pretas cheias. Casa escura de tom medio, casa clara clara.
+        for palette in cover.PALETTES:
+            light, dark = cover.diagram_squares(palette)
+            with self.subTest(palette=palette.id):
+                self.assertGreaterEqual(cover.contrast(light, "#000000"), 7)
+                self.assertGreaterEqual(min(cover.contrast(dark, "#000000"), cover.contrast(dark, "#FFFFFF")), 2.5)
+                self.assertGreaterEqual(cover.contrast(light, dark), 2)
+
+    def test_diagram_shows_the_whole_position(self):
+        template_id = next(t.id for t in cover.list_templates() if t.layout.id == "diagrama")
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=template_id), TEXT)
+        pieces = len(__import__("chess").Board(cover.DIAGRAM_FEN).piece_map())
+        publisher_mark = 1  # o cavalinho ao lado da editora tambem e uma peca desenhada
+        self.assertEqual(svg.count("scale("), pieces + publisher_mark)
 
     def test_board_letters_are_readable_on_their_column(self):
         # Achado da auditoria do FigCraft (color.contrast): letras a-h a 2,3:1 no layout "colunas".

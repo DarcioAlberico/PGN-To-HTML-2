@@ -100,8 +100,8 @@ O exercício usa a posição depois do lance comentado; o lance seguinte da linh
 
 O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 
-- **1.330 modelos sugeridos**: 19 estilos (clássico emoldurado, tabuleiro no topo, cavalo monumental, medalhão do rei, corte diagonal, colunas a–h, foto em página inteira, foto emoldurada...) × 14 paletas × 5 tipografias. Filtros por estilo, paleta e tipografia; as miniaturas já mostram o título e o autor digitados.
-- **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF). A imagem é recortada para a capa e entra nos 280 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
+- **2.170 modelos sugeridos**: 31 estilos (clássico emoldurado, tabuleiro no topo, cavalo monumental, medalhão do rei, diagrama de posição, exército completo, abertura em notação, linhas de ataque, cartaz, foto em página inteira, foto em medalhão...) × 14 paletas × 5 tipografias. Filtros por estilo, paleta e tipografia; as miniaturas já mostram o título e o autor digitados.
+- **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF). A imagem é recortada para a capa e entra nos 420 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
 - **Textos**: título e autor são **obrigatórios** (o botão "Usar esta capa" só habilita com os dois); subtítulo e editora são opcionais. Os quatro vão também para os metadados (EPUB: `dc:publisher`; DOCX: assunto).
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
 - **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
