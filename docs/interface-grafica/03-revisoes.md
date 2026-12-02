@@ -14,7 +14,7 @@ Cinco revisões independentes, feitas em paralelo, cada uma com uma lente e sem 
 | R4 | Sistema de design, texto da interface (pt-BR) e coerência interna | Skills de design system e UX copy | Contrastes dos pares usados de fato; conferência de `STYLE_PRESETS` e `chess_diagrams` |
 | R5 | Plano: sequência, tamanho, portões, riscos e MVP | Revisão adversarial | Cobertura medida de `pgn_qt_window.py` (56%); estado do Git; `pyproject` e `ub_summary` |
 
-Depois das revisões, cada afirmação factual decisiva foi reconferida no repositório antes de entrar na versão 2: as 20 chaves de `STYLE_PRESETS` e os dois CSS de comentário, a inexistência de `tools/check.py`, `packages = ["PGN_To_HTML_2"]`, `UI_MARKERS`, os 12 commits de `melhorias/pendencias` à frente de `main` e o caminho de `insertText` sobre a seleção.
+Depois das revisões, cada afirmação factual decisiva foi reconferida no repositório antes de entrar na versão 2: as 20 chaves de `STYLE_PRESETS` e os dois CSS de comentário, a inexistência de `tools/check.py`, `packages = ["PGN_To_HTML_2"]`, `UI_MARKERS` e o caminho de `insertText` sobre a seleção.
 
 ## Resumo
 
@@ -24,8 +24,8 @@ Depois das revisões, cada afirmação factual decisiva foi reconferida no repos
 | R2 Acessibilidade | 5 | 9 | 1 | 13 | 2 | 0 |
 | R3 Viabilidade | 3 | 10 | 2 | 15 | 0 | 0 |
 | R4 Design e texto | 3 | 11 | 1 | 13 | 2 | 0 |
-| R5 Plano | 5 | 8 | 2 | 13 | 2 | 0 |
-| **Total** | **21** | **47** | **7** | **68** | **7** | **0** |
+| R5 Plano | 5 | 8 | 2 | 12 | 3 | 0 |
+| **Total** | **21** | **47** | **7** | **67** | **8** | **0** |
 
 Contando os achados repetidos entre revisões (abaixo) uma vez só, sobram cerca de 55 problemas distintos.
 
@@ -168,7 +168,7 @@ Veredito: base boa (rastreabilidade, testes por unidade, invariante do livro), m
 | R5-08 | 🟡 | 3.2 esconde mudança de núcleo | Aceito | 3.1 separada |
 | R5-09 | 🟡 | Itens da spec sem unidade | Parcial | Localizar, Ir para a linha, F1, tempo decorrido, gravação adiada e remedição de desempenho entraram nas unidades. O realce do PGN foi marcado como baixa prioridade. Número de linha, quebra de linha, Preferências, Sobre e Licenças ficam no G2/G4 sem unidade própria, cobertos por 1.10 e 1.11 (a ação existe) e pela passada 6.1 |
 | R5-10 | 🟡 | Gordura: galeria, toast, Noturno, variáveis, F6, realce, 4 escalas | Parcial | Cortados ou adiados: galeria (virou teste por variante), toast (D9), Noturno (opcional), realce do PGN (baixa prioridade), 4 escalas (virou teste automático). **Mantidos:** variáveis CSS (necessárias para as 30 combinações de R4-01) e F6 (exigido por 2.1.2 junto com R2-04) |
-| R5-11 | 🟡 | Pré-requisitos ausentes (merge, docs, `check.py`, `03-revisoes.md`) | Aceito | 0.0 |
+| R5-11 | 🟡 | Pré-requisitos ausentes (merge, docs, `check.py`, `03-revisoes.md`) | Parcial | 0.0. O "merge de `melhorias/pendencias`" já estava feito (PR #9 mesclado em `main`); a revisão comparou com um `main` local desatualizado |
 | R5-12 | 🟡 | Capturas determinísticas irreais; 7 portões com opinião | Aceito | UI-RNF-08; 3 revisões humanas |
 | R5-13 | 🟡 | Sem ponto de volta; executável bloqueado pela licença das fontes | Aceito | 0.0 (tag e `.exe`); 6.5; D6 |
 | R5-14 | 🟢 | Teste de uso com critério contraditório; NVDA só no fim | Aceito | 6.3 (2 de 2 sem ajuda); 2.8 (NVDA no G2) |
