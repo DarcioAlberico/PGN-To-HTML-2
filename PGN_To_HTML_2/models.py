@@ -1,11 +1,20 @@
 # -*- coding: utf-8 -*-
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 
 try:
     from . import chess_diagrams
 except ImportError:
     import chess_diagrams
+
+
+@dataclass(frozen=True)
+class BookCover:
+    """Capa pronta para exportar: SVG (HTML e PDF) e PNG (EPUB e DOCX)."""
+
+    svg: str
+    png: bytes = b""
+    alt: str = ""
 
 
 @dataclass(frozen=True)
@@ -15,6 +24,9 @@ class BookInfo:
     title: str = "Livro de Xadrez"
     author: str = ""
     footer: str = ""  # texto no fim do livro, antes da data de geracao
+    subtitle: str = ""
+    publisher: str = ""
+    cover: Optional[BookCover] = None  # capa do editor de capas (cover.py)
 
 
 @dataclass

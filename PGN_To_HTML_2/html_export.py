@@ -463,7 +463,7 @@ def gerar_html_final(
     css_text = finalize_css(css_text, diagram_style)
     css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
-    content = toc_html + "<hr>".join(blocks)
+    content = cover_html(info.cover) + toc_html + "<hr>".join(blocks)
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
@@ -471,6 +471,35 @@ def gerar_html_final(
         f'<title>{_escape_html(info.title)}</title>{author}{css_tag}</head>'
         f'<body>{content}{_footer_html(info, timestamp)}</body></html>'
     )
+
+
+COVER_CSS = (
+    ".book-cover{margin:0 auto 2.5em;max-width:560px}"
+    ".book-cover svg{display:block;width:100%;height:auto;box-shadow:0 4px 18px rgba(0,0,0,.25)}"
+    "@media print{.book-cover{max-width:none;margin:0;break-after:page;page-break-after:always}"
+    ".book-cover svg{width:auto;height:228mm;margin:0 auto;box-shadow:none}}"
+)
+
+
+def cover_html(cover):
+    """Capa no inicio do livro, com o proprio CSS (vale com CSS embutido ou style.css)."""
+    if cover is None:
+        return ""
+    svg = re.sub(r"^\s*<\?xml[^>]*>\s*", "", cover.svg)
+    return f'<style>{COVER_CSS}</style><section class="book-cover">\n{svg}\n</section>\n'
+
+
+_COVER_RE = re.compile(r'(<style>\.book-cover.*?</style>\s*)?<section class="book-cover">.*?</section>\s*', re.DOTALL)
+
+
+def replace_cover_html(document, cover):
+    """Troca, poe ou tira a capa de um HTML ja gerado, sem mexer no resto (edicoes preservadas)."""
+    new_cover = cover_html(cover)
+    if _COVER_RE.search(document):
+        return _COVER_RE.sub(lambda _match: new_cover, document, count=1)
+    if not new_cover:
+        return document
+    return re.sub(r"<body[^>]*>", lambda match: match.group(0) + new_cover, document, count=1)
 
 
 def footer_lines(info, timestamp):
