@@ -20,16 +20,13 @@ def _copy_pdf_support_files(conversion_result, output_dir):
     if not conversion_result.diagram_assets:
         return
 
+    # output_dir e uma pasta temporaria nova: Diagrams ainda nao existe.
     diagram_dir = os.path.join(output_dir, "Diagrams")
-    os.makedirs(diagram_dir, exist_ok=True)
+    os.makedirs(diagram_dir)
     for asset in conversion_result.diagram_assets:
         for asset_path in (asset.svg_path, asset.png_path):
-            if not asset_path or not os.path.isfile(asset_path):
-                continue
-            target_path = os.path.join(diagram_dir, os.path.basename(asset_path))
-            if os.path.abspath(asset_path) == os.path.abspath(target_path):
-                continue
-            shutil.copyfile(asset_path, target_path)
+            if asset_path and os.path.isfile(asset_path):
+                shutil.copyfile(asset_path, os.path.join(diagram_dir, os.path.basename(asset_path)))
 
 
 def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, title="Livro de Xadrez"):
