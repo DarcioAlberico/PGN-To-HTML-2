@@ -50,6 +50,7 @@ ACTIONS = (
     Action("focus_book", "Ir para os &dados do livro", "view", ("Ctrl+1",)),
     Action("focus_source", "Ir para a &fonte", "view", ("Ctrl+2",)),
     Action("focus_preview", "Ir para a &prévia", "view", ("Ctrl+3",)),
+    Action("focus_problems", "Ir para os p&roblemas", "view", ("Ctrl+4",)),
     Action("next_region", "Próxima re&gião", "view", ("F6",), tip="Ir para a próxima região da janela"),
     Action("prev_region", "Região a&nterior", "view", ("Shift+F6",)),
     Action("toggle_wrap", "&Quebrar linhas", "view", checkable=True),

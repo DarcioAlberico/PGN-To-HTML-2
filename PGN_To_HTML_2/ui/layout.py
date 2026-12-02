@@ -61,6 +61,7 @@ class LayoutMixin:
         "focus_book": "focus_book_panel",
         "focus_source": "focus_source",
         "focus_preview": "focus_preview",
+        "focus_problems": "focus_problems",
         "toggle_wrap": "toggle_wrap",
         "next_region": "focus_next_region",
         "prev_region": "focus_prev_region",
@@ -118,6 +119,7 @@ class LayoutMixin:
         self.window.resize_hook = self.on_window_resized
         self.window.drop_hook = self.open_dropped
         self.window.setAcceptDrops(True)
+        self._build_problems_dock()
         self.apply_user_settings(self.user_settings)
         for signal in (self.book_title_edit.editingFinished, self.book_author_edit.editingFinished,
                        self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,

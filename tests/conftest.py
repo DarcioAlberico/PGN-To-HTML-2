@@ -123,6 +123,8 @@ def reset_window(window):
     window._generated_inputs = None
     window._preview_context_line = None
     window._region_focus = {}
+    window.set_problems([])
+    window.problems_dock.hide()
     window.update_title()
     window.update_preview_banner()
 
@@ -156,4 +158,18 @@ def pytest_unconfigure(config):
         pass
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(_EXIT_STATUS["code"])
+    code = _EXIT_STATUS["code"]
+    if sys.platform == "win32":
+        # os._exit chama ExitProcess, que roda o encerramento das DLLs do Qt e do Chromium;
+        # 1 em 3 a 5 execucoes caia ali (faulthandler apontou a linha do os._exit).
+        # TerminateProcess sai sem esse codigo; saida e cobertura ja foram gravadas.
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        # Tipos declarados: sem eles o pseudo-handle -1 vai como int de 32 bits e chega
+        # invalido num Windows de 64 bits; o TerminateProcess falhava e caia no os._exit.
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), code)
+    os._exit(code)

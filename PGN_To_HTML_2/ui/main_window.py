@@ -21,13 +21,14 @@ from .layout import LayoutMixin
 from .settings import SettingsMixin
 from .editing import EditingMixin
 from .preview import PreviewMixin
+from .problems import ProblemsMixin
 from .navigation import NavigationMixin
 from .files import FilesMixin
 from .games import GamesMixin
 from .jobs import JobsMixin
 
 
-class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, NavigationMixin, FilesMixin, GamesMixin, JobsMixin):
+class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin, JobsMixin):
     def __init__(self, backend):
         self.backend = backend
         self.qt_app = QApplication.instance() or QApplication(sys.argv)

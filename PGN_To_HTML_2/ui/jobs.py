@@ -8,9 +8,9 @@ import time
 from PySide6.QtWidgets import QMessageBox
 
 try:
-    from ..ui_messages import parse_progress, result_message, status_text
+    from ..ui_messages import parse_progress, problems_from_result, result_message, status_text
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    from ui_messages import parse_progress, result_message, status_text
+    from ui_messages import parse_progress, problems_from_result, result_message, status_text
 
 
 class JobsMixin:
@@ -83,12 +83,10 @@ class JobsMixin:
             self.queue_timer.stop()
 
     def show_result(self, message):
-        """Sucesso nao abre caixa (UI-RF-05): o status ja diz. Avisos abrem a caixa com detalhes."""
-        if message.tone == "info":
-            return
-        box = QMessageBox(QMessageBox.Warning, message.title, message.text, parent=self.window)
-        box.setDetailedText(message.details)
-        box.exec()
+        """Nem sucesso nem aviso abrem caixa (UI-RF-05, 3.2): o status diz o resultado e os
+        problemas vao para o painel, que o chip da barra de status abre."""
+        if message.tone != "info":
+            self.announce(f"{message.title}. Veja a lista de problemas (Ctrl+4).")
 
     def iniciar_processamento(self):
         texto = self.txt_pgn.toPlainText().strip()
@@ -147,6 +145,8 @@ class JobsMixin:
             result.warnings.append(engine_note)  # nunca em silencio (A11)
         self.status_lbl.setText(status_text(result))
         self.announce(self.status_lbl.text())
+        pgn_text = inputs["pgn"] if inputs else self.txt_pgn.toPlainText().strip()
+        self.set_problems(problems_from_result(result, pgn_text), self.pgn_line_offset())
         css_text = self.get_current_css_text()
         self.set_html_text(
             self.backend.gerar_html_final(
@@ -190,8 +190,9 @@ class JobsMixin:
         )
 
     def _on_export_done(self, result, label, path, note):
-        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos na caixa."""
+        """Sucesso na barra de status, com Abrir pasta (UI-RF-05, 3.3); avisos no painel Problemas."""
         self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}")
+        self.set_problems(problems_from_result(result, self.txt_pgn.toPlainText().strip()), self.pgn_line_offset())
         self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}"))
 
     def mark_exported(self, path, status):

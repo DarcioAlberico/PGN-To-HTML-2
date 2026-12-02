@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 try:
-    from ..ui_messages import plural
+    from ..ui_messages import plural, problems_from_validation
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    from ui_messages import plural
+    from ui_messages import plural, problems_from_validation
 
 
 class GamesMixin:
@@ -32,16 +32,17 @@ class GamesMixin:
             self.warn_no_pgn()
             return
 
+        # UI-RF-05 (3.2): a lista vai para o painel Problemas, sem caixa.
         issues = self.backend.validate_pgn(texto)
-        report = self.backend.format_validation_report(issues)
+        self.set_problems(problems_from_validation(issues, texto), self.pgn_line_offset())
         if issues:
-            QMessageBox.warning(self.window, "Validação PGN", report)
             error_count = sum(1 for issue in issues if issue.severity == "error")
             warning_count = len(issues) - error_count
             self.status_lbl.setText(f"Validação: {plural(error_count, 'erro', 'erros')}, {plural(warning_count, 'aviso', 'avisos')}.")
+            self.show_problems()
         else:
-            QMessageBox.information(self.window, "Validação PGN", report)
             self.status_lbl.setText("Validação: nenhum problema encontrado.")
+        self.announce(self.status_lbl.text())
 
     def selecionar_partidas(self):
         texto = self.txt_pgn.toPlainText().strip()

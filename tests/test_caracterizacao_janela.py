@@ -1016,28 +1016,34 @@ class ValidationAndCacheTests(WindowCase):
         self.window.txt_pgn.setPlainText(pgn_text)
         self.window.validar_pgn()
 
-    def test_valid_pgn_is_reported_as_information(self):
+    # G3 (3.2, UI-RF-05): a validacao deixou de abrir caixa; a lista vai para o painel Problemas.
+    def problem_rows(self):
+        table = self.window.problems_table
+        return [tuple(table.item(row, column).text() for column in range(3)) for row in range(table.rowCount())]
+
+    def test_valid_pgn_is_reported_in_the_status(self):
         self.validate('[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. e4 e5 1-0')
         self.warning.assert_not_called()
-        self.assertEqual(self.information.call_args[0][1:], ("Validação PGN", "PGN validado sem problemas encontrados."))
+        self.information.assert_not_called()
+        self.assertEqual(self.problem_rows(), [])
         self.assertEqual(self.window.status_lbl.text(), "Validação: nenhum problema encontrado.")
 
     def test_illegal_move_is_reported_as_error(self):
         self.validate('[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 e5 2. Bh6 *')
         self.information.assert_not_called()
-        self.assertEqual(self.warning.call_args[0][1:], (
-            "Validação PGN",
-            "Erro na partida 1 (A - B | ?): illegal san: 'Bh6' in "
-            "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
-        ))
+        self.warning.assert_not_called()
+        self.assertEqual(self.problem_rows(), [(
+            "Erro", "Partida 1, linha 5",
+            "illegal san: 'Bh6' in rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        )])
         self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro, 0 avisos.")
 
     def test_missing_tags_are_reported_as_warnings(self):
         self.validate("1. e4 e5 *")
-        self.assertEqual(self.warning.call_args[0][2], (
-            "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: White.\n"
-            "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: Black."
-        ))
+        self.assertEqual(self.problem_rows(), [
+            ("Aviso", "Partida 1, linha 1", "Tag obrigatoria ou recomendada ausente: White."),
+            ("Aviso", "Partida 1, linha 1", "Tag obrigatoria ou recomendada ausente: Black."),
+        ])
         self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erros, 2 avisos.")
 
     def test_empty_text_asks_for_a_pgn(self):

@@ -51,6 +51,8 @@ class NavigationMixin:
         found.append(("fonte", self.left_tabs, self.current_editor()))
         if self.preview_placement == "side":
             found.append(("previa", self.viewer_tab, self.html_view))
+        if not self.problems_dock.isHidden():
+            found.append(("problemas", self.problems_dock, self.problems_table))
         return found
 
     def _region_of(self, widget):
