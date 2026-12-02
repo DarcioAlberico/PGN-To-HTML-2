@@ -79,11 +79,11 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(recent, ["C:/b.pgn"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DriftTests(unittest.TestCase):
     def test_limite_do_comentario_igual_ao_do_renderizador(self):
         import game_html
         self.assertEqual(schema.INLINE_COMMENT_DEFAULT, game_html.INLINE_COMMENT_MAX)
+
+
+if __name__ == "__main__":
+    unittest.main()
