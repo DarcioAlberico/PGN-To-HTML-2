@@ -233,7 +233,7 @@ class QtWindowTests(unittest.TestCase):
     def test_large_html_is_shown_without_highlighting(self):
         # M25: o realce de sintaxe custa ~0,4 s por MB; acima do limite o editor mostra texto puro.
         editor_document = self.app.txt_html.document()
-        with mock.patch.object(pgn_qt_window, "HIGHLIGHT_MAX_CHARS", 500):
+        with mock.patch.object(pgn_qt_window.widgets, "HIGHLIGHT_MAX_CHARS", 500):
             self.app.set_html_text("<p>" + "x" * 1000 + "</p>")
             self.assertIsNone(self.app.html_highlighter.document())
             self.assertIn("sem realce", self.app.txt_html.toolTip())
