@@ -19,6 +19,7 @@ except ImportError:  # PySide6 ausente
     pgn_qt_window = None
 
 import conftest
+import settings_schema
 
 GAME = '[Event "Um"]\n[White "Ana"]\n[Black "Bia"]\n\n1. e4 e5 2. Nf3 Nc6 *'
 OTHER = '[Event "Dois"]\n[White "Caio"]\n[Black "Duda"]\n\n1. d4 d5 *'
@@ -208,6 +209,84 @@ class NaoPerderTrabalhoTests(unittest.TestCase):
             self.finish()
         self.assertTrue(self.shown)
         self.assertIn("as edições do HTML não entram nele", self.shown[-1].text)
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class PreferenciasTests(unittest.TestCase):
+    """1.8 e 1.9 na janela: tema x comentarios e preferencias v2 (UI-RF-07, UI-RF-11)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = conftest.shared_window()
+
+    def setUp(self):
+        conftest.reset_window(self.app)
+
+    def select(self, combo, data):
+        index = combo.findData(data)
+        self.assertGreaterEqual(index, 0, data)
+        combo.setCurrentIndex(index)
+
+    def test_tema_e_comentarios_sao_dois_controles(self):
+        self.assertEqual(self.app.css_preset_combo.count(), 10)
+        self.assertEqual(self.app.comments_combo.count(), 3)
+        self.select(self.app.css_preset_combo, "magazine")
+        self.select(self.app.comments_combo, "flat")
+        self.assertEqual(self.app.get_selected_css_preset(), "magazine-flat-comments")
+        self.assertEqual(self.app.txt_css.toPlainText(),
+                         self.app.backend.load_css_preset("magazine-flat-comments", diagram_style="classic"))
+        self.select(self.app.css_preset_combo, "classic")
+        self.select(self.app.comments_combo, "plain")
+        self.assertEqual(self.app.get_selected_css_preset(), "classic-plain")
+
+    def test_preferencias_v2_ida_e_volta(self):
+        app = self.app
+        self.select(app.css_preset_combo, "modern")
+        self.select(app.comments_combo, "plain")
+        self.select(app.diagram_style_combo, "font:chessmerida.ttf")
+        self.select(app.exercise_mode_combo, "both")
+        self.select(app.viewer_mode_combo, "a4")
+        self.select(app.viewer_zoom_combo, 1.5)
+        app.auto_viewer_checkbox.setChecked(False)
+        app.save_user_settings()
+        saved = settings_schema.load(app.load_user_settings())
+        self.assertEqual(saved["version"], 2)
+        expected = {"theme": "modern", "comments": "plain", "diagram_style": "font:chessmerida.ttf", "content": "both",
+                    "preview_mode": "a4", "preview_zoom": 1.5, "preview_auto": False}
+        self.assertEqual({key: saved[key] for key in expected}, expected)
+        self.assertTrue(saved["window_geometry"])
+
+        conftest.reset_window(app)
+        app.auto_viewer_checkbox.setChecked(True)
+        app.apply_user_settings(saved)
+        self.assertEqual(app.get_selected_css_preset(), "modern-plain")
+        self.assertEqual(app.get_selected_diagram_style(), "font:chessmerida.ttf")
+        self.assertEqual(app.get_selected_exercise_mode(), "both")
+        self.assertEqual(app.viewer_mode_combo.currentData(), "a4")
+        self.assertEqual(app.viewer_zoom_combo.currentData(), 1.5)
+        self.assertFalse(app.auto_viewer_checkbox.isChecked())
+        # CSS do tema restaurado:
+        self.assertEqual(app.txt_css.toPlainText(),
+                         app.backend.load_css_preset("modern-plain", diagram_style="font:chessmerida.ttf"))
+
+    def test_arquivo_corrompido_ou_v1_abre_sem_erro(self):
+        with open(self.app.settings_path, "w", encoding="utf-8") as file_obj:
+            file_obj.write("{ isto nao e json")
+        self.assertEqual(settings_schema.load(self.app.load_user_settings()), settings_schema.defaults())
+        with open(self.app.settings_path, "w", encoding="utf-8") as file_obj:
+            file_obj.write('{"book_title": "Antigo", "engine_depth": 99}')
+        loaded = settings_schema.load(self.app.load_user_settings())
+        self.assertEqual((loaded["book_title"], loaded["engine_depth"]), ("Antigo", 12))
+
+    def test_abrir_guarda_nos_recentes(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "a.pgn")
+        with open(path, "w", encoding="utf-8") as file_obj:
+            file_obj.write(GAME)
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(path, "")):
+            self.app.abrir()
+        self.assertEqual(self.app.recent_files[0], path)
 
 
 if __name__ == "__main__":

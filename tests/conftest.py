@@ -89,10 +89,19 @@ def reset_window(window):
     window.current_pgn_path = None
     window._css_exported = None
     window.txt_pgn.document().setModified(False)
-    window.css_preset_combo.blockSignals(True)
-    window.css_preset_combo.setCurrentIndex(0)
-    window.css_preset_combo.blockSignals(False)
+    for combo, index in ((window.css_preset_combo, 0), (window.diagram_style_combo, 0),
+                         (window.exercise_mode_combo, 0), (window.viewer_mode_combo, 0),
+                         (window.viewer_zoom_combo, 1)):
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+    window.auto_viewer_checkbox.setChecked(True)
+    window.html_view.setZoomFactor(1.0)
     window._css_preset_index = 0
+    window.comments_combo.blockSignals(True)
+    window.comments_combo.setCurrentIndex(0)
+    window.comments_combo.blockSignals(False)
+    window._comments_index = 0
     window.set_css_text(window.build_selected_preset_css())
     window.suspend_html_modified = True
     window.txt_html.setPlainText("")

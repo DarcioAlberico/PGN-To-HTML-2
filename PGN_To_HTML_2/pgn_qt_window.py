@@ -44,6 +44,7 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from .game_html import INLINE_COMMENT_MAX
     from .html_export import replace_cover_html
+    from . import settings_schema, theme_presets
     from .models import BookInfo
     from .ui_messages import result_message, status_text
     from .worker import BackgroundWorker
@@ -52,6 +53,8 @@ except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from game_html import INLINE_COMMENT_MAX
     from html_export import replace_cover_html
+    import settings_schema
+    import theme_presets
     from models import BookInfo
     from ui_messages import result_message, status_text
     from worker import BackgroundWorker
@@ -299,13 +302,13 @@ class App:
         self.suspend_css_modified = False
         self.selected_game_indexes = None
         self.diagram_style_options = dict(self.backend.chess_diagrams.get_diagram_style_options())
-        self.css_preset_options = dict(self.backend.get_css_preset_options())
         self.exercise_mode_options = {
             "Livro completo": "book",
             "Somente exercícios": "exercises",
             "Livro + exercícios": "both",
         }
-        self.user_settings = self.load_user_settings()
+        self.user_settings = settings_schema.load(self.load_user_settings())
+        self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
         # Capa (cover.py): escolhas do editor de capas; None = livro sem capa.
         self.cover_settings = cover.CoverSettings.from_dict(self.user_settings.get("cover"))
@@ -390,16 +393,26 @@ class App:
             self.diagram_style_combo.addItem(label_text, style_value)
         self.diagram_style_combo.setMinimumWidth(180)
         self.diagram_style_combo.currentIndexChanged.connect(self.on_diagram_style_changed)
+        self.diagram_style_combo.currentIndexChanged.connect(self.save_user_settings)
         options_row.addWidget(self.diagram_style_combo)
         theme_label = QLabel("Tema:")
         theme_label.setStyleSheet("font-weight:600;")
         options_row.addWidget(theme_label)
+        # Tema e estilo dos comentarios sao dois eixos (1.8, UI-RF-11); css_preset_combo e o tema.
         self.css_preset_combo = QComboBox()
-        for label_text, preset_value in self.css_preset_options.items():
+        for preset_value, label_text in theme_presets.THEMES:
             self.css_preset_combo.addItem(label_text, preset_value)
         self.css_preset_combo.setMinimumWidth(160)
         self.css_preset_combo.currentIndexChanged.connect(self.on_css_preset_changed)
         options_row.addWidget(self.css_preset_combo)
+        comments_label = QLabel("Comentários:")
+        comments_label.setStyleSheet("font-weight:600;")
+        options_row.addWidget(comments_label)
+        self.comments_combo = QComboBox()
+        for style_value, label_text in theme_presets.COMMENT_STYLES:
+            self.comments_combo.addItem(label_text, style_value)
+        self.comments_combo.currentIndexChanged.connect(self.on_comments_changed)
+        options_row.addWidget(self.comments_combo)
         exercise_label = QLabel("Exercícios:")
         exercise_label.setStyleSheet("font-weight:600;")
         options_row.addWidget(exercise_label)
@@ -407,6 +420,7 @@ class App:
         for label_text, mode_value in self.exercise_mode_options.items():
             self.exercise_mode_combo.addItem(label_text, mode_value)
         self.exercise_mode_combo.setMinimumWidth(160)
+        self.exercise_mode_combo.currentIndexChanged.connect(self.save_user_settings)
         options_row.addWidget(self.exercise_mode_combo)
         title_label = QLabel("Título:")
         title_label.setStyleSheet("font-weight:600;")
@@ -456,7 +470,7 @@ class App:
         self._build_html_panel()
         self.left_tabs.currentChanged.connect(self.on_left_tab_changed)
         self.splitter.setSizes([640, 810])
-        self.set_css_text(self.build_selected_preset_css())
+        self.apply_user_settings(self.user_settings)
 
     def _build_tabs(self):
         pgn_tab = QWidget()
@@ -487,6 +501,7 @@ class App:
         self.viewer_mode_combo.addItem("A4", "a4")
         self.viewer_mode_combo.addItem("E-reader", "ereader")
         self.viewer_mode_combo.currentIndexChanged.connect(self.on_viewer_mode_changed)
+        self.viewer_mode_combo.currentIndexChanged.connect(self.save_user_settings)
         viewer_top.addWidget(self.viewer_mode_combo)
         viewer_top.addWidget(QLabel("Zoom:"))
         self.viewer_zoom_combo = QComboBox()
@@ -494,10 +509,12 @@ class App:
             self.viewer_zoom_combo.addItem(label, factor)
         self.viewer_zoom_combo.setCurrentIndex(1)
         self.viewer_zoom_combo.currentIndexChanged.connect(self.on_viewer_zoom_changed)
+        self.viewer_zoom_combo.currentIndexChanged.connect(self.save_user_settings)
         viewer_top.addWidget(self.viewer_zoom_combo)
         self.auto_viewer_checkbox = QCheckBox("Auto")
         self.auto_viewer_checkbox.setChecked(True)
         self.auto_viewer_checkbox.toggled.connect(self.on_auto_viewer_toggle)
+        self.auto_viewer_checkbox.toggled.connect(self.save_user_settings)
         viewer_top.addWidget(self.auto_viewer_checkbox)
         refresh_button = QPushButton("Atualizar Viewer")
         refresh_button.clicked.connect(self.refresh_html_viewer_now)
@@ -584,7 +601,9 @@ class App:
         return self.diagram_style_combo.currentData()
 
     def get_selected_css_preset(self):
-        return self.css_preset_combo.currentData() if hasattr(self, "css_preset_combo") else "classic"
+        if not hasattr(self, "comments_combo"):
+            return "classic"
+        return theme_presets.join_preset(self.css_preset_combo.currentData(), self.comments_combo.currentData())
 
     def get_selected_exercise_mode(self):
         return self.exercise_mode_combo.currentData() if hasattr(self, "exercise_mode_combo") else "book"
@@ -733,12 +752,50 @@ class App:
             "book_subtitle": self.book_subtitle,
             "book_publisher": self.book_publisher,
             "cover": self.cover_settings.to_dict() if self.cover_settings else None,
+            "theme": self.css_preset_combo.currentData(),
+            "comments": self.comments_combo.currentData(),
+            "diagram_style": self.get_selected_diagram_style(),
+            "content": self.get_selected_exercise_mode(),
+            "preview_mode": self.viewer_mode_combo.currentData(),
+            "preview_zoom": self.viewer_zoom_combo.currentData(),
+            "preview_auto": self.auto_viewer_checkbox.isChecked(),
+            "color_mode": self.user_settings.get("color_mode", "system"),
+            "recent_files": list(self.recent_files),
+            "window_geometry": settings_schema.encode_bytes(self.window.saveGeometry().data()),
+            "splitter_state": settings_schema.encode_bytes(self.splitter.saveState().data()),
         }
 
+    def apply_user_settings(self, settings):
+        """Poe nos controles as preferencias ja validadas por settings_schema.load (UI-RF-07)."""
+        for combo, value in (
+            (self.css_preset_combo, settings["theme"]),
+            (self.comments_combo, settings["comments"]),
+            (self.diagram_style_combo, settings["diagram_style"]),
+            (self.exercise_mode_combo, settings["content"]),
+            (self.viewer_mode_combo, settings["preview_mode"]),
+            (self.viewer_zoom_combo, settings["preview_zoom"]),
+        ):
+            index = combo.findData(value)
+            if index >= 0:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(index)
+                combo.blockSignals(False)
+        self._css_preset_index = self.css_preset_combo.currentIndex()
+        self._comments_index = self.comments_combo.currentIndex()
+        self.auto_viewer_checkbox.setChecked(settings["preview_auto"])
+        self.on_viewer_zoom_changed(self.viewer_zoom_combo.currentIndex())
+        geometry = settings_schema.decode_bytes(settings["window_geometry"])
+        if geometry:
+            self.window.restoreGeometry(geometry)
+        splitter = settings_schema.decode_bytes(settings["splitter_state"])
+        if splitter:
+            self.splitter.restoreState(splitter)
+        self.set_css_text(self.build_selected_preset_css())
+
     def save_user_settings(self, *_args):
-        if not hasattr(self, "inline_limit_spin"):  # janela ainda sendo montada
+        if not hasattr(self, "inline_limit_spin") or not hasattr(self, "auto_viewer_checkbox"):  # montando
             return
-        data = self.settings_data()
+        data = settings_schema.dump(self.settings_data())
         try:
             ensure_settings_dir(self.settings_path)
             with open(self.settings_path, "w", encoding="utf-8") as file_obj:
@@ -878,23 +935,31 @@ class App:
             "Cancelar",
         )
 
+    def on_comments_changed(self, index):
+        self._on_css_axis_changed(self.comments_combo, "_comments_index", index)
+
     def on_css_preset_changed(self, index):
+        self._on_css_axis_changed(self.css_preset_combo, "_css_preset_index", index)
+
+    def _on_css_axis_changed(self, combo, attribute, index):
+        """Tema ou estilo dos comentarios mudou: troca o CSS, perguntando se ele foi editado (1.4)."""
         if not hasattr(self, "txt_css"):
             return
-        previous = getattr(self, "_css_preset_index", 0)
+        previous = getattr(self, attribute, 0)
         if self.css_edited() and not self.ask(
             "Trocar o tema e descartar o CSS editado?",
             "O CSS foi editado à mão. Trocar o tema substitui o CSS pelo do tema escolhido.",
             "Trocar tema",
             "Manter meu CSS",
         ):
-            self.css_preset_combo.blockSignals(True)
-            self.css_preset_combo.setCurrentIndex(previous)
-            self.css_preset_combo.blockSignals(False)
+            combo.blockSignals(True)
+            combo.setCurrentIndex(previous)
+            combo.blockSignals(False)
             return
-        self._css_preset_index = index
+        setattr(self, attribute, index)
         self.set_css_text(self.build_selected_preset_css())
         self.apply_css_changes()
+        self.save_user_settings()
 
     def on_diagram_style_changed(self, _index):
         if not hasattr(self, "txt_css") or self.css_edited():
@@ -1603,6 +1668,8 @@ class App:
             self.txt_pgn.setPlainText(text)
             self.txt_pgn.document().setModified(False)
             self.current_pgn_path = arq
+            self.recent_files = settings_schema.add_recent(self.recent_files, arq)
+            self.save_user_settings()
             self.update_title()
             self.status_lbl.setText(f"Arquivo carregado: {os.path.basename(arq)}")
             if warning:
