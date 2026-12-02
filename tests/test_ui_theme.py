@@ -17,6 +17,8 @@ class ContrastFormulaTests(unittest.TestCase):
         self.assertAlmostEqual(ui_theme.contrast_ratio("#000000", "#FFFFFF"), 21.0, places=2)
         self.assertAlmostEqual(ui_theme.contrast_ratio("#FFFFFF", "#FFFFFF"), 1.0, places=2)
         self.assertAlmostEqual(ui_theme.contrast_ratio("#777777", "#FFFFFF"), 4.48, places=2)
+        # canal escuro (<= 10/255) usa o trecho linear da formula: c / 12,92
+        self.assertAlmostEqual(ui_theme.contrast_ratio("#0A0A0A", "#FFFFFF"), 19.80, places=2)
         self.assertEqual(ui_theme.contrast_ratio("#1F5FBF", "#FFFFFF"), ui_theme.contrast_ratio("#FFFFFF", "#1F5FBF"))
 
 
