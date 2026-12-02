@@ -548,6 +548,12 @@ class App:
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.window.addToolBar(toolbar)
         self.toolbar = toolbar
+        # Painel recolhido em tela media: um botao visivel o traz de volta (alem de Ctrl+1).
+        self.toolbar_show_panel = QAction("Dados do livro", self.window)
+        self.toolbar_show_panel.setToolTip("Mostrar os dados do livro (Ctrl+1)")
+        self.toolbar_show_panel.triggered.connect(self.focus_book_panel)
+        self.toolbar_show_panel.setVisible(False)
+        toolbar.addAction(self.toolbar_show_panel)
         toolbar.addAction(self.actions["open_pgn"])
         # Gerar e Cancelar ocupam o mesmo lugar (UI-RF-02): botoes proprios da barra, para o
         # menu continuar mostrando os dois.
@@ -2575,6 +2581,7 @@ class App:
     def focus_book_panel(self):
         self.book_panel.show()
         self._panel_forced = True
+        self.toolbar_show_panel.setVisible(False)
         self.book_title_edit.setFocus()
 
     def focus_source(self):
@@ -2639,6 +2646,7 @@ class App:
         elif width > 1220:
             self._panel_forced = False
             self.book_panel.show()
+        self.toolbar_show_panel.setVisible(self.book_panel.isHidden())
         # A janela guarda o minimo antigo ate o layout ser invalidado (painel some -> cabe em 800).
         self.splitter.updateGeometry()
         self.window.layout().invalidate()

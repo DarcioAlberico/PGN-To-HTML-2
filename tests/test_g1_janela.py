@@ -448,6 +448,20 @@ class EstruturaTests(unittest.TestCase):
             interface = QAccessible.queryAccessibleInterface(widget)
             self.assertEqual(interface.text(QAccessible.Text.Name).replace("&", ""), name)
 
+    def test_rotulos_dos_diagramas_seguem_o_glossario(self):
+        labels = [self.app.diagram_style_combo.itemText(i) for i in range(self.app.diagram_style_combo.count())]
+        self.assertEqual(labels[0], "Imagem (padrão)")
+        self.assertIn("Fonte Merida", labels)
+        self.assertFalse([label for label in labels if "Chess" in label or "padrao" in label])
+
+    def test_painel_recolhido_tem_botao_visivel_para_voltar(self):
+        self.app.on_window_resized(1100)
+        self.assertTrue(self.app.toolbar_show_panel.isVisible())
+        self.app.toolbar_show_panel.trigger()
+        self.assertFalse(self.app.book_panel.isHidden())
+        self.app.on_window_resized(1300)
+        self.assertFalse(self.app.toolbar_show_panel.isVisible())
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

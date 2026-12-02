@@ -221,14 +221,20 @@ def get_diagram_font_specs():
             seen_styles.add(style)
 
     for spec in raw_specs:
-        spec["option_label"] = spec["display_name"]
+        spec["option_label"] = _option_label(spec["display_name"])
 
     raw_specs.sort(key=_font_sort_key)
     return tuple(raw_specs)
 
 
+def _option_label(display_name):
+    """Rotulo da janela (guia de texto §8.2): 'ChessMerida' -> 'Fonte Merida'."""
+    name = re.sub(r"^Chess(?=[A-Z])", "", display_name)
+    return f"Fonte {name}"
+
+
 def get_diagram_style_options():
-    options = [("PNG/SVG padrao", CLASSIC_DIAGRAM_STYLE)]
+    options = [("Imagem (padrão)", CLASSIC_DIAGRAM_STYLE)]
     options.extend(
         (spec["option_label"], spec["style"])
         for spec in get_diagram_font_specs()

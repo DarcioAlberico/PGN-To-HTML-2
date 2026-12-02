@@ -88,6 +88,7 @@ def reset_window(window):
     window._cancel_requested = False
     window.set_preview_placement("side")
     window.book_panel.show()
+    window.toolbar_show_panel.setVisible(False)
     window._panel_forced = False
     window.last_export_path = None
     window.open_folder_button.hide()
