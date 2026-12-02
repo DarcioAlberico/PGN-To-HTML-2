@@ -32,5 +32,6 @@ As fontes em `PGN_To_HTML_2/Fonts/` **não** são deste projeto e **não** estã
 | `ChessMerida.ttf` | Nenhum aviso de copyright ou licença na tabela `name` |
 | `ChessLeipzig.ttf` | Nenhum aviso de copyright ou licença na tabela `name` |
 | `ChessAdventurer.ttf` | "© 2000 by M@rroquin Design - Mexico. All rights reserved." |
+| `SkakNew.otf` (figurinos dos lances) | "Copyright (c) Ulrich Dirr 2003, former designs by Piet Tutelaers, Torben Hoffmann, Dirk Bächle. All rights reserved." O pacote `skaknew` do CTAN (ctan.org/pkg/skaknew, mantido por Ulrich Dirr) declara a licença LaTeX Project Public License 1.2 (LPPL 1.2). |
 
-Os termos de redistribuição dessas fontes não foram confirmados. Antes de distribuir o repositório ou o executável com elas, confirme a licença com o autor, ou troque por fontes com licença conhecida.
+A `SkakNew.otf` tem licença conhecida (LPPL 1.2, pelo CTAN). Os termos de redistribuição das outras três fontes não foram confirmados. Antes de distribuir o repositório ou o executável com elas, confirme a licença com o autor, ou troque por fontes com licença conhecida.

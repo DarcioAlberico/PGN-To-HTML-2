@@ -27,11 +27,13 @@ try:
         Notice,
         Result,
         Source,
+        VarComment,
         Variation,
+        VarNested,
         analysis_urls,
         badge_label,
-        variation_plain_text,
     )
+    from .figurines import figurine_parts
 except ImportError:
     import chess_diagrams
     from html_export import footer_lines, toc_meta_parts
@@ -49,11 +51,13 @@ except ImportError:
         Notice,
         Result,
         Source,
+        VarComment,
         Variation,
+        VarNested,
         analysis_urls,
         badge_label,
-        variation_plain_text,
     )
+    from figurines import figurine_parts
 
 try:
     from docx import Document
@@ -67,6 +71,10 @@ except ImportError:
     HAS_DOCX = False
 
 PICTURE_WIDTH_INCHES = 4.6
+
+
+# Fonte do Windows com os figurinos Unicode (U+2654-U+2659); outros sistemas trocam por uma equivalente.
+FIGURINE_FONT = "Segoe UI Symbol"
 
 
 def _flat(text):
@@ -156,6 +164,32 @@ class DocxWriter:
         for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
             r_fonts.set(qn(attr), font_name)
 
+    @staticmethod
+    def _add_san(paragraph, text, italic=False):
+        """Lance em SAN com as pecas em figurino Unicode (o Word acha o simbolo em Segoe UI Symbol)."""
+        for chunk, is_figurine in figurine_parts(text):
+            run = paragraph.add_run(chunk)
+            if italic:
+                run.italic = True
+            if is_figurine:
+                run.font.name = FIGURINE_FONT
+                r_fonts = run._element.get_or_add_rPr().get_or_add_rFonts()
+                for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+                    r_fonts.set(qn(attr), FIGURINE_FONT)
+
+    def _add_variation_items(self, paragraph, items):
+        for position, item in enumerate(items):
+            if position:
+                paragraph.add_run(" ").italic = True
+            if isinstance(item, VarComment):
+                paragraph.add_run(_flat(item.text)).italic = True
+            elif isinstance(item, VarNested):
+                paragraph.add_run("(").italic = True
+                self._add_variation_items(paragraph, item.items)
+                paragraph.add_run(")").italic = True
+            else:
+                self._add_san(paragraph, item.text, italic=True)
+
     # ------------------------------------------------------------ elementos
 
     def write(self, element):
@@ -226,10 +260,15 @@ class DocxWriter:
                 paragraph.add_run(_flat(token.text)).italic = True
             else:
                 label = badge_label(token.analysis)
-                paragraph.add_run(token.text + (f" {label}" if label else ""))
+                self._add_san(paragraph, token.text)
+                if label:
+                    paragraph.add_run(f" {label}")
 
     def _write_variation(self, variation):
-        self._text("variant", f"({variation_plain_text(variation.items)})", italic=True)
+        paragraph = self._paragraph("variant")
+        paragraph.add_run("(").italic = True
+        self._add_variation_items(paragraph, variation.items)
+        paragraph.add_run(")").italic = True
 
     def _write_result(self, result):
         self._text("mainline", result.text)
@@ -243,7 +282,9 @@ class DocxWriter:
         self._text("header_title", f"Exercício {exercise.number}", bold=True)
         self.write(exercise.figure)
         self._text("body", exercise.question)
-        self._text("body", f"Solução: {exercise.solution}")
+        paragraph = self._paragraph("body")
+        paragraph.add_run("Solução: ")
+        self._add_san(paragraph, exercise.solution)
 
 
 def _write_cover(document, cover):

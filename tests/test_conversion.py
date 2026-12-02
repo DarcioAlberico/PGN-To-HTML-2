@@ -18,6 +18,7 @@ import PGN_para_Livro_PERFEITO8 as app
 import app_settings
 import chess_diagrams
 from conftest import SCRATCH_DIR
+from figurines import strip_figurine_tags
 
 
 class ConversionTests(unittest.TestCase):
@@ -184,7 +185,7 @@ class ConversionTests(unittest.TestCase):
         result = app.convert_pgn(pgn, output_dir=SCRATCH_DIR)
 
         self.assertEqual(len(result.blocks), 1)
-        self.assertIn("1. e4 e5 2. Nf3 Nc6", result.blocks[0])
+        self.assertIn("1. e4 e5 2. Nf3 Nc6", strip_figurine_tags(result.blocks[0]))
         self.assertFalse(result.warnings)
 
     def test_fen_game_does_not_fall_back_on_internal_errors(self):

@@ -3,5 +3,5 @@
 []
 [align=1 negrito] Partida 1
 [align=1] Comandos
-[italico] 1. e4 e5 Simetria. 2. Nf3 [%foo bar] Mantido.
+[italico fonte=Segoe UI Symbol] 1. e4 e5 Simetria. 2. ♘f3 [%foo bar] Mantido.
 [align=1 italico] Gerado em <data>

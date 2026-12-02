@@ -3,5 +3,5 @@
 []
 [align=1 negrito] Partida 1
 [align=1] NAGs
-[] 1. e4! e5? 2. Nf3‼ Nc6⁇ 3. Bb5!? a6?! 4. Ba4∞ Nf6= 5. O-O⩲ Be7$250
+[fonte=Segoe UI Symbol] 1. e4! e5? 2. ♘f3‼ ♘c6⁇ 3. ♗b5!? a6?! 4. ♗a4∞ ♘f6= 5. O-O⩲ ♗e7$250
 [align=1 italico] Gerado em <data>

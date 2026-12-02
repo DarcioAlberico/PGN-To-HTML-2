@@ -14,6 +14,7 @@ from unittest import mock
 import PGN_para_Livro_PERFEITO8 as app
 import chess_diagrams
 import html_export
+from figurines import strip_figurine_tags
 from models import MoveAnalysis
 from conftest import SCRATCH_DIR
 
@@ -22,7 +23,7 @@ def visible_text(html_text):
     """Texto que o leitor ve: sem tags, com entidades resolvidas e espacos normalizados."""
     import html as html_module
 
-    text = re.sub(r"<[^>]+>", " ", html_text)
+    text = re.sub(r"<[^>]+>", " ", strip_figurine_tags(html_text))
     text = re.sub(r"\s+", " ", html_module.unescape(text)).strip()
     return text.replace("( ", "(").replace(" )", ")")
 
@@ -55,7 +56,7 @@ class NotationOrderTests(unittest.TestCase):
 
     def test_variation_starting_comment_is_kept_and_black_gets_number(self):
         _, texts = book_text('[Event "V"]\n\n1. e4 e5 ( {idea} 1... c5) 2. Nf3 *')
-        self.assertIn("(idea 1... c5)", texts[0])
+        self.assertIn("(Idea 1... c5)", texts[0])  # abre a variante: maiuscula
 
     def test_nested_variation_follows_the_move_it_replaces(self):
         _, texts = book_text('[Event "V"]\n\n1. e4 (1. d4 d5 (1... Nf6) 2. c4) e5 *')

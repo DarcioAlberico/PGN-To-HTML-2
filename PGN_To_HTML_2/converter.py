@@ -21,6 +21,7 @@ import chess.pgn
 
 try:
     from . import chess_diagrams
+    from .figurines import strip_figurine_tags
     from .domain import InvalidGame
     from .engine_analysis import AnalysisCancelled, analyze_game
     from .game_html import (
@@ -40,6 +41,7 @@ try:
     from .pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 except ImportError:
     import chess_diagrams
+    from figurines import strip_figurine_tags
     from domain import InvalidGame
     from engine_analysis import AnalysisCancelled, analyze_game
     from game_html import (
@@ -60,6 +62,7 @@ except ImportError:
 
 
 def _strip_html_for_move_text(html_text):
+    html_text = strip_figurine_tags(html_text)  # "<span class=fig>N</span>f3" volta a ser "Nf3"
     html_text = re.sub(
         r'<span\b[^>]*class=["\'][^"\']*\bengine-eval\b[^"\']*["\'][^>]*>.*?</span>',
         "",
