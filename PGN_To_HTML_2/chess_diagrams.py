@@ -115,10 +115,9 @@ def _read_font_family(font_path):
 
 def _display_name_from_path(font_path):
     stem = os.path.splitext(os.path.basename(font_path))[0]
-    if stem.lower().startswith("chess") and len(stem) > 5:
-        suffix = stem[5:]
-        if suffix:
-            return f"Chess{suffix}"
+    suffix = stem[5:]
+    if stem.lower().startswith("chess") and suffix:
+        return f"Chess{suffix}"
     return stem
 
 

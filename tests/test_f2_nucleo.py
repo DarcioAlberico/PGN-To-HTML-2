@@ -192,6 +192,7 @@ class FontDiscoveryTests(unittest.TestCase):
     def test_display_name_keeps_names_outside_the_chess_prefix(self):
         self.assertEqual(chess_diagrams._display_name_from_path("Leipzig2.ttf"), "Leipzig2")
         self.assertEqual(chess_diagrams._display_name_from_path("chesskingdom.ttf"), "Chesskingdom")
+        self.assertEqual(chess_diagrams._display_name_from_path("chess.ttf"), "chess")
 
     def test_merida_font_without_chess_in_the_name_is_recognised(self):
         with tempfile.TemporaryDirectory() as directory:
