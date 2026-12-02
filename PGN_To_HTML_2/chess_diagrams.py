@@ -102,31 +102,21 @@ def _embedded_font_family(filename):
     return f"{EMBEDDED_FONT_FAMILY_PREFIX}-{normalized}"
 
 
-def _read_font_names(font_path):
-    family_name = os.path.splitext(os.path.basename(font_path))[0]
-    display_name = family_name
-
+def _read_font_family(font_path):
+    """Familia da fonte: o primeiro registro 1 (nameID) nao vazio; sem ele, o nome do arquivo."""
+    stem = os.path.splitext(os.path.basename(font_path))[0]
     if TTFont is None:
-        return family_name, display_name
-
+        return stem
     try:
-        font = TTFont(font_path)
+        records = TTFont(font_path)["name"].names
     except Exception:
-        return family_name, display_name
-
-    for record in font["name"].names:
-        try:
+        return stem  # arquivo que nao e fonte: a busca segue com o nome do arquivo
+    for record in records:
+        if record.nameID == 1:
             value = record.toUnicode().strip()
-        except Exception:
-            continue
-        if not value:
-            continue
-        if record.nameID == 1 and family_name == os.path.splitext(os.path.basename(font_path))[0]:
-            family_name = value
-        if record.nameID == 4 and display_name == family_name:
-            display_name = value
-
-    return family_name, display_name
+            if value:
+                return value
+    return stem
 
 
 def _display_name_from_path(font_path):
@@ -159,8 +149,7 @@ def _font_has_required_chars(font_path, required_chars):
 
 def _detect_font_encoding(font_path):
     basename = os.path.basename(font_path)
-    family_name, display_name = _read_font_names(font_path)
-    name_blob = _normalize_name(" ".join([basename, family_name, display_name]))
+    name_blob = _normalize_name(" ".join([basename, _read_font_family(font_path)]))
 
     if not _font_has_required_chars(font_path, MERIDA_REQUIRED_FONT_CHARS):
         return None
@@ -244,13 +233,12 @@ def get_diagram_font_specs():
             if style in seen_styles:
                 continue
 
-            family_name, display_name = _read_font_names(font_path)
             raw_specs.append(
                 {
                     "style": style,
                     "font_path": font_path,
                     "font_filename": os.path.basename(font_path),
-                    "font_family": family_name or display_name,
+                    "font_family": _read_font_family(font_path),
                     "css_font_family": _embedded_font_family(font_path),
                     "display_name": _display_name_from_path(font_path),
                     "encoding": encoding,

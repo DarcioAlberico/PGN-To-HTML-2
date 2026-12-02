@@ -198,7 +198,7 @@ class FontDiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             copy = os.path.join(directory, "Merida.ttf")
             shutil.copyfile(os.path.join(FONTS_DIR, "ChessMerida.ttf"), copy)
-            with mock.patch.object(chess_diagrams, "_read_font_names", return_value=("Merida", "Merida")):
+            with mock.patch.object(chess_diagrams, "_read_font_family", return_value="Merida"):
                 self.assertEqual(chess_diagrams._detect_font_encoding(copy), "merida")
 
     def test_codepoint_outside_unicode_does_not_break_font_check(self):
