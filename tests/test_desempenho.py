@@ -73,21 +73,18 @@ EDITOR_LIMIT_SECONDS = 0.6  # M25: era 1,5 s com o realce de sintaxe em 10 mil p
 @unittest.skipUnless(os.environ.get("PGN_TESTES_LENTOS"), "defina PGN_TESTES_LENTOS=1 para rodar")
 class WindowLoadPerformanceTests(unittest.TestCase):
     def test_ten_thousand_games_reach_the_editor_quickly(self):
-        from unittest import mock
-
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        import pgn_qt_window
+        import conftest
 
         result = app.convert_pgn("".join(TEN_THOUSAND.format(n=i) for i in range(10000)), output_dir=SCRATCH_DIR)
         html = app.gerar_html_final(result.blocks, summaries=result.summaries)
-        with mock.patch.object(pgn_qt_window.App, "save_user_settings"):
-            window = pgn_qt_window.App(app)
+        window = conftest.shared_window()
         try:
             started = time.perf_counter()
             window.set_html_text(html)
             elapsed = time.perf_counter() - started
         finally:
-            window.close_session()
+            window.set_html_text("")
+            conftest.reset_window(window)
         line = f"{datetime.datetime.now():%Y-%m-%d %H:%M} set_html_text 10000 partidas ({len(html) / 1e6:.1f} MB): {elapsed:.2f} s"
         print("\n" + line)
         with open(LOG_PATH, "a", encoding="utf-8") as file_obj:

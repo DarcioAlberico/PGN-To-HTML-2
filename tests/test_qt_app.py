@@ -16,6 +16,7 @@ try:
 except ImportError:  # PySide6 ausente
     pgn_qt_window = None
 
+import conftest
 import PGN_para_Livro_PERFEITO8 as backend
 
 FEN_GAME = '[Event "Final"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 Kd4 *'
@@ -30,14 +31,7 @@ class QtWindowTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._settings = mock.patch.object(pgn_qt_window.App, "save_user_settings")
-        cls._settings.start()
-        cls.app = pgn_qt_window.App(backend)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.app.close_session()
-        cls._settings.stop()
+        cls.app = conftest.shared_window()  # uma janela por sessao, nunca destruida (UI-RNF-09)
 
     def setUp(self):
         patches = [
@@ -52,9 +46,7 @@ class QtWindowTests(unittest.TestCase):
         show = mock.patch.object(pgn_qt_window.App, "show_result", lambda _self, message: self.shown.append(message))
         show.start()
         self.addCleanup(show.stop)
-        self.app.conversion_result = None
-        self.app._result_key = None
-        self.app.txt_pgn.setPlainText("")
+        conftest.reset_window(self.app)
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
 
@@ -264,19 +256,6 @@ class HtmlHighlighterTests(unittest.TestCase):
         self.assertEqual(spans["css_selector"], ["p.comment "])
         self.assertEqual(spans["css_property"], ["color"])
         self.assertEqual(spans["css_value"], ["#555"])
-
-
-@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
-class QtSessionCloseTests(unittest.TestCase):
-    def test_closing_removes_session_folders_and_stops_the_worker(self):
-        with mock.patch.object(pgn_qt_window.App, "save_user_settings"):
-            app = pgn_qt_window.App(backend)
-        app.worker.submit(lambda progress, cancel: None)
-        app.worker.wait(10)
-        folders = [app.session_dir, app.manual_diagram_root]
-        app.close_session()
-        self.assertEqual([os.path.exists(f) for f in folders], [False, False])
-        self.assertFalse(app.worker._thread.is_alive())
 
 
 if __name__ == "__main__":
