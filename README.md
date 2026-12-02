@@ -178,4 +178,4 @@ Fora do pacote: `packaging/` (spec do PyInstaller e pontos de entrada do execut�
 ## Observações
 
 - A pasta `PGN/` é tratada como dados locais e não vai para o Git. Saídas (DOCX, EPUB, PDF, diagramas, `dist/`, `build/`) também ficam fora.
-- O repositório ainda não tem arquivo de licença.
+- **Licença:** o código está sob a licença MIT ([LICENSE](LICENSE)). As bibliotecas e as fontes de xadrez têm licenças próprias, listadas em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). O executável contém python-chess (GPL-3.0) e EbookLib (AGPL-3.0), e quem o distribuir precisa cumprir essas licenças. A licença das fontes de xadrez ainda não foi confirmada.
