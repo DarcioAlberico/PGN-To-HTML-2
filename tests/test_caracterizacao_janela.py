@@ -106,6 +106,10 @@ class WindowCase(unittest.TestCase):
         mock.patch.object(w.html_view, "page", return_value=self.page).start()
         self.addCleanup(mock.patch.stopall)
         conftest.reset_window(w)
+        # G2 (2.3): a previa fica ao lado da fonte; estes testes fixam o comportamento
+        # com a previa escondida, que agora e o modo de tela estreita (previa em aba).
+        w.set_preview_placement("tab")
+        w.left_tabs.setCurrentIndex(0)
         self.saved_last_dir = w.last_dir
         self.addCleanup(self.restore_window)  # roda antes de stopall (LIFO)
         self.folder = tempfile.TemporaryDirectory()
@@ -123,7 +127,6 @@ class WindowCase(unittest.TestCase):
         w.selected_game_indexes = None
         w.set_html_text("")
         w.set_css_text(w.build_selected_preset_css())
-        w.css_user_modified = False
         w.txt_html.setExtraSelections([])
         w.html_viewer_timer.stop()
         w.css_apply_timer.stop()
@@ -315,7 +318,7 @@ class PreviewEditorSyncTests(WindowCase):
         self.assertFalse(w.html_viewer_dirty)
         self.assertRegex(
             w.viewer_status.text(),
-            rf"^Preview parcial atualizado em {TIME_RE} \| use 'Documento completo' para carregar tudo$",
+            rf"^Preview parcial atualizado em {TIME_RE} \| só a seção atual \(documento grande\)$",
         )
         w.viewer_last_mode = "completo"
         w.pending_scroll_line = None
@@ -629,12 +632,12 @@ class PartialPreviewTests(WindowCase):
         w.update_viewer_pending_status()
         self.assertEqual(w.viewer_status.text(), "Preview pendente...")
         w.auto_viewer_checkbox.setChecked(False)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Auto desligado; use 'Atualizar Viewer'.")
+        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
         self.load_book(LARGE_PGN)
         w.update_viewer_pending_status()
         self.assertEqual(
             w.viewer_status.text(),
-            "Preview pendente. HTML grande: 'Atualizar Viewer' carrega a secao atual; 'Documento completo' carrega tudo.",
+            "Preview pendente. Documento grande: 'Atualizar' carrega a seção atual; 'Carregar o documento inteiro', tudo.",
         )
 
     def test_auto_toggle_stops_or_reschedules_the_viewer(self):
@@ -644,7 +647,7 @@ class PartialPreviewTests(WindowCase):
         w.html_viewer_timer.start(10_000)
         w.auto_viewer_checkbox.setChecked(False)
         self.assertFalse(w.html_viewer_timer.isActive())
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Auto desligado; use 'Atualizar Viewer'.")
+        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
         w.html_viewer_dirty = True
         w.auto_viewer_checkbox.setChecked(True)
         self.assertTrue(w.html_viewer_timer.isActive())
@@ -685,10 +688,10 @@ class PartialPreviewTests(WindowCase):
         labels = [(w.game_nav_combo.itemText(i), w.game_nav_combo.itemData(i)) for i in range(w.game_nav_combo.count())]
         self.assertEqual(labels, [
             ("Todas", ""),
-            ("1. Ana - Bia [C20]", "game-1"),
-            ("2. Caio - Ana [D02]", "game-2"),
-            ("3. Eva - Fabio [C45]", "game-3"),
-            ("4. Gil - Hugo [A00]", "game-4"),
+            ("1. Ana – Bia [C20]", "game-1"),
+            ("2. Caio – Ana [D02]", "game-2"),
+            ("3. Eva – Fabio [C45]", "game-3"),
+            ("4. Gil – Hugo [A00]", "game-4"),
         ])
         w.game_nav_combo.setCurrentIndex(3)
         w.populate_game_navigation(result.summaries[1:])
@@ -760,13 +763,14 @@ class ThemeAndCssTests(WindowCase):
         self.select_preset("modern")
         css = w.backend.load_css_preset("modern", diagram_style="classic")
         self.assertEqual(w.txt_css.toPlainText(), css)
-        self.assertTrue(w.css_user_modified)
-        # O CSS entra pelo formatador do editor: linhas em branco seguidas viram uma so.
-        self.assertEqual(w.txt_html.toPlainText(), w.format_html_for_editor(w.merge_css_into_html(source, css)))
+        self.assertFalse(w.css_edited())  # G1: tema escolhido nao e CSS editado
+        # G1 (1.6): so o bloco <style> e trocado, sem passar o documento inteiro pelo
+        # formatador (que apagava o desfazer).
+        self.assertEqual(w.txt_html.toPlainText(), w.merge_css_into_html(source, css))
         self.assertIn("/* Tema */", w.txt_html.toPlainText())
         self.assertNotIn("velho{}", w.txt_html.toPlainText())
         self.select_preset("classic")
-        self.assertFalse(w.css_user_modified)  # classico conta como "nao modificado"
+        self.assertFalse(w.css_edited())
 
     def test_diagram_style_change_updates_css_unless_user_edited_it(self):
         w = self.window
@@ -775,15 +779,15 @@ class ThemeAndCssTests(WindowCase):
         self.assertEqual(w.txt_css.toPlainText(),
                          w.backend.load_css_preset("classic", diagram_style="font:chessmerida.ttf"))
         self.assertIn("@font-face", w.txt_css.toPlainText())
-        w.set_css_text("meu{}")
-        w.css_user_modified = True
+        w.txt_css.setPlainText("meu{}")  # edicao do usuario
         combo.setCurrentIndex(combo.findData("classic"))
         self.assertEqual(w.txt_css.toPlainText(), "meu{}")
+        w.set_css_text(w.build_selected_preset_css())
         self.select_preset("modern")
         combo.setCurrentIndex(combo.findData("font:chessleipzig.ttf"))
-        # caracterizacao: comportamento atual: depois de escolher um tema nao classico,
-        # trocar o estilo de diagrama nao atualiza mais o CSS (css_user_modified fica True).
-        self.assertNotIn("ChessLeipzig", w.txt_css.toPlainText())
+        # G1 (UI-RF-06): tema nao classico deixou de contar como CSS editado; trocar o
+        # estilo de diagrama atualiza o CSS (antes ficava preso no anterior).
+        self.assertIn("ChessLeipzig", w.txt_css.toPlainText())
 
     def test_effective_diagram_style_prefers_the_conversion(self):
         w = self.window
@@ -827,13 +831,12 @@ class ThemeAndCssTests(WindowCase):
     def test_typing_css_marks_it_modified_and_debounces(self):
         w = self.window
         w.txt_css.setPlainText("c{}")
-        self.assertTrue(w.css_user_modified)
+        self.assertTrue(w.css_edited())
         self.assertTrue(w.css_apply_timer.isActive())
         self.assertEqual(w.css_apply_timer.interval(), 300)
         w.css_apply_timer.stop()
-        w.css_user_modified = False
         w.set_css_text("d{}")  # texto vindo do programa nao conta como edicao
-        self.assertFalse(w.css_user_modified)
+        self.assertFalse(w.css_edited())
         self.assertFalse(w.css_apply_timer.isActive())
 
     def test_load_css_file_replaces_css_and_applies_it(self):
@@ -846,7 +849,7 @@ class ThemeAndCssTests(WindowCase):
             w.load_css_file()
         self.assertEqual(dialog.call_args[0][1:], ("Carregar CSS", self.saved_last_dir, "CSS (*.css);;Todos (*.*)"))
         self.assertEqual(w.txt_css.toPlainText(), "p { color: red; }")
-        self.assertTrue(w.css_user_modified)
+        self.assertTrue(w.css_edited())
         self.assertIn("<style>p { color: red; }</style>", w.txt_html.toPlainText())
         self.assertEqual(w.status_lbl.text(), "CSS carregado: tema.css")
         self.assertEqual(os.path.normcase(w.last_dir), os.path.normcase(self.folder.name))
@@ -897,7 +900,7 @@ class ThemeAndCssTests(WindowCase):
             w.save_css_file()
         dialog.assert_not_called()
         self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Aviso", "Não há CSS para salvar."))
+        self.assertEqual(self.warning.call_args[0][1:], ("Sem CSS", "Não há CSS para salvar."))
         bad = os.path.join(self.folder.name, "nao_existe", "x.css")
         w.set_css_text("z{}")
         with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")):
@@ -936,7 +939,8 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(after[-(len(before) - offset):], before[offset:])
         snippet = after[offset:len(after) - (len(before) - offset)]
         self.assertTrue(snippet.startswith('\n\n<div class="diagram"><img src="Diagrams/diagram_'))
-        self.assertIn(f'alt="Diagrama, posição FEN {fen}"></div>', snippet)
+        # G5 (5.6): sem o FEN no alt; o FEN vai em data-fen.
+        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"></div>', snippet)
         self.assertIn('class="lichess-btn"', snippet)
         self.assertIn(fen.replace(" ", "_"), snippet)
         self.assertTrue(snippet.endswith("\n"))
@@ -975,7 +979,7 @@ class DiagramAtCursorTests(WindowCase):
         w = self.window
         w.gerar_diagrama_no_html()
         self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Processe o PGN antes de gerar um diagrama."))
+        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Gere o livro antes de inserir um diagrama."))
 
     def test_diagram_outside_a_game_reports_the_error_and_changes_nothing(self):
         w = self.window
@@ -989,11 +993,8 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(w.txt_html.toPlainText(), before)
         self.assertEqual(w.status_lbl.text(), "antes")
 
-    # A27: inserir um diagrama logo depois de clicar na previa SUBSTITUI a linha selecionada:
-    # highlight_html_line seleciona a linha inteira (KeepAnchor) e insertText troca a selecao.
-    # Correto (UI-RF-06): inserir diagrama nunca substitui selecao; o cursor vai para o fim
-    # da linha selecionada antes de inserir.
-    @unittest.expectedFailure
+    # A27 (corrigido no G1, 1.6): antes, inserir um diagrama logo depois de clicar na previa
+    # SUBSTITUIA a linha selecionada. Agora o cursor vai para o fim da selecao.
     def test_diagram_after_preview_click_keeps_the_selected_line(self):
         w = self.window
         self.load_book(self.pgn)
@@ -1028,7 +1029,7 @@ class ValidationAndCacheTests(WindowCase):
             "Erro na partida 1 (A - B | ?): illegal san: 'Bh6' in "
             "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
         ))
-        self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro(s), 0 aviso(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro, 0 avisos.")
 
     def test_missing_tags_are_reported_as_warnings(self):
         self.validate("1. e4 e5 *")
@@ -1036,14 +1037,14 @@ class ValidationAndCacheTests(WindowCase):
             "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: White.\n"
             "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: Black."
         ))
-        self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erro(s), 2 aviso(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erros, 2 avisos.")
 
     def test_empty_text_asks_for_a_pgn(self):
         for text in ("", "  \n "):
             self.warning.reset_mock()
             self.window.status_lbl.setText("antes")
             self.validate(text)
-            self.assertEqual(self.warning.call_args[0][1:], ("Aviso", "Cole ou abra um arquivo PGN primeiro!"))
+            self.assertEqual(self.warning.call_args[0][1:], ("Sem PGN", "Abra ou cole um PGN primeiro."))
             self.assertEqual(self.window.status_lbl.text(), "antes")
 
     def test_clear_cache_removes_only_cached_diagrams_of_the_session(self):
@@ -1141,7 +1142,7 @@ class GameSelectionDialogTests(WindowCase):
         self.assertEqual(tables["filtered"], [1, 2])
         self.assertEqual(tables["after"], [(1, True), (2, False), (3, True), (4, True)])
         self.assertEqual(self.window.selected_game_indexes, [1, 3, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 3/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 3 de 4 partidas.")
 
     def test_eco_filter_and_clear_visible(self):
         visible = {}
@@ -1154,7 +1155,7 @@ class GameSelectionDialogTests(WindowCase):
         self.run_dialog(interact)
         self.assertEqual(visible["eco"], [1, 3])
         self.assertEqual(self.window.selected_game_indexes, [2, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 2/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 2 de 4 partidas.")
 
     def test_result_filter_is_exact_and_check_visible_adds_back(self):
         visible = {}
@@ -1193,14 +1194,14 @@ class GameSelectionDialogTests(WindowCase):
         seen = self.run_dialog(interact)
         self.assertEqual([row[1] for row in seen["initial"]], [False, True, False, False])
         self.assertIsNone(self.window.selected_game_indexes)
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: todas as 4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: todas as 4 partidas.")
 
     def test_selecting_no_game_gives_an_empty_list(self):
         self.run_dialog(lambda ui: ui["buttons"]["Desmarcar todas"].click())
         # caracterizacao: comportamento atual: nenhuma marcada vira [] (nao None); a conversao
         # depois avisa "Nenhuma partida foi selecionada para conversão.".
         self.assertEqual(self.window.selected_game_indexes, [])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 0/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 0 de 4 partidas.")
 
     def test_cancel_keeps_the_previous_selection(self):
         self.window.selected_game_indexes = [1, 3]
@@ -1217,7 +1218,7 @@ class GameSelectionDialogTests(WindowCase):
             self.window.selecionar_partidas()
         exec_.assert_not_called()
         self.assertEqual([c[0][1:] for c in self.warning.call_args_list], [
-            ("Aviso", "Cole ou abra um arquivo PGN primeiro!"),
+            ("Sem PGN", "Abra ou cole um PGN primeiro."),
             ("Selecionar Partidas", "Nenhuma partida PGN foi encontrada."),
         ])
 

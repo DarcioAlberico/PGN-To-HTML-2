@@ -84,3 +84,33 @@ def reset_window(window):
     window.book_author_edit.setText("")
     window.book_footer_edit.setText("")
     window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)
+    # Estado de edicao (G1, UI-RF-06): nada editado, tema classico, sem arquivo.
+    window._cancel_requested = False
+    window.set_preview_placement("side")
+    window.book_panel.show()
+    window.toolbar_show_panel.setVisible(False)
+    window._panel_forced = False
+    window.last_export_path = None
+    window.open_folder_button.hide()
+    window.current_pgn_path = None
+    window._css_exported = None
+    window.txt_pgn.document().setModified(False)
+    for combo, index in ((window.css_preset_combo, 0), (window.diagram_style_combo, 0),
+                         (window.exercise_mode_combo, 0), (window.viewer_mode_combo, 0),
+                         (window.viewer_zoom_combo, 1)):
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+    window.auto_viewer_checkbox.setChecked(True)
+    window.html_view.setZoomFactor(1.0)
+    window._css_preset_index = 0
+    window.comments_combo.blockSignals(True)
+    window.comments_combo.setCurrentIndex(0)
+    window.comments_combo.blockSignals(False)
+    window._comments_index = 0
+    window.set_css_text(window.build_selected_preset_css())
+    window.suspend_html_modified = True
+    window.txt_html.setPlainText("")
+    window.txt_html.document().setModified(False)
+    window.suspend_html_modified = False
+    window.update_title()

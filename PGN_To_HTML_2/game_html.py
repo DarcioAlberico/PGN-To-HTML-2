@@ -211,9 +211,8 @@ def variation_items(line):
 
 
 def side_to_move_caption(fen):
-    """Legenda do diagrama: quem joga, pelo segundo campo da FEN."""
-    fields = (fen or "").split()
-    return "Pretas jogam" if len(fields) > 1 and fields[1] == "b" else "Brancas jogam"
+    """Legenda do diagrama: quem joga, xeque, xeque-mate ou afogamento."""
+    return chess_diagrams.position_caption(fen)
 
 
 def _move_token(move, needs_number):
@@ -313,14 +312,16 @@ class GameRenderer:
     def _render_position_blocks(self, move, next_move):
         if move.wants_diagram:
             self._append_diagram(
-                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}"
+                move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}",
+                move=_move_token(move, True),
             )
         if move.exercise_question is not None:
-            self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "")
+            self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "",
+                                  move=_move_token(move, True))
 
     # ------------------------------------------------------------ diagramas e exercícios
 
-    def _figure(self, fen, base_name, warning_label):
+    def _figure(self, fen, base_name, warning_label, move=None):
         try:
             result = chess_diagrams.render_diagram_html(
                 fen,
@@ -330,6 +331,7 @@ class GameRenderer:
                 style=self.diagram_style,
                 web_root=self._output_dir,
                 caption=side_to_move_caption(fen),
+                move=move,
             )
         except Exception as exc:
             self._out.warnings.append(f"Partida {self._idx}: não foi possível gerar {warning_label} ({exc}).")
@@ -339,19 +341,20 @@ class GameRenderer:
             self._out.diagram_assets.append(
                 DiagramAsset(fen=fen, svg_path=asset["svg_path"], png_path=asset["png_path"], web_path=asset["web_path"])
             )
-            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"], caption=side_to_move_caption(fen)), True
+            return Figure(fen=fen, html=result["html"], png_path=asset["png_path"], caption=side_to_move_caption(fen),
+                          move=move), True
         text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style)
-        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen)), True
+        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen), move=move), True
 
-    def _append_diagram(self, fen, base_name, warning_label):
-        figure, ok = self._figure(fen, base_name, warning_label)
+    def _append_diagram(self, fen, base_name, warning_label, move=None):
+        figure, ok = self._figure(fen, base_name, warning_label, move)
         self._elements.append(figure)
         if ok:
             self._elements.append(AnalysisLinks(fen))
 
-    def _append_exercise(self, fen, question, solution):
+    def _append_exercise(self, fen, question, solution, move=None):
         number = len(self._out.exercises) + 1
-        figure, _ok = self._figure(fen, f"exercise_partida_{self._idx}", f"o diagrama do exercicio {number}")
+        figure, _ok = self._figure(fen, f"exercise_partida_{self._idx}", f"o diagrama do exercicio {number}", move)
         exercise = Exercise(
             game_index=self._idx,
             number=number,

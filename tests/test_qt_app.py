@@ -74,7 +74,7 @@ class QtWindowTests(unittest.TestCase):
         self.finish()
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
         self.assertFalse(self.app.cancel_button.isEnabled())
-        self.assertEqual(self.app.status_lbl.text(), "Pronto: 1 partida(s).")
+        self.assertEqual(self.app.status_lbl.text(), "Livro gerado: 1 partida.")
         self.assertIn("Kd2", self.app.get_current_html_text())
         self.assertEqual([m.title for m in self.shown], ["Sucesso"])
 

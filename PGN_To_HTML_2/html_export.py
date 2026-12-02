@@ -7,10 +7,13 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, theme_presets
+    from .game_html import format_pgn_date
     from .models import BookInfo
 except ImportError:
     import chess_diagrams
+    import theme_presets
+    from game_html import format_pgn_date
     from models import BookInfo
 
 
@@ -66,7 +69,8 @@ body {
     background: #fbf7ef;
     color: #222;
     line-height: 1.75;
-    font-size: 18px;
+    font-size: 112.5%; /* 18px com o tamanho padrao; segue o tamanho escolhido pelo leitor */
+    hyphens: auto;
 }
 
 /* Cabeçalho */
@@ -154,7 +158,7 @@ footer p {
     text-decoration: none;
     color: white;
     border-radius: 4px;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: bold;
     font-family: sans-serif;
     box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
@@ -249,13 +253,7 @@ def _find_style_path(filename):
 
 @lru_cache(maxsize=None)
 def _load_preset_override(preset):
-    preset_key = normalize_css_preset(preset)
-    filenames = STYLE_PRESETS[preset_key][1]
-    if not filenames:
-        return ""
-    if isinstance(filenames, str):
-        filenames = (filenames,)
-
+    filenames = theme_presets.preset_files(*theme_presets.split_preset(normalize_css_preset(preset)))
     css_parts = []
     for filename in filenames:
         style_path = _find_style_path(filename)
@@ -318,7 +316,7 @@ def normalize_css_preset(preset):
         "tático-sem-fundo": "tactics-plain",
     }
     normalized = aliases.get(preset_key, preset_key)
-    if normalized not in STYLE_PRESETS:
+    if not theme_presets.is_preset(normalized):
         raise ValueError(f"Tema CSS desconhecido: {preset}")
     return normalized
 
@@ -388,12 +386,22 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # linha longa (texto original de partida invalida) alarga a pagina no celular,
 # e no PDF o titulo de um exercicio fica no pe de uma pagina e o diagrama na outra.
 # Na impressao, os botoes Lichess/Chess.com nao servem (decisao do usuario).
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout */"
+# v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
+# antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v2 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chess-merida-diagram { white-space: pre; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
 @media print { .analysis-links { display: none; } }
+@media (max-width: 600px) {
+    body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
+    p.mainline, p.comment, p.variant { text-align: left; }
+    p.comment, p.variant { margin-left: 12px; }
+}
 """
 
 
@@ -413,6 +421,20 @@ def _escape_html(value):
     return html.escape(value or "")
 
 
+def toc_meta_parts(summary):
+    """Evento, local, data legivel e resultado: o mesmo no sumario do HTML e do DOCX (5.2)."""
+    return [
+        part
+        for part in (
+            getattr(summary, "event", ""),
+            getattr(summary, "site", ""),
+            format_pgn_date(getattr(summary, "date", "")),
+            getattr(summary, "result", ""),
+        )
+        if part
+    ]
+
+
 def build_toc_html(summaries):
     summaries = [summary for summary in (summaries or []) if getattr(summary, "anchor", "")]
     if not summaries:
@@ -422,16 +444,7 @@ def build_toc_html(summaries):
     for summary in summaries:
         title = _escape_html(summary.title)
         anchor = _escape_html(summary.anchor)
-        meta_parts = [
-            part
-            for part in (
-                getattr(summary, "event", ""),
-                getattr(summary, "site", ""),
-                getattr(summary, "date", ""),
-                getattr(summary, "result", ""),
-            )
-            if part
-        ]
+        meta_parts = toc_meta_parts(summary)
         meta_html = (
             f' <span class="toc-meta">{" • ".join(_escape_html(part) for part in meta_parts)}</span>'
             if meta_parts

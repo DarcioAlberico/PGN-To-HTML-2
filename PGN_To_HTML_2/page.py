@@ -31,6 +31,7 @@ class Figure:
     png_path: Optional[str] = None
     text: Optional[str] = None
     caption: Optional[str] = None  # quem joga; ja incluida no html
+    move: Optional[str] = None  # lance que levou a posicao ("17. Rd8#"), para o texto alternativo
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,10 @@ def analysis_urls(fen):
     )
 
 
+# Texto so para leitor de tela: o nome visivel continua no nome do link (WCAG 2.5.3).
+_NEW_TAB = '<span class="sr-only"> (analisar esta posição, abre em nova aba)</span>'
+
+
 def _generate_analysis_links(fen):
     """Gera HTML dos botões de análise para uma FEN."""
     if not fen:
@@ -129,8 +134,8 @@ def _generate_analysis_links(fen):
     lichess_url, chesscom_url = analysis_urls(fen)
     return f'''
     <div class="analysis-links">
-        <a href="{lichess_url}" target="_blank" class="lichess-btn">Lichess</a>
-        <a href="{chesscom_url}" target="_blank" class="chesscom-btn">Chess.com</a>
+        <a href="{lichess_url}" target="_blank" rel="noopener noreferrer" class="lichess-btn">Lichess{_NEW_TAB}</a>
+        <a href="{chesscom_url}" target="_blank" rel="noopener noreferrer" class="chesscom-btn">Chess.com{_NEW_TAB}</a>
     </div>
     '''
 

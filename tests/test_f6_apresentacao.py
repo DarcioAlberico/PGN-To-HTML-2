@@ -87,9 +87,9 @@ class DiagramCaptionTests(unittest.TestCase):
         self.assertEqual(side_to_move_caption("8/8/8/4k3/8/8/4P3/4K3 b"), "Pretas jogam")
 
     def test_screen_reader_gets_the_position_and_who_moves(self):
-        # RNF-09: o texto alternativo diz a FEN e quem joga, nos dois estilos.
-        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-        label = f"Diagrama, posição FEN {fen}. Pretas jogam"
+        # RNF-09 e UI-RF-24: o texto alternativo diz o lance e quem joga, nos dois
+        # estilos; o FEN, que o leitor de tela soletraria, nao entra.
+        label = "Diagrama após 1. e4. Pretas jogam."
         classic = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=SCRATCH_DIR).blocks[0]
         self.assertIn(f'alt="{label}"', classic)
         merida = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida", output_dir=SCRATCH_DIR).blocks[0]
@@ -132,15 +132,14 @@ class DiagramCaptionTests(unittest.TestCase):
     @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
     def test_docx_picture_has_the_same_alt_text_as_the_html(self):
         # RNF-09 no DOCX: o texto alternativo (wp:docPr/@descr) e o mesmo do alt do HTML.
-        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "livro.docx")
             result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=directory)
             app.write_docx_file(path, result)
             shapes = app.Document(path).inline_shapes
             descriptions = [shape._inline.docPr.get("descr") for shape in shapes]
-        self.assertEqual(descriptions, [f"Diagrama, posição FEN {fen}. Pretas jogam"])
-        self.assertIn(f'alt="Diagrama, posição FEN {fen}. Pretas jogam"', result.blocks[0])
+        self.assertEqual(descriptions, ["Diagrama após 1. e4. Pretas jogam."])
+        self.assertIn('alt="Diagrama após 1. e4. Pretas jogam."', result.blocks[0])
 
 
 def paragraphs(block):

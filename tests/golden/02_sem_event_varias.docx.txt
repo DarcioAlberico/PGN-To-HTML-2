@@ -1,7 +1,7 @@
 [align=1 negrito] Sumário
-[] 1. Ana - Bia
-[] 2. Caio - Duda
-[] 3. Eva - Fabio
+[] 1. Ana – Bia
+[] 2. Caio – Duda
+[] 3. Eva – Fabio
 []
 [align=1 negrito] (1) Ana – Bia
 [] 1. e4 e5
