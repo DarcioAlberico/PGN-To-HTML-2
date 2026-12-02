@@ -7,10 +7,11 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, theme_presets
     from .models import BookInfo
 except ImportError:
     import chess_diagrams
+    import theme_presets
     from models import BookInfo
 
 
@@ -249,13 +250,7 @@ def _find_style_path(filename):
 
 @lru_cache(maxsize=None)
 def _load_preset_override(preset):
-    preset_key = normalize_css_preset(preset)
-    filenames = STYLE_PRESETS[preset_key][1]
-    if not filenames:
-        return ""
-    if isinstance(filenames, str):
-        filenames = (filenames,)
-
+    filenames = theme_presets.preset_files(*theme_presets.split_preset(normalize_css_preset(preset)))
     css_parts = []
     for filename in filenames:
         style_path = _find_style_path(filename)
@@ -318,7 +313,7 @@ def normalize_css_preset(preset):
         "tático-sem-fundo": "tactics-plain",
     }
     normalized = aliases.get(preset_key, preset_key)
-    if normalized not in STYLE_PRESETS:
+    if not theme_presets.is_preset(normalized):
         raise ValueError(f"Tema CSS desconhecido: {preset}")
     return normalized
 

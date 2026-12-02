@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+"""Tema x estilo de comentarios (Interface Grafica 1.8, UI-RF-11, R4-01).
+
+As 20 chaves antigas de STYLE_PRESETS viram um par (tema, comentarios) e
+precisam gerar exatamente os mesmos arquivos CSS de antes; as 10
+combinacoes que nao existiam passam a carregar tambem.
+"""
+import unittest
+
+import html_export
+import theme_presets
+
+
+class ThemePresetTests(unittest.TestCase):
+    def test_20_chaves_antigas_geram_os_mesmos_arquivos(self):
+        self.assertEqual(len(html_export.STYLE_PRESETS), 20)
+        for key, (_label, files) in html_export.STYLE_PRESETS.items():
+            declared = () if not files else ((files,) if isinstance(files, str) else tuple(files))
+            with self.subTest(key=key):
+                self.assertEqual(theme_presets.preset_files(*theme_presets.split_preset(key)), declared)
+
+    def test_ida_e_volta_entre_chave_e_par(self):
+        for theme, _ in theme_presets.THEMES:
+            for comments, _ in theme_presets.COMMENT_STYLES:
+                key = theme_presets.join_preset(theme, comments)
+                self.assertEqual(theme_presets.split_preset(key), (theme, comments))
+
+    def test_chaves_antigas_mantem_o_nome(self):
+        self.assertEqual(theme_presets.join_preset("magazine", "flat"), "magazine-flat-comments")
+        self.assertEqual(theme_presets.join_preset("modern", "plain"), "modern-plain")
+        self.assertEqual(theme_presets.join_preset("classic", "boxed"), "classic")
+
+    def test_dez_temas_e_tres_estilos(self):
+        self.assertEqual(len(theme_presets.THEMES), 10)
+        self.assertEqual([key for key, _ in theme_presets.COMMENT_STYLES], ["boxed", "flat", "plain"])
+
+    def test_chave_desconhecida_e_erro(self):
+        with self.assertRaises(ValueError):
+            theme_presets.split_preset("inexistente")
+        with self.assertRaises(ValueError):
+            theme_presets.join_preset("classic", "sem-estilo")
+
+    def test_as_30_combinacoes_carregam(self):
+        for theme, _ in theme_presets.THEMES:
+            for comments, _ in theme_presets.COMMENT_STYLES:
+                key = theme_presets.join_preset(theme, comments)
+                with self.subTest(key=key):
+                    css = html_export.load_css_preset(key)
+                    self.assertIn("p.mainline", css)
+                    if comments == "flat":
+                        self.assertIn("padding: 0;", css)
+                    if comments == "plain":
+                        self.assertIn("background: transparent;", css)
+
+    def test_combinacao_nova_e_a_soma_dos_dois_arquivos(self):
+        css = html_export.load_css_preset("classic-flat-comments")
+        self.assertIn("padding: 0;", css)
+        self.assertEqual(theme_presets.preset_files("classic", "flat"), ("comments-flat.css",))
+
+
+if __name__ == "__main__":
+    unittest.main()
