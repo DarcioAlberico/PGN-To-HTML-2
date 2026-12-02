@@ -318,6 +318,21 @@ class PrintedBookTests(unittest.TestCase):
         title_page = next(i for i, text in enumerate(pages) if "Exercício 1" in text)
         self.assertIn("Como defender?", pages[title_page])
 
+    def test_analysis_buttons_are_left_out_of_the_printed_page(self):
+        # Decisao do usuario: os botoes Lichess/Chess.com nao servem no papel.
+        import fitz
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn('[Event "P"]\n\n1. e4 {#diagram Centro} e5 *', output_dir=directory)
+            pdf_path = os.path.join(directory, "livro.pdf")
+            app.write_pdf_file(pdf_path, result)
+            with fitz.open(pdf_path) as document:
+                text = " ".join(page.get_text() for page in document)
+        self.assertIn("analysis-links", result.blocks[0])  # na tela continuam
+        self.assertIn("Centro", text)
+        self.assertNotIn("Lichess", text)
+        self.assertNotIn("Chess.com", text)
+
     def test_printing_in_this_process_writes_the_book(self):
         # O processo filho de render_pdf_with_qt roda esta mesma funcao; aqui
         # ela roda no processo do teste, na thread principal.

@@ -95,7 +95,7 @@ O exercício usa a posição depois do lance comentado; o lance seguinte da linh
 
 ## Exportação PDF
 
-O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
+O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
 
 ## Temas CSS
 

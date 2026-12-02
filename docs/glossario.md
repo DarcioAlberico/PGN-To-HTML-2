@@ -31,7 +31,7 @@ Os termos do domínio, com o nome que têm no código. A [especificação](engen
 | **Exercício** | `page.Exercise` | Diagrama, pergunta e solução (o lance seguinte da linha principal). Modos: `book`, `exercises`, `both` |
 | **Links de análise** | `page.AnalysisLinks` | Botões Lichess e Chess.com com a posição do diagrama |
 | **Tema** | `PGN_To_HTML_2/styles/*.css` | Aparência do livro, aplicada sobre o CSS base. São 20 |
-| **Regras de layout** | `html_export.LAYOUT_GUARD_CSS` | CSS que todo tema recebe: `<pre>` quebra linha, imagem não passa da tela, exercício não se parte entre páginas |
+| **Regras de layout** | `html_export.LAYOUT_GUARD_CSS` | CSS que todo tema recebe: `<pre>` quebra linha, imagem não passa da tela, exercício não se parte entre páginas, e os links de análise não saem na impressão |
 
 ## O programa
 
