@@ -114,3 +114,34 @@ def shortcut_rows():
         for action in ACTIONS
         if action.shortcuts
     ]
+
+
+# ---------------------------------------------------------------- previa desatualizada (2.3, UI-RF-12)
+
+# Entradas que so valem na proxima geracao: chave -> nome no aviso, na ordem do aviso.
+STALE_LABELS = (
+    ("pgn", "PGN"),
+    ("games", "partidas"),
+    ("book_title", "título"),
+    ("book_author", "autor"),
+    ("book_footer", "rodapé"),
+    ("diagram_style", "diagramas"),
+    ("content", "conteúdo"),
+    ("inline_comment_max", "comentário curto"),
+    ("engine", "análise com motor"),
+)
+
+
+def stale_reasons(current, generated):
+    """O que mudou desde a ultima geracao ([] sem geracao ou sem mudanca)."""
+    if not generated:
+        return []
+    return [label for key, label in STALE_LABELS if current.get(key) != generated.get(key)]
+
+
+def stale_sentence(reasons):
+    if not reasons:
+        return ""
+    names = reasons[0] if len(reasons) == 1 else ", ".join(reasons[:-1]) + " e " + reasons[-1]
+    verb = "mudou" if len(reasons) == 1 else "mudaram"
+    return f"Prévia desatualizada: {names} {verb}."

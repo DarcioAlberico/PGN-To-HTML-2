@@ -533,6 +533,46 @@ class EstruturaTests(unittest.TestCase):
         self.app.populate_recent_menu()
         self.assertFalse(self.app.recent_menu.actions()[0].isEnabled())
 
+    # ------------------------------------------------------------ 2.3 estados da previa
+
+    def test_previa_vazia_gerando_e_desatualizada(self):
+        banner = self.app.preview_banner
+        self.assertFalse(banner.isHidden())
+        self.assertEqual(self.app.preview_banner_label.text(), "O livro aparece aqui depois de Gerar livro (F5).")
+        self.app.txt_pgn.setPlainText(GAME)
+        gate = threading.Event()
+        original = self.app.backend.convert_pgn
+
+        def slow(*args, **kwargs):
+            gate.wait(10)
+            return original(*args, **kwargs)
+
+        with mock.patch.object(self.app.backend, "convert_pgn", slow):
+            self.app.iniciar_processamento()
+            self.assertEqual(self.app.preview_banner_label.text(), "Gerando o livro…")
+            gate.set()
+            self.finish()
+        self.assertTrue(banner.isHidden())
+        self.app.book_title_edit.setText("Outro título")
+        self.app.book_title_edit.editingFinished.emit()
+        self.assertFalse(banner.isHidden())
+        self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título mudou.")
+        self.assertFalse(self.app.preview_banner_button.isHidden())
+        index = self.app.diagram_style_combo.findData("font:chessmerida.ttf")
+        self.app.diagram_style_combo.setCurrentIndex(index)
+        self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título e diagramas mudaram.")
+        self.app.preview_banner_button.click()
+        self.finish()
+        self.assertTrue(banner.isHidden())
+
+    def test_falha_da_previa_oferece_tentar_de_novo(self):
+        self.app.txt_pgn.setPlainText(GAME)
+        self.app.iniciar_processamento()
+        self.finish()
+        self.app.on_html_viewer_load_finished(False)
+        self.assertEqual(self.app.preview_banner_label.text(), "Não foi possível mostrar a prévia.")
+        self.assertEqual(self.app.preview_banner_button.text(), "Tentar de novo")
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

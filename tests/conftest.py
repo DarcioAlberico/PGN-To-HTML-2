@@ -113,4 +113,8 @@ def reset_window(window):
     window.txt_html.setPlainText("")
     window.txt_html.document().setModified(False)
     window.suspend_html_modified = False
+    window._generating = False
+    window._preview_failed = False
+    window._generated_inputs = None
     window.update_title()
+    window.update_preview_banner()

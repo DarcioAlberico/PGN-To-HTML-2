@@ -99,5 +99,32 @@ class MnemonicTests(unittest.TestCase):
         self.assertEqual(ui_actions.mnemonic("a&b"), "b")
 
 
+
+class StaleReasonsTests(unittest.TestCase):
+    """2.3 (UI-RF-12, R1-03): o que mudou desde a ultima geracao, em portugues."""
+
+    BASE = {"pgn": "1. e4 *", "book_title": "Livro", "book_author": "", "book_footer": "",
+            "diagram_style": "classic", "content": "book", "inline_comment_max": 120,
+            "engine": (False, "", 12), "games": None}
+
+    def test_nada_mudou(self):
+        self.assertEqual(ui_actions.stale_reasons(dict(self.BASE), dict(self.BASE)), [])
+
+    def test_sem_geracao_nao_ha_o_que_desatualizar(self):
+        self.assertEqual(ui_actions.stale_reasons(dict(self.BASE), None), [])
+
+    def test_lista_o_que_mudou_na_ordem_da_tabela(self):
+        current = dict(self.BASE, diagram_style="font:chessmerida.ttf", book_title="Outro", pgn="1. d4 *")
+        self.assertEqual(ui_actions.stale_reasons(current, self.BASE), ["PGN", "título", "diagramas"])
+
+    def test_frase(self):
+        self.assertEqual(ui_actions.stale_sentence(["título"]), "Prévia desatualizada: título mudou.")
+        self.assertEqual(ui_actions.stale_sentence(["título", "diagramas"]),
+                         "Prévia desatualizada: título e diagramas mudaram.")
+        self.assertEqual(ui_actions.stale_sentence(["PGN", "título", "diagramas"]),
+                         "Prévia desatualizada: PGN, título e diagramas mudaram.")
+        self.assertEqual(ui_actions.stale_sentence([]), "")
+
+
 if __name__ == "__main__":
     unittest.main()

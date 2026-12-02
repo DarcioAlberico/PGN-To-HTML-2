@@ -400,6 +400,10 @@ class App:
         }
         self.last_export_path = None
         self._busy_since = 0.0
+        self._generating = False
+        self._preview_failed = False
+        self._generated_inputs = None
+        self._banner_action = None
         self.user_settings = settings_schema.load(self.load_user_settings())
         self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
@@ -491,6 +495,13 @@ class App:
         self.window.drop_hook = self.open_dropped
         self.window.setAcceptDrops(True)
         self.apply_user_settings(self.user_settings)
+        for signal in (self.book_title_edit.editingFinished, self.book_author_edit.editingFinished,
+                       self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,
+                       self.diagram_style_combo.currentIndexChanged, self.exercise_mode_combo.currentIndexChanged,
+                       self.engine_enabled_checkbox.toggled, self.engine_path_edit.editingFinished,
+                       self.engine_depth_spin.valueChanged, self.txt_pgn.textChanged, self.txt_html.textChanged):
+            signal.connect(self.update_preview_banner)
+        self.update_preview_banner()
 
     def _build_actions(self):
         self.actions = {}
@@ -859,6 +870,20 @@ class App:
         self.full_viewer_button.hide()  # so com a previa parcial (UI-RF-12)
         status_row.addWidget(self.full_viewer_button)
         viewer_layout.addLayout(status_row)
+
+        # Faixa de estado da previa (2.3, UI-RF-12): vazia, gerando, desatualizada, falha.
+        self.preview_banner = QFrame()
+        self.preview_banner.setObjectName("preview_banner")
+        self.preview_banner.setFrameShape(QFrame.Shape.StyledPanel)
+        banner_layout = QHBoxLayout(self.preview_banner)
+        banner_layout.setContentsMargins(8, 4, 8, 4)
+        self.preview_banner_label = QLabel()
+        self.preview_banner_label.setWordWrap(True)
+        banner_layout.addWidget(self.preview_banner_label, 1)
+        self.preview_banner_button = QPushButton()
+        self.preview_banner_button.clicked.connect(lambda: self._banner_action() if self._banner_action else None)
+        banner_layout.addWidget(self.preview_banner_button)
+        viewer_layout.addWidget(self.preview_banner)
 
         self.html_view = ClickAwareWebEngineView(self.on_html_viewer_line_click)
         self.html_view.setAccessibleName("Prévia do livro")
@@ -1501,6 +1526,8 @@ class App:
             self.force_full_viewer_load = False
 
     def on_html_viewer_load_finished(self, ok):
+        self._preview_failed = not ok
+        self.update_preview_banner()
         if not ok:
             self.viewer_status.setText("Falha ao carregar o HTML no viewer.")
             return
@@ -1854,6 +1881,7 @@ class App:
         else:
             self.status_lbl.setText(f"Seleção: {chosen} de {plural(total, 'partida', 'partidas')}.")
         self.update_games_chip(total)
+        self.update_preview_banner()
 
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
@@ -1891,6 +1919,9 @@ class App:
         self.toolbar_cancel.setText("Cancelar")
         # Ociosa, a barra de progresso nao aparece (A06); sem contagem, indeterminada.
         self.progress_bar.setVisible(busy)
+        if not busy and getattr(self, "_generating", False):
+            self._generating = False  # falha da tarefa: a faixa nao fica presa em "Gerando"
+            self.update_preview_banner()
         if busy:
             self._busy_since = time.monotonic()
             self.progress_bar.setRange(0, 0)
@@ -1964,13 +1995,19 @@ class App:
             )
 
         status = "Gerando o livro… A prévia mostra a versão anterior." if self.txt_html.toPlainText().strip() else "Gerando o livro…"
-        self._start_job(status, convert, lambda result: self._on_processing_done(result, key))
+        inputs = self.generation_inputs()
+        if self._start_job(status, convert, lambda result: self._on_processing_done(result, key, inputs)):
+            self._generating = True
+            self.update_preview_banner()
 
-    def _on_processing_done(self, result, key):
+    def _on_processing_done(self, result, key, inputs=None):
+        self._generating = False
         if self._cancel_requested:
             self._cancel_requested = False
             self.status_lbl.setText("Geração cancelada. O livro anterior foi mantido.")
+            self.update_preview_banner()
             return
+        self._generated_inputs = inputs
         self.conversion_result = result
         self._result_key = key
         self.blocks = result.blocks
@@ -2386,6 +2423,49 @@ class App:
             return
         self.set_css_text(self.build_selected_preset_css())
         self.apply_css_changes()
+
+    # ------------------------------------------------------------ estados da previa (2.3)
+
+    def generation_inputs(self):
+        """O que entra na geracao e so vale na proxima (comparado por ui_actions.stale_reasons)."""
+        selection = self.selected_game_indexes
+        return {
+            "pgn": self.txt_pgn.toPlainText().strip(),
+            "games": tuple(selection) if selection is not None else None,
+            "book_title": self.get_book_title(),
+            "book_author": self.book_author_edit.text().strip(),
+            "book_footer": self.book_footer_edit.text().strip(),
+            "diagram_style": self.get_selected_diagram_style(),
+            "content": self.get_selected_exercise_mode(),
+            "inline_comment_max": self.inline_limit_spin.value(),
+            "engine": (self.engine_enabled_checkbox.isChecked(), self.engine_path_edit.text().strip(),
+                       self.engine_depth_spin.value()),
+        }
+
+    def _show_banner(self, text, button=None, action=None):
+        self.preview_banner_label.setText(text)
+        self.preview_banner_button.setVisible(button is not None)
+        self.preview_banner_button.setText(button or "")
+        self._banner_action = action
+        self.preview_banner.show()
+
+    def update_preview_banner(self, *_args):
+        """Uma faixa so, por prioridade: gerando > falha > desatualizada > vazia."""
+        if not hasattr(self, "preview_banner"):
+            return
+        has_book = bool(self.txt_html.toPlainText().strip())
+        reasons = ui_actions.stale_reasons(self.generation_inputs(), self._generated_inputs) if has_book else []
+        if self._generating:
+            self._show_banner("Gerando o livro… A prévia mostra a versão anterior." if has_book else "Gerando o livro…")
+        elif self._preview_failed and has_book:
+            self._show_banner("Não foi possível mostrar a prévia.", "Tentar de novo", self.refresh_html_viewer_now)
+        elif reasons:
+            self._show_banner(ui_actions.stale_sentence(reasons), "Gerar livro", self.on_generate)
+        elif not has_book:
+            self._show_banner("O livro aparece aqui depois de Gerar livro (F5).")
+        else:
+            self.preview_banner.hide()
+            self._banner_action = None
 
     # ------------------------------------------------------------ largura da janela (§4.2)
 
