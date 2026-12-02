@@ -135,6 +135,121 @@ class InstalledPackageTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.scripts, "pgn-to-html-gui.exe")))
 
 
+@unittest.skipUnless(os.environ.get("PGN_TESTES_EXE"), "defina PGN_TESTES_EXE=1 (gera o executavel, alguns minutos)")
+class ExecutableTests(unittest.TestCase):
+    """F8.3: o executável converte o corpus sem Python no ambiente.
+
+    PGN_EXE_DIR aponta para um executável já gerado (pasta PGN-To-HTML);
+    sem ela, o teste gera um com tools/build_exe.py numa pasta temporária.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls._folder = tempfile.TemporaryDirectory()
+        root = cls._folder.name
+        cls.app_dir = os.environ.get("PGN_EXE_DIR")
+        if not cls.app_dir:
+            sys.path.insert(0, os.path.join(REPO_DIR, "tools"))
+            import build_exe
+
+            cls.app_dir = build_exe.build(os.path.join(root, "dist"), os.path.join(root, "build"))
+        cls.work = os.path.join(root, "trabalho")
+        os.makedirs(cls.work)
+        windows = os.environ.get("SystemRoot", r"C:\Windows")
+        cls.env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON") and k.upper() != "PATH"}
+        cls.env["PATH"] = os.pathsep.join([os.path.join(windows, "System32"), windows])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._folder.cleanup()
+
+    def run_program(self, *args, timeout=300):
+        import subprocess
+
+        return subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True, timeout=timeout)
+
+    def test_console_program_converts_the_corpus_to_every_format(self):
+        import shutil
+
+        from docx import Document
+
+        cli = os.path.join(self.app_dir, "pgn-to-html-cli.exe")
+        corpus = os.path.join(REPO_DIR, "tests", "corpus")
+        import PGN_para_Livro_PERFEITO8 as app
+
+        text = "".join(app.read_pgn_file(os.path.join(corpus, n))[0] + "\n\n"  # o corpus tem um arquivo cp1252
+                       for n in sorted(os.listdir(corpus)) if n.endswith(".pgn"))
+        with open(os.path.join(self.work, "corpus.pgn"), "w", encoding="utf-8") as out:
+            out.write(text)
+        for name, style in (("livro.html", "merida"), ("livro.epub", "merida"), ("livro.docx", "classic"),
+                            ("livro.pdf", "classic")):
+            with self.subTest(saida=name):
+                result = self.run_program(cli, "corpus.pgn", "-o", name, "--style", style)
+                self.assertIn(result.returncode, (0, 2), result.stdout + result.stderr)  # 2: com avisos (partidas invalidas do corpus)
+                self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        self.assertGreater(len(Document(os.path.join(self.work, "livro.docx")).inline_shapes), 0)
+        shutil.rmtree(os.path.join(self.work, "Diagrams"), ignore_errors=True)
+
+    def test_window_program_starts_and_stays_open(self):
+        import subprocess
+        import time
+
+        env = dict(self.env, QT_QPA_PLATFORM="offscreen")
+        window = subprocess.Popen([os.path.join(self.app_dir, "PGN-To-HTML.exe")], cwd=self.work, env=env)
+        try:
+            time.sleep(10)
+            self.assertIsNone(window.poll(), "a janela fechou sozinha")
+        finally:
+            window.kill()
+            window.wait(30)
+
+
+class FrozenPrintingTests(unittest.TestCase):
+    """No executável não há .py nem Python: o filho da impressão é o próprio programa de console."""
+
+    def test_child_is_the_python_script_outside_the_executable(self):
+        import qt_pdf
+
+        with mock.patch.object(sys, "frozen", False, create=True):
+            self.assertEqual(qt_pdf.child_command("a.html", "a.pdf"),
+                             [sys.executable, os.path.abspath(qt_pdf.__file__), "a.html", "a.pdf"])
+
+    def test_child_is_the_console_program_inside_the_executable(self):
+        import qt_pdf
+
+        app_dir = os.path.join("C:", os.sep, "Programas", "PGN-To-HTML")
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "executable", os.path.join(app_dir, "PGN-To-HTML.exe")):
+            self.assertEqual(qt_pdf.child_command("a.html", "a.pdf"),
+                             [os.path.join(app_dir, "pgn-to-html-cli.exe"), "--imprimir-pdf", "a.html", "a.pdf"])
+
+    def test_launcher_prints_when_asked_and_runs_the_program_otherwise(self):
+        import qt_pdf
+
+        program = mock.Mock(return_value=0)
+        with mock.patch.object(qt_pdf, "print_html_to_pdf") as printer:
+            self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 0)
+            printer.assert_called_once_with("a.html", "a.pdf")
+            program.assert_not_called()
+            self.assertEqual(qt_pdf.dispatch(["exe", "livro.pgn"], program), 0)
+            program.assert_called_once_with()
+        with mock.patch.object(qt_pdf, "print_html_to_pdf", side_effect=RuntimeError("sem pagina")), \
+                mock.patch("sys.stderr") as stderr:
+            self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 1)
+        stderr.write.assert_any_call("sem pagina")
+
+    def test_child_never_opens_a_console_window(self):
+        import subprocess
+
+        import qt_pdf
+
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(qt_pdf.subprocess, "run", return_value=done) as run:
+            qt_pdf.render_pdf_with_qt("a.html", "a.pdf")
+        self.assertEqual(run.call_args.kwargs.get("creationflags"), getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 class ClassicPngTests(unittest.TestCase):
     """O PNG do diagrama clássico (usado no DOCX) sai sem Cairo, que é uma DLL nativa."""
 
