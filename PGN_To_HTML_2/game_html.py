@@ -210,11 +210,6 @@ def variation_items(line):
     return items
 
 
-def variation_text(line):
-    """HTML interno de uma variante (sem os parênteses externos)."""
-    return to_html(Variation(tuple(variation_items(line))))[len('<p class="variant">('):-len(")</p>")]
-
-
 def side_to_move_caption(fen):
     """Legenda do diagrama: quem joga, pelo segundo campo da FEN."""
     fields = (fen or "").split()
@@ -276,7 +271,7 @@ class GameRenderer:
         for position, move in enumerate(moves):
             if move.starting_comment:  # B14: comentario guardado antes do lance
                 needs_number = self._add_comment(buffer, move.starting_comment)
-            buffer.append(self._mainline_token(move, needs_number=needs_number or not buffer))
+            buffer.append(self._mainline_token(move, needs_number=needs_number))
             needs_number = False
             if move.comment:
                 needs_number = self._add_comment(buffer, move.comment)
