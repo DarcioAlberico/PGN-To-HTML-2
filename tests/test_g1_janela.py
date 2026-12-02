@@ -573,6 +573,49 @@ class EstruturaTests(unittest.TestCase):
         self.assertEqual(self.app.preview_banner_label.text(), "Não foi possível mostrar a prévia.")
         self.assertEqual(self.app.preview_banner_button.text(), "Tentar de novo")
 
+    # ------------------------------------------------------------ 2.2 painel do livro
+
+    def test_painel_e_dock_fechavel_e_fixo(self):
+        from PySide6.QtWidgets import QDockWidget
+        dock = self.app.book_panel
+        self.assertIsInstance(dock, QDockWidget)
+        self.assertEqual(dock.objectName(), "book_dock")
+        features = dock.features()
+        self.assertTrue(features & QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self.assertFalse(features & QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+        self.assertFalse(features & QDockWidget.DockWidgetFeature.DockWidgetMovable)
+
+    def test_secoes_recolhem_com_nome_e_resumo(self):
+        button, content = self.app.sections["Conteúdo e análise"]
+        self.assertTrue(button.isChecked())
+        self.assertEqual(button.accessibleName(), "Conteúdo e análise, aberta")
+        button.click()
+        self.assertTrue(content.isHidden())
+        self.assertEqual(button.accessibleName(), "Conteúdo e análise, recolhida")
+        self.assertIn("Partidas comentadas", button.text())
+        self.assertIn("motor desligado", button.text())
+        button.click()
+        self.assertFalse(content.isHidden())
+        self.assertEqual(button.text(), "Conteúdo e análise")
+
+    def test_secoes_recolhidas_sao_lembradas(self):
+        self.app.sections["Aparência"][0].click()
+        self.app.save_user_settings()
+        saved = settings_schema.load(self.app.load_user_settings())
+        self.assertEqual(saved["closed_sections"], ["Aparência"])
+        conftest.reset_window(self.app)
+        self.assertFalse(self.app.sections["Aparência"][1].isHidden())
+        self.app.apply_user_settings(saved)
+        self.assertTrue(self.app.sections["Aparência"][1].isHidden())
+
+    def test_fechar_o_dock_mostra_o_botao_e_nao_reabre_sozinho(self):
+        self.app.book_panel.close()
+        self.assertTrue(self.app.toolbar_show_panel.isVisible())
+        self.app.on_window_resized(1300)
+        self.assertTrue(self.app.book_panel.isHidden())  # o usuario fechou: largura nao reabre
+        self.app.toolbar_show_panel.trigger()
+        self.assertFalse(self.app.book_panel.isHidden())
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

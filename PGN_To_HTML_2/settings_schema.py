@@ -61,6 +61,7 @@ FIELDS = {
     "preview_auto": (True, _is_bool),
     "color_mode": ("system", _one_of("system", "light", "dark")),
     "recent_files": ([], lambda value: isinstance(value, list)),
+    "closed_sections": ([], lambda value: isinstance(value, list)),  # secoes recolhidas do painel
     "window_geometry": ("", _is_str),
     "window_state": ("", _is_str),
     "splitter_state": ("", _is_str),
@@ -99,6 +100,8 @@ def load(raw):
         if key in data and valid(data[key]):
             settings[key] = data[key]
     settings["recent_files"] = _clean_recent(settings["recent_files"])
+    settings["closed_sections"] = list(dict.fromkeys(
+        name for name in settings["closed_sections"] if isinstance(name, str) and name))
     return settings
 
 

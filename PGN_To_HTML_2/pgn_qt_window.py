@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDockWidget,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -294,6 +295,17 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
+class BookDock(QDockWidget):
+    """Dock do painel do livro: avisa quando o usuario o fecha (o X), para a largura nao o reabrir."""
+
+    closed_by_user = None
+
+    def closeEvent(self, event):
+        super().closeEvent(event)
+        if self.closed_by_user is not None:
+            self.closed_by_user()
+
+
 APP_TITLE = "PGN → Livro de Xadrez"
 CODE_FONT_FAMILIES = ("Cascadia Mono", "Consolas")
 
@@ -326,6 +338,8 @@ def build_stylesheet(scheme=None):
         f'QToolButton[variant="primary"]:focus {{ outline: none; border: 2px solid {colors["focus.gap"]}; }}'
         f'QToolButton[variant="danger"] {{ background: {colors["danger.bg"]}; color: {colors["danger.fg"]};'
         f' font-weight: 600; border: 1px solid {colors["danger.fg"]}; border-radius: 6px; padding: 4px 13px; }}'
+        f'QToolButton[variant="section"] {{ border: none; background: transparent; padding: 2px 0px; }}'
+        f'QToolButton[variant="section"]:focus {{ border: 1px solid {colors["focus.ring"]}; border-radius: 4px; }}'
         f'QToolButton[variant="chip"] {{ background: {colors["accent.subtle"]}; color: {colors["text.primary"]};'
         f' border: 1px solid {colors["border.control"]}; border-radius: 6px; padding: 3px 10px; }}'
     )
@@ -474,8 +488,14 @@ class App:
         self.splitter.setChildrenCollapsible(False)
         self.window.setCentralWidget(self.splitter)
 
-        self.book_panel = self._build_book_panel()
-        self.splitter.addWidget(self.book_panel)
+        # Painel do livro como dock a esquerda (2.2): fechavel, nem flutuante nem movel (R2-04).
+        self.book_panel = BookDock("Livro", self.window)
+        self.book_panel.setObjectName("book_dock")
+        self.book_panel.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable)
+        self.book_panel.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.book_panel.setWidget(self._build_book_panel())
+        self.book_panel.closed_by_user = self.on_book_panel_closed
+        self.window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.book_panel)
         self.left_tabs = QTabWidget()
         self.left_tabs.setDocumentMode(True)
         self.splitter.addWidget(self.left_tabs)
@@ -483,9 +503,9 @@ class App:
         self._build_preview_panel()
         self.splitter.addWidget(self.viewer_tab)
         self.preview_placement = "side"
-        for index, stretch in enumerate((0, 1, 1)):
-            self.splitter.setStretchFactor(index, stretch)
-        self.splitter.setSizes([280, 560, 610])
+        for index in range(2):
+            self.splitter.setStretchFactor(index, 1)
+        self.splitter.setSizes([560, 610])
         self.left_tabs.currentChanged.connect(self.on_left_tab_changed)
 
         insert = self.actions["insert_diagram"]
@@ -632,22 +652,61 @@ class App:
         return label
 
     def _form(self, layout, title):
-        layout.addWidget(self._section_label(title))
-        form = QFormLayout()
+        """Secao recolhivel (2.2): botao com seta e nome que diz se esta aberta; recolhida, mostra o resumo."""
+        button = QToolButton()
+        button.setText(title)
+        button.setCheckable(True)
+        button.setChecked(True)
+        button.setAutoRaise(True)
+        button.setArrowType(Qt.ArrowType.DownArrow)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        font = button.font()
+        font.setBold(True)
+        button.setFont(font)
+        button.setAccessibleName(f"{title}, aberta")
+        set_variant(button, "section")
+        layout.addWidget(button)
+        content = QWidget()
+        form = QFormLayout(content)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setContentsMargins(0, 0, 0, 0)
         form.setVerticalSpacing(4)
-        layout.addLayout(form)
+        layout.addWidget(content)
+        button.toggled.connect(lambda checked, t=title: self.on_section_toggled(t, checked))
+        self.sections[title] = (button, content)
         return form
+
+    def section_summary(self, title):
+        if title == "Aparência":
+            return f"{self.css_preset_combo.currentText()}, {self.comments_combo.currentText().lower()}"
+        if title == "Conteúdo e análise":
+            motor = "motor ligado" if self.engine_enabled_checkbox.isChecked() else "motor desligado"
+            return f"{self.exercise_mode_combo.currentText()}, {motor}"
+        return self.get_book_title()
+
+    def on_section_toggled(self, title, opened):
+        button, content = self.sections[title]
+        content.setVisible(opened)
+        button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+        button.setText(title if opened else f"{title}: {self.section_summary(title)}")
+        button.setAccessibleName(f"{title}, {'aberta' if opened else 'recolhida'}")
+        self.save_user_settings()
+
+    def on_book_panel_closed(self):
+        """Fechado pelo usuario (X): a largura da janela nao o reabre; o foco volta a fonte."""
+        self._panel_user_closed = True
+        self.toolbar_show_panel.setVisible(True)
+        self.focus_source()
 
     def _build_book_panel(self):
         """Opcoes do livro num painel lateral (UI-RF-11): rotulo acima do campo, mnemonicos."""
         settings = self.user_settings
+        self.sections = {}
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 8, 12, 12)
+        layout.setSpacing(8)
 
         form = self._form(layout, "Dados do livro")
         self.book_title_edit = QLineEdit(settings.get("book_title") or DEFAULT_BOOK_TITLE)
@@ -740,7 +799,7 @@ class App:
         layout.addStretch(1)
 
         scroll = QScrollArea()
-        scroll.setObjectName("book_panel")
+        scroll.setObjectName("book_panel_scroll")
         scroll.setWidget(panel)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -1033,6 +1092,8 @@ class App:
             "recent_files": list(self.recent_files),
             "window_geometry": settings_schema.encode_bytes(self.window.saveGeometry().data()),
             "splitter_state": settings_schema.encode_bytes(self.splitter.saveState().data()),
+            "window_state": settings_schema.encode_bytes(self.window.saveState().data()),
+            "closed_sections": [title for title, (button, _content) in self.sections.items() if not button.isChecked()],
         }
 
     def apply_user_settings(self, settings):
@@ -1060,6 +1121,11 @@ class App:
         splitter = settings_schema.decode_bytes(settings["splitter_state"])
         if splitter:
             self.splitter.restoreState(splitter)
+        state = settings_schema.decode_bytes(settings["window_state"])
+        if state:
+            self.window.restoreState(state)
+        for title, (button, _content) in self.sections.items():
+            button.setChecked(title not in settings["closed_sections"])
         self.set_css_text(self.build_selected_preset_css())
 
     def save_user_settings(self, *_args):
@@ -2391,6 +2457,7 @@ class App:
     def focus_book_panel(self):
         self.book_panel.show()
         self._panel_forced = True
+        self._panel_user_closed = False
         self.toolbar_show_panel.setVisible(False)
         self.book_title_edit.setFocus()
 
@@ -2496,7 +2563,7 @@ class App:
         forced = getattr(self, "_panel_forced", False)
         if width < 1180 and not forced:
             self.book_panel.hide()
-        elif width > 1220:
+        elif width > 1220 and not getattr(self, "_panel_user_closed", False):
             self._panel_forced = False
             self.book_panel.show()
         self.toolbar_show_panel.setVisible(self.book_panel.isHidden())
