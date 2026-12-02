@@ -285,6 +285,24 @@ class PrintedBookTests(unittest.TestCase):
         title_page = next(i for i, text in enumerate(pages) if "Exercício 1" in text)
         self.assertIn("Como defender?", pages[title_page])
 
+    def test_printing_in_this_process_writes_the_book(self):
+        # O processo filho de render_pdf_with_qt roda esta mesma funcao; aqui
+        # ela roda no processo do teste, na thread principal.
+        import fitz
+        import qt_pdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            html_path = os.path.join(directory, "livro.html")
+            app.write_html_bundle(html_path, app.convert_pgn('[Event "P"]\n\n1. e4 {Centro} e5 *', output_dir=directory))
+            pdf_path = os.path.join(directory, "livro.pdf")
+            qt_pdf.print_html_to_pdf(html_path, pdf_path)
+            with fitz.open(pdf_path) as document:
+                text = " ".join(page.get_text() for page in document)
+            with self.assertRaisesRegex(RuntimeError, "não encontrada"):
+                qt_pdf.print_html_to_pdf(os.path.join(directory, "outro.html"), pdf_path)
+        self.assertIn("1. e4", text)
+        self.assertIn("Centro", text)
+
     def test_printing_a_missing_page_is_reported(self):
         import qt_pdf
 
