@@ -181,6 +181,17 @@ class QtWindowTests(unittest.TestCase):
         data = self.app.settings_data()
         self.assertEqual((data["book_author"], data["book_footer"], data["inline_comment_max"]), ("Ana", "Fim", 80))
 
+    def test_large_html_is_shown_without_highlighting(self):
+        # M25: o realce de sintaxe custa ~0,4 s por MB; acima do limite o editor mostra texto puro.
+        editor_document = self.app.txt_html.document()
+        with mock.patch.object(pgn_qt_window, "HIGHLIGHT_MAX_CHARS", 500):
+            self.app.set_html_text("<p>" + "x" * 1000 + "</p>")
+            self.assertIsNone(self.app.html_highlighter.document())
+            self.assertIn("sem realce", self.app.txt_html.toolTip())
+            self.app.set_html_text("<p>curto</p>")
+        self.assertIs(self.app.html_highlighter.document(), editor_document)
+        self.assertEqual(self.app.txt_html.toolTip(), "")
+
     def test_empty_title_falls_back_to_the_default(self):
         self.app.book_title_edit.setText("   ")
         self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")

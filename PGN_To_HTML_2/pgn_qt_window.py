@@ -95,6 +95,9 @@ def _build_dom_click_bridge_script():
 
 
 DEFAULT_BOOK_TITLE = "Livro de Xadrez"
+# M25: o realce de sintaxe do editor custa ~0,4 s por MB (uma chamada Python por linha).
+# Acima disto (umas 2.500 partidas) o HTML aparece sem cores, e a janela nao trava.
+HIGHLIGHT_MAX_CHARS = 1_000_000
 
 
 class ClickAwareWebEnginePage(QWebEnginePage):
@@ -720,6 +723,7 @@ class App:
             self.set_css_text(css_text)
 
         formatted_html = self.format_html_for_editor(html_text)
+        self._set_highlighting(len(formatted_html or "") <= HIGHLIGHT_MAX_CHARS)
 
         self.suspend_html_modified = True
         try:
@@ -736,6 +740,13 @@ class App:
 
         self.update_viewer_pending_status()
         self.schedule_html_viewer_update(350)
+
+    def _set_highlighting(self, enabled):
+        """Liga ou desliga o realce antes de trocar o texto (desligar depois nao poupa nada)."""
+        document = self.txt_html.document() if enabled else None
+        if self.html_highlighter.document() is not document:
+            self.html_highlighter.setDocument(document)
+        self.txt_html.setToolTip("" if enabled else "Documento grande: HTML sem realce de sintaxe, para não travar a janela.")
 
     def extract_css_from_html(self, html_text):
         match = re.search(r"<style\b[^>]*>(.*?)</style>", html_text, re.IGNORECASE | re.DOTALL)
