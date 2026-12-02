@@ -42,31 +42,51 @@ def describe(widget):
     return f"{type(widget).__name__}: {name}"[:90]
 
 
-def clipped(widget):
-    """Motivo do corte, ou None. So texto de uma linha e de varias linhas; nada de imagem."""
+def _text_widgets():
     from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QLabel, QLineEdit
 
-    if isinstance(widget, QLabel):
-        if not widget.text() or not widget.pixmap().isNull():
-            return None
-        if widget.wordWrap():
-            need = widget.heightForWidth(widget.width())
-            return f"altura {widget.height()} < {need}" if need > widget.height() + TOLERANCE else None
-    elif isinstance(widget, QAbstractButton):
-        if not widget.text():
-            return None
-    elif not isinstance(widget, (QLineEdit, QAbstractSpinBox, QComboBox)):
-        return None
+    return QLabel, QAbstractButton, (QLineEdit, QAbstractSpinBox, QComboBox)
+
+
+def _has_text(widget):
+    label, button, fields = _text_widgets()
+    if isinstance(widget, label):
+        return bool(widget.text()) and widget.pixmap().isNull()
+    if isinstance(widget, button):
+        return bool(widget.text())
+    return isinstance(widget, fields)
+
+
+def _hidden_sideways(widget):
+    """Escondido de lado por um pai (rolagem horizontal do painel): o texto nao se ve todo."""
     visible = widget.visibleRegion().boundingRect()
     if visible.height() > 0 and visible.width() + TOLERANCE < widget.width():
-        # Escondido de lado por um pai (rolagem horizontal do painel): o texto nao se ve todo.
         return f"visivel {visible.width()} de {widget.width()}"
-    hint = widget.sizeHint() if isinstance(widget, (QLabel, QAbstractButton)) else widget.minimumSizeHint()
+    return None
+
+
+def _wrapped_short(widget):
+    need = widget.heightForWidth(widget.width())
+    return f"altura {widget.height()} < {need}" if need > widget.height() + TOLERANCE else None
+
+
+def _below_hint(widget):
+    label, button, _fields = _text_widgets()
+    one_line = isinstance(widget, (label, button))
+    hint = widget.sizeHint() if one_line else widget.minimumSizeHint()
     if widget.height() + TOLERANCE < hint.height():
         return f"altura {widget.height()} < {hint.height()}"
-    if isinstance(widget, (QLabel, QAbstractButton)) and widget.width() + TOLERANCE < hint.width():
+    if one_line and widget.width() + TOLERANCE < hint.width():
         return f"largura {widget.width()} < {hint.width()}"
     return None
+
+
+def clipped(widget):
+    """Motivo do corte, ou None. So texto de uma linha e de varias linhas; nada de imagem."""
+    if not _has_text(widget):
+        return None
+    wraps = getattr(widget, "wordWrap", lambda: False)()
+    return _hidden_sideways(widget) or (_wrapped_short(widget) if wraps else _below_hint(widget))
 
 
 def check(scale, text_scale, size, mode):
