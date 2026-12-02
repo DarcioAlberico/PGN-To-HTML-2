@@ -1,3 +1,6 @@
+[align=1 negrito] Livro de Xadrez
+[align=1] 2 partidas
+[]
 [align=1 negrito] Sumário
 [] 1. Partida 1 | Invalida
 [] 2. Partida 2 | Valida

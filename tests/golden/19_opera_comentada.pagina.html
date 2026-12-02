@@ -30,6 +30,51 @@ body {
     hyphens: auto;
 }
 
+/* Folha de rosto (UI-RF-20) */
+.book-title {
+    text-align: center;
+    margin: 40px 0 70px;
+}
+
+.book-title h1 {
+    font-size: 2.4em;
+    font-variant: small-caps;
+    letter-spacing: 1px;
+    line-height: 1.2;
+    margin: 0 0 12px;
+    text-wrap: balance;
+}
+
+.book-title p {
+    margin: 6px 0;
+}
+
+.book-title .book-subtitle {
+    font-style: italic;
+    font-size: 1.2em;
+}
+
+.book-title .book-author {
+    font-size: 1.25em;
+    margin-top: 28px;
+}
+
+.book-title .book-meta,
+.book-title .book-publisher {
+    color: #555;
+    font-size: 0.95em;
+}
+
+.book-title .book-publisher {
+    font-variant: small-caps;
+    letter-spacing: 1px;
+    margin-top: 28px;
+}
+
+@media print {
+    .book-title { break-after: page; page-break-after: always; padding-top: 25vh; }
+}
+
 /* Cabeçalho */
 .headers {
     margin: 60px 0 30px;
@@ -147,7 +192,7 @@ footer p {
     border-bottom: 2px solid #444;
 }
 
-.toc h1 {
+.toc h1, .toc h2 {
     font-size: 1.55em;
     font-variant: small-caps;
     margin: 0 0 18px;
@@ -180,7 +225,7 @@ footer p {
     border: 1px solid #d6b656;
 }
 
-.exercise h2 {
+.exercise h2, .exercise h3 {
     margin: 0 0 14px;
     font-size: 1.2em;
 }
@@ -209,7 +254,9 @@ footer p {
     line-height: 1;
 }
 
-/* pgn-to-html: robustez de layout v2 */
+/* pgn-to-html: robustez de layout v3 */
+h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
+.headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chess-merida-diagram { white-space: pre; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -222,8 +269,8 @@ img, svg { max-width: 100%; height: auto; }
     p.mainline, p.comment, p.variant { text-align: left; }
     p.comment, p.variant { margin-left: 12px; }
 }
-</style></head><body><nav class="toc"><h1>Sumário</h1><ol><li><a href="#game-1">Morphy, Paul – Duke Karl / Count Isouard [C41]</a> <span class="toc-meta">Paris • Paris FRA • 1858 • 1-0</span></li></ol></nav><section id="game-1" class="game">
-<div class="headers"><div>(1) Morphy, Paul – Duke Karl / Count Isouard [C41]</div><div class="info">Paris • Paris FRA • 1858</div></div>
+</style></head><body><header class="book-title"><h1>Partidas de Morphy</h1><p class="book-author">Paul Morphy</p><p class="book-meta">1 partida</p></header><nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Sumário</h2><ol><li><a href="#game-1">Morphy, Paul – Duke Karl / Count Isouard [C41]</a> <span class="toc-meta">Paris • Paris FRA • 1858 • 1-0</span></li></ol></nav><section id="game-1" class="game">
+<header class="headers game-header"><h2 class="game-title">(1) Morphy, Paul – Duke Karl / Count Isouard [C41]</h2><p class="info">Paris • Paris FRA • 1858</p></header>
 <p class="comment">Comentarios do corpus de teste.</p>
 <p class="mainline">1. e4 e5 2. <span class="fig">N</span>f3 d6 3. d4 <span class="fig">B</span>g4?! <span class="cmt">Prende o cavalo cedo demais.</span></p>
 <p class="variant">(3... exd4 4. <span class="fig">N</span>xd4 <span class="cmt">e as pretas ficam solidas.</span>)</p>

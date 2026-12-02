@@ -1,3 +1,6 @@
+[align=1 negrito] Livro de Xadrez
+[align=1] 1 partida
+[]
 [align=1 negrito] Sumário
 [] 1. Ana – Bia [C20] | Torneio • Sao Paulo • 1999 • 1/2-1/2
 []

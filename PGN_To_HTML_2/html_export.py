@@ -74,6 +74,51 @@ body {
     hyphens: auto;
 }
 
+/* Folha de rosto (UI-RF-20) */
+.book-title {
+    text-align: center;
+    margin: 40px 0 70px;
+}
+
+.book-title h1 {
+    font-size: 2.4em;
+    font-variant: small-caps;
+    letter-spacing: 1px;
+    line-height: 1.2;
+    margin: 0 0 12px;
+    text-wrap: balance;
+}
+
+.book-title p {
+    margin: 6px 0;
+}
+
+.book-title .book-subtitle {
+    font-style: italic;
+    font-size: 1.2em;
+}
+
+.book-title .book-author {
+    font-size: 1.25em;
+    margin-top: 28px;
+}
+
+.book-title .book-meta,
+.book-title .book-publisher {
+    color: #555;
+    font-size: 0.95em;
+}
+
+.book-title .book-publisher {
+    font-variant: small-caps;
+    letter-spacing: 1px;
+    margin-top: 28px;
+}
+
+@media print {
+    .book-title { break-after: page; page-break-after: always; padding-top: 25vh; }
+}
+
 /* Cabeçalho */
 .headers {
     margin: 60px 0 30px;
@@ -191,7 +236,7 @@ footer p {
     border-bottom: 2px solid #444;
 }
 
-.toc h1 {
+.toc h1, .toc h2 {
     font-size: 1.55em;
     font-variant: small-caps;
     margin: 0 0 18px;
@@ -224,7 +269,7 @@ footer p {
     border: 1px solid #d6b656;
 }
 
-.exercise h2 {
+.exercise h2, .exercise h3 {
     margin: 0 0 14px;
     font-size: 1.2em;
 }
@@ -389,8 +434,10 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # Na impressao, os botoes Lichess/Chess.com nao servem (decisao do usuario).
 # v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v2 */"
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v3 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
+h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
+.headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chess-merida-diagram { white-space: pre; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -462,7 +509,30 @@ def build_toc_html(summaries):
         )
         items.append(f'<li><a href="#{anchor}">{title}</a>{meta_html}</li>')
 
-    return '<nav class="toc"><h1>Sumário</h1><ol>' + "\n".join(items) + "</ol></nav>"
+    return ('<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Sumário</h2><ol>'
+            + "\n".join(items) + "</ol></nav>")
+
+
+def game_count_text(count):
+    return f"{count} partida" if count == 1 else f"{count} partidas"
+
+
+def title_page_lines(info, game_count):
+    """(classe, texto) da folha de rosto depois do titulo; os vazios saem (UI-RF-20, B01)."""
+    lines = (
+        ("book-subtitle", getattr(info, "subtitle", "")),
+        ("book-author", info.author),
+        ("book-meta", game_count_text(game_count) if game_count else ""),
+        ("book-publisher", getattr(info, "publisher", "")),
+    )
+    return [(css_class, text.strip()) for css_class, text in lines if text and text.strip()]
+
+
+def title_page_html(info, game_count):
+    """Folha de rosto: titulo, subtitulo, autor, numero de partidas e editora."""
+    body = "".join(f'<p class="{css_class}">{_escape_html(text)}</p>'
+                   for css_class, text in title_page_lines(info, game_count))
+    return f'<header class="book-title"><h1>{_escape_html(info.title)}</h1>{body}</header>'
 
 
 def gerar_html_final(
@@ -486,7 +556,7 @@ def gerar_html_final(
     css_text = finalize_css(css_text, diagram_style)
     css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
-    content = cover_html(info.cover) + toc_html + "<hr>".join(blocks)
+    content = cover_html(info.cover) + title_page_html(info, len(summaries or [])) + toc_html + "<hr>".join(blocks)
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
