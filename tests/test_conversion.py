@@ -750,7 +750,8 @@ class ConversionTests(unittest.TestCase):
 
             def fake_renderer(html_path, target_pdf_path):
                 seen["html_exists"] = os.path.exists(html_path)
-                seen["css_exists"] = os.path.exists(os.path.join(os.path.dirname(html_path), "style.css"))
+                with open(html_path, encoding="utf-8") as page:
+                    seen["final_css"] = "robustez de layout" in page.read()
                 seen["diagram_exists"] = os.path.exists(
                     os.path.join(
                         os.path.dirname(html_path),
@@ -765,7 +766,7 @@ class ConversionTests(unittest.TestCase):
 
             self.assertTrue(os.path.exists(pdf_path))
             self.assertTrue(seen["html_exists"])
-            self.assertTrue(seen["css_exists"])
+            self.assertTrue(seen["final_css"])
             self.assertTrue(seen["diagram_exists"])
 
     def test_merida_png_renderer_is_not_blank(self):

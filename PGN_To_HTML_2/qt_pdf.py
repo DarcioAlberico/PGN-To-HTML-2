@@ -33,44 +33,41 @@ def render_pdf_with_qt(html_path, pdf_path):
         text=True,
         timeout=TIMEOUT_S,
     )
-    if completed.returncode != 0 or not os.path.isfile(pdf_path):
-        detail = (completed.stderr or completed.stdout or "").strip().splitlines()
+    if completed.returncode != 0:  # o arquivo ausente e conferido por write_pdf_file
+        detail = completed.stderr.strip().splitlines()
         raise RuntimeError("Não foi possível gerar o PDF com o Qt WebEngine"
                            + (f": {detail[-1]}" if detail else "."))
 
 
 def print_html_to_pdf(html_path, pdf_path):
-    """Imprime no processo atual (que não pode ter outro QApplication rodando)."""
+    """Imprime no processo atual, na thread principal."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QEventLoop, QMarginsF, QTimer, QUrl
     from PySide6.QtGui import QPageLayout, QPageSize
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWidgets import QApplication
 
-    if not os.path.isfile(html_path):
-        raise RuntimeError(f"Página do livro não encontrada: {html_path}")
-    QApplication.instance() or QApplication(sys.argv[:1])
+    QApplication.instance() or QApplication(["pgn-to-html"])
     page = QWebEnginePage()
-    state = {}
 
     def wait(signal=None, ms=TIMEOUT_S * 1000):
+        """Espera o sinal (ou o tempo) e devolve os argumentos recebidos; [] se nao veio."""
+        received = []
         loop = QEventLoop()
         if signal is not None:
-            signal.connect(lambda *args: (state.update(last=args), loop.quit()))
+            signal.connect(lambda *args: (received.extend(args), loop.quit()))
         QTimer.singleShot(ms, loop.quit)
         loop.exec()
+        return received
 
     page.load(QUrl.fromLocalFile(os.path.abspath(html_path)))
-    wait(page.loadFinished)
-    if not state.get("last", (False,))[0]:
-        raise RuntimeError("O Qt WebEngine não conseguiu abrir a página do livro.")
+    if wait(page.loadFinished) != [True]:
+        raise RuntimeError(f"O Qt WebEngine não conseguiu abrir a página do livro: {html_path}")
     wait(ms=FONT_SETTLE_MS)
-    layout = QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
-                         QMarginsF(*(PAGE_MARGIN_MM,) * 4), QPageLayout.Millimeter)
-    state.pop("last")
+    margins = QMarginsF(PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM)
+    layout = QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, margins, QPageLayout.Millimeter)
     page.printToPdf(os.path.abspath(pdf_path), layout)
-    wait(page.pdfPrintingFinished)
-    if not state.get("last", (None, False))[1]:
+    if wait(page.pdfPrintingFinished)[1:] != [True]:
         raise RuntimeError("O Qt WebEngine não terminou a impressão do PDF.")
 
 

@@ -79,6 +79,12 @@ class DiagramCaptionTests(unittest.TestCase):
         block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
         self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><p class="diagram-caption">Pretas jogam</p></div>')
 
+    def test_caption_of_a_fen_without_side_to_move_is_white(self):
+        from game_html import side_to_move_caption
+
+        self.assertEqual(side_to_move_caption("8/8/8/4k3/8/8/4P3/4K3"), "Brancas jogam")
+        self.assertEqual(side_to_move_caption("8/8/8/4k3/8/8/4P3/4K3 b"), "Pretas jogam")
+
     def test_screen_reader_gets_the_position_and_who_moves(self):
         # RNF-09: o texto alternativo diz a FEN e quem joga, nos dois estilos.
         fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
@@ -255,6 +261,33 @@ class ContrastTests(unittest.TestCase):
         self.assertEqual(failing, {})
 
 
+class PdfRendererChoiceTests(unittest.TestCase):
+    def test_qt_is_used_when_available_and_playwright_otherwise(self):
+        import pdf_export
+        import qt_pdf
+
+        with mock.patch.object(qt_pdf, "available", return_value=True):
+            self.assertIs(pdf_export.default_pdf_renderer(), qt_pdf.render_pdf_with_qt)
+        with mock.patch.object(qt_pdf, "available", return_value=False):
+            self.assertIs(pdf_export.default_pdf_renderer(), pdf_export._render_pdf_with_playwright)
+
+    def test_qt_is_unavailable_without_pyside(self):
+        import qt_pdf
+
+        with mock.patch("importlib.util.find_spec", side_effect=ModuleNotFoundError("PySide6")):
+            self.assertFalse(qt_pdf.available())
+
+    def test_child_error_shows_its_last_line(self):
+        import subprocess
+
+        import qt_pdf
+
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="aviso do Qt\nO motivo de verdade\n")
+        with mock.patch.object(qt_pdf.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, r"Qt WebEngine: O motivo de verdade$"):
+                qt_pdf.render_pdf_with_qt("livro.html", "livro.pdf")
+
+
 def _has_pymupdf():
     try:
         import fitz  # noqa: F401
@@ -298,8 +331,10 @@ class PrintedBookTests(unittest.TestCase):
             qt_pdf.print_html_to_pdf(html_path, pdf_path)
             with fitz.open(pdf_path) as document:
                 text = " ".join(page.get_text() for page in document)
-            with self.assertRaisesRegex(RuntimeError, "não encontrada"):
+            with self.assertRaisesRegex(RuntimeError, "não conseguiu abrir"):
                 qt_pdf.print_html_to_pdf(os.path.join(directory, "outro.html"), pdf_path)
+            with self.assertRaisesRegex(RuntimeError, "não terminou a impressão"):
+                qt_pdf.print_html_to_pdf(html_path, os.path.join(directory, "sem_pasta", "livro.pdf"))
         self.assertIn("1. e4", text)
         self.assertIn("Centro", text)
 
@@ -307,7 +342,7 @@ class PrintedBookTests(unittest.TestCase):
         import qt_pdf
 
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(RuntimeError, "PDF"):
+            with self.assertRaisesRegex(RuntimeError, "PDF com o Qt WebEngine: .*não conseguiu abrir"):
                 qt_pdf.render_pdf_with_qt(os.path.join(directory, "nao_existe.html"),
                                           os.path.join(directory, "livro.pdf"))
             self.assertEqual(os.listdir(directory), [])
