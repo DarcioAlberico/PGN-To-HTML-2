@@ -123,7 +123,6 @@ class WindowCase(unittest.TestCase):
         w.selected_game_indexes = None
         w.set_html_text("")
         w.set_css_text(w.build_selected_preset_css())
-        w.css_user_modified = False
         w.txt_html.setExtraSelections([])
         w.html_viewer_timer.stop()
         w.css_apply_timer.stop()
@@ -760,13 +759,14 @@ class ThemeAndCssTests(WindowCase):
         self.select_preset("modern")
         css = w.backend.load_css_preset("modern", diagram_style="classic")
         self.assertEqual(w.txt_css.toPlainText(), css)
-        self.assertTrue(w.css_user_modified)
-        # O CSS entra pelo formatador do editor: linhas em branco seguidas viram uma so.
-        self.assertEqual(w.txt_html.toPlainText(), w.format_html_for_editor(w.merge_css_into_html(source, css)))
+        self.assertFalse(w.css_edited())  # G1: tema escolhido nao e CSS editado
+        # G1 (1.6): so o bloco <style> e trocado, sem passar o documento inteiro pelo
+        # formatador (que apagava o desfazer).
+        self.assertEqual(w.txt_html.toPlainText(), w.merge_css_into_html(source, css))
         self.assertIn("/* Tema */", w.txt_html.toPlainText())
         self.assertNotIn("velho{}", w.txt_html.toPlainText())
         self.select_preset("classic")
-        self.assertFalse(w.css_user_modified)  # classico conta como "nao modificado"
+        self.assertFalse(w.css_edited())
 
     def test_diagram_style_change_updates_css_unless_user_edited_it(self):
         w = self.window
@@ -775,15 +775,15 @@ class ThemeAndCssTests(WindowCase):
         self.assertEqual(w.txt_css.toPlainText(),
                          w.backend.load_css_preset("classic", diagram_style="font:chessmerida.ttf"))
         self.assertIn("@font-face", w.txt_css.toPlainText())
-        w.set_css_text("meu{}")
-        w.css_user_modified = True
+        w.txt_css.setPlainText("meu{}")  # edicao do usuario
         combo.setCurrentIndex(combo.findData("classic"))
         self.assertEqual(w.txt_css.toPlainText(), "meu{}")
+        w.set_css_text(w.build_selected_preset_css())
         self.select_preset("modern")
         combo.setCurrentIndex(combo.findData("font:chessleipzig.ttf"))
-        # caracterizacao: comportamento atual: depois de escolher um tema nao classico,
-        # trocar o estilo de diagrama nao atualiza mais o CSS (css_user_modified fica True).
-        self.assertNotIn("ChessLeipzig", w.txt_css.toPlainText())
+        # G1 (UI-RF-06): tema nao classico deixou de contar como CSS editado; trocar o
+        # estilo de diagrama atualiza o CSS (antes ficava preso no anterior).
+        self.assertIn("ChessLeipzig", w.txt_css.toPlainText())
 
     def test_effective_diagram_style_prefers_the_conversion(self):
         w = self.window
@@ -827,13 +827,12 @@ class ThemeAndCssTests(WindowCase):
     def test_typing_css_marks_it_modified_and_debounces(self):
         w = self.window
         w.txt_css.setPlainText("c{}")
-        self.assertTrue(w.css_user_modified)
+        self.assertTrue(w.css_edited())
         self.assertTrue(w.css_apply_timer.isActive())
         self.assertEqual(w.css_apply_timer.interval(), 300)
         w.css_apply_timer.stop()
-        w.css_user_modified = False
         w.set_css_text("d{}")  # texto vindo do programa nao conta como edicao
-        self.assertFalse(w.css_user_modified)
+        self.assertFalse(w.css_edited())
         self.assertFalse(w.css_apply_timer.isActive())
 
     def test_load_css_file_replaces_css_and_applies_it(self):
@@ -846,7 +845,7 @@ class ThemeAndCssTests(WindowCase):
             w.load_css_file()
         self.assertEqual(dialog.call_args[0][1:], ("Carregar CSS", self.saved_last_dir, "CSS (*.css);;Todos (*.*)"))
         self.assertEqual(w.txt_css.toPlainText(), "p { color: red; }")
-        self.assertTrue(w.css_user_modified)
+        self.assertTrue(w.css_edited())
         self.assertIn("<style>p { color: red; }</style>", w.txt_html.toPlainText())
         self.assertEqual(w.status_lbl.text(), "CSS carregado: tema.css")
         self.assertEqual(os.path.normcase(w.last_dir), os.path.normcase(self.folder.name))
@@ -990,11 +989,8 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(w.txt_html.toPlainText(), before)
         self.assertEqual(w.status_lbl.text(), "antes")
 
-    # A27: inserir um diagrama logo depois de clicar na previa SUBSTITUI a linha selecionada:
-    # highlight_html_line seleciona a linha inteira (KeepAnchor) e insertText troca a selecao.
-    # Correto (UI-RF-06): inserir diagrama nunca substitui selecao; o cursor vai para o fim
-    # da linha selecionada antes de inserir.
-    @unittest.expectedFailure
+    # A27 (corrigido no G1, 1.6): antes, inserir um diagrama logo depois de clicar na previa
+    # SUBSTITUIA a linha selecionada. Agora o cursor vai para o fim da selecao.
     def test_diagram_after_preview_click_keeps_the_selected_line(self):
         w = self.window
         self.load_book(self.pgn)

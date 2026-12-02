@@ -84,3 +84,18 @@ def reset_window(window):
     window.book_author_edit.setText("")
     window.book_footer_edit.setText("")
     window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)
+    # Estado de edicao (G1, UI-RF-06): nada editado, tema classico, sem arquivo.
+    window._cancel_requested = False
+    window.current_pgn_path = None
+    window._css_exported = None
+    window.txt_pgn.document().setModified(False)
+    window.css_preset_combo.blockSignals(True)
+    window.css_preset_combo.setCurrentIndex(0)
+    window.css_preset_combo.blockSignals(False)
+    window._css_preset_index = 0
+    window.set_css_text(window.build_selected_preset_css())
+    window.suspend_html_modified = True
+    window.txt_html.setPlainText("")
+    window.txt_html.document().setModified(False)
+    window.suspend_html_modified = False
+    window.update_title()

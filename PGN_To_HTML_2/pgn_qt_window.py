@@ -239,12 +239,37 @@ class ClickAwarePlainTextEdit(QPlainTextEdit):
             self.leftClicked.emit()
 
 
+class MainWindow(QMainWindow):
+    """Janela principal com guarda de fechamento (UI-RF-06): close_guard() False cancela."""
+
+    close_guard = None
+
+    def closeEvent(self, event):
+        if self.close_guard is not None and not self.close_guard():
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+
+APP_TITLE = "PGN → Livro de Xadrez"
+
+
+def _utf16_len(text):
+    """Posicao de cursor do Qt (unidades UTF-16) para um trecho de texto Python."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 class App:
     def __init__(self, backend):
         self.backend = backend
         self.qt_app = QApplication.instance() or QApplication(sys.argv)
-        self.window = QMainWindow()
-        self.window.setWindowTitle("PGN → Livro de Xadrez (Vex. python-chess)")
+        self.window = MainWindow()
+        self.window.close_guard = lambda: self.confirm_close()
+        self.window.setWindowTitle(APP_TITLE)
+        self.current_pgn_path = None
+        self._css_baseline = ""  # ultimo CSS posto pelo programa (tema ou livro gerado)
+        self._css_exported = None  # CSS gravado na ultima exportacao HTML
+        self._cancel_requested = False
         self.window.resize(1450, 920)
         self.project_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         self.settings_path = get_settings_path()
@@ -272,7 +297,6 @@ class App:
         self.suspend_game_nav_change = False
         self.suspend_html_modified = False
         self.suspend_css_modified = False
-        self.css_user_modified = False
         self.selected_game_indexes = None
         self.diagram_style_options = dict(self.backend.chess_diagrams.get_diagram_style_options())
         self.css_preset_options = dict(self.backend.get_css_preset_options())
@@ -301,6 +325,9 @@ class App:
         self.queue_timer.timeout.connect(self.check_queue)
 
         self._build_ui()
+        for document in (self.txt_pgn.document(), self.txt_html.document()):
+            document.modificationChanged.connect(self.update_title)
+        self.txt_css.textChanged.connect(self.update_title)
         self.qt_app.aboutToQuit.connect(self.close_session)
 
     def _build_ui(self):
@@ -793,18 +820,84 @@ class App:
         self.suspend_css_modified = True
         try:
             self.txt_css.setPlainText(css_text or "")
+            self._css_baseline = css_text or ""
         finally:
             self.suspend_css_modified = False
 
-    def on_css_preset_changed(self, _index):
+    # ------------------------------------------------------------ estado de edicao (UI-RF-06)
+
+    def html_edited(self):
+        """HTML editado a mao depois de gerado (programa pondo texto nao conta)."""
+        return self.txt_html.document().isModified()
+
+    def css_edited(self):
+        """CSS diferente do que o programa pos (tema escolhido ou CSS do livro gerado)."""
+        return self.txt_css.toPlainText() != self._css_baseline
+
+    def pgn_edited(self):
+        return self.txt_pgn.document().isModified() and bool(self.txt_pgn.toPlainText().strip())
+
+    def unsaved_edits(self):
+        """Edicoes que se perdem ao fechar: PGN, HTML e CSS ainda nao salvos/exportados."""
+        edits = []
+        if self.pgn_edited():
+            edits.append("o PGN")
+        if self.html_edited():
+            edits.append("o HTML")
+        if self.css_edited() and self.txt_css.toPlainText() != self._css_exported:
+            edits.append("o CSS")
+        return edits
+
+    def update_title(self, *_args):
+        name = os.path.basename(self.current_pgn_path) if self.current_pgn_path else ""
+        edited = " (editado)" if self.unsaved_edits() else ""
+        if name or edited:
+            self.window.setWindowTitle(f"{name or 'Sem nome'}{edited} — {APP_TITLE}")
+        else:
+            self.window.setWindowTitle(APP_TITLE)
+
+    def ask(self, title, text, accept, reject):
+        """Pergunta com botoes que dizem a acao; o padrao (Enter, Esc) e o que nao perde nada."""
+        box = QMessageBox(QMessageBox.Icon.Question, title, text, parent=self.window)
+        accept_button = box.addButton(accept, QMessageBox.ButtonRole.AcceptRole)
+        reject_button = box.addButton(reject, QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(reject_button)
+        box.setEscapeButton(reject_button)
+        box.exec()
+        return box.clickedButton() is accept_button
+
+    def confirm_close(self):
+        edits = self.unsaved_edits()
+        if not edits:
+            return True
+        what = ", ".join(edits[:-1]) + (" e " if len(edits) > 1 else "") + edits[-1]
+        return self.ask(
+            "Fechar e descartar as edições?",
+            f"Você editou {what} e ainda não salvou. Fechar agora descarta essas edições.",
+            "Descartar e fechar",
+            "Cancelar",
+        )
+
+    def on_css_preset_changed(self, index):
         if not hasattr(self, "txt_css"):
             return
+        previous = getattr(self, "_css_preset_index", 0)
+        if self.css_edited() and not self.ask(
+            "Trocar o tema e descartar o CSS editado?",
+            "O CSS foi editado à mão. Trocar o tema substitui o CSS pelo do tema escolhido.",
+            "Trocar tema",
+            "Manter meu CSS",
+        ):
+            self.css_preset_combo.blockSignals(True)
+            self.css_preset_combo.setCurrentIndex(previous)
+            self.css_preset_combo.blockSignals(False)
+            return
+        self._css_preset_index = index
         self.set_css_text(self.build_selected_preset_css())
-        self.css_user_modified = self.get_selected_css_preset() != "classic"
         self.apply_css_changes()
 
     def on_diagram_style_changed(self, _index):
-        if not hasattr(self, "txt_css") or self.css_user_modified:
+        if not hasattr(self, "txt_css") or self.css_edited():
             return
         self.set_css_text(self.build_selected_preset_css())
 
@@ -822,6 +915,7 @@ class App:
         self.suspend_html_modified = True
         try:
             self.txt_html.setPlainText(formatted_html or "")
+            self.txt_html.document().setModified(False)
         finally:
             self.suspend_html_modified = False
 
@@ -920,7 +1014,6 @@ class App:
     def on_css_modified(self):
         if self.suspend_css_modified:
             return
-        self.css_user_modified = True
         self.css_apply_timer.start(300)
 
     def on_left_tab_changed(self, _index):
@@ -1002,6 +1095,11 @@ class App:
         html_text = self.txt_html.toPlainText()
         if not html_text.strip():
             return
+        if self._replace_style_block(html_text):
+            self.html_viewer_dirty = True
+            self.update_viewer_pending_status()
+            self.schedule_html_viewer_update(400)
+            return
 
         merged_html = self.format_html_for_editor(
             self.merge_css_into_html(html_text, self.get_current_css_text())
@@ -1026,6 +1124,27 @@ class App:
         self.html_viewer_dirty = True
         self.update_viewer_pending_status()
         self.schedule_html_viewer_update(400)
+
+    def _replace_style_block(self, html_text):
+        """Troca so o bloco <style> do editor (1.6): o desfazer e a marca de edicao ficam."""
+        match = re.search(r"<style\b[^>]*>.*?</style>", html_text, re.IGNORECASE | re.DOTALL)
+        if not match:
+            return False
+        block = f"<style>{self.get_current_css_text()}</style>"
+        if match.group(0) == block:
+            return True
+        document = self.txt_html.document()
+        was_modified = document.isModified()
+        cursor = QTextCursor(document)
+        cursor.setPosition(_utf16_len(html_text[:match.start()]))
+        cursor.setPosition(_utf16_len(html_text[:match.end()]), QTextCursor.MoveMode.KeepAnchor)
+        self.suspend_html_modified = True
+        try:
+            cursor.insertText(block)
+        finally:
+            self.suspend_html_modified = False
+        document.setModified(was_modified)
+        return True
 
     def is_viewer_tab_active(self):
         if not hasattr(self, "viewer_tab"):
@@ -1438,6 +1557,8 @@ class App:
             return
 
         cursor = self.txt_html.textCursor()
+        if cursor.hasSelection():  # A27: nunca substituir a linha selecionada
+            cursor.setPosition(cursor.selectionEnd())
         insert_pos = cursor.position()
         try:
             fen = self.backend.infer_fen_from_html_cursor(pgn_text, html_text, insert_pos)
@@ -1480,6 +1601,9 @@ class App:
         try:
             text, warning = self.backend.read_pgn_file(arq)
             self.txt_pgn.setPlainText(text)
+            self.txt_pgn.document().setModified(False)
+            self.current_pgn_path = arq
+            self.update_title()
             self.status_lbl.setText(f"Arquivo carregado: {os.path.basename(arq)}")
             if warning:
                 QMessageBox.warning(self.window, "Codificação do arquivo", warning)
@@ -1711,11 +1835,16 @@ class App:
         if self.worker.busy:
             QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
             return
+        if self.html_edited() and not self.ask(
+            "Substituir o HTML editado?",
+            "O livro gerado de novo substitui as edições feitas à mão no HTML.",
+            "Substituir",
+            "Manter edição",
+        ):
+            return
 
-        self.blocks = None
-        self.conversion_result = None
-        self._result_key = None
-        self.set_html_text("")
+        # O livro anterior fica no editor e na previa ate o novo ficar pronto (UI-RF-06).
+        self._cancel_requested = False
         self.save_user_settings()
         options = self._conversion_options()
         key = self._conversion_key(texto)
@@ -1726,15 +1855,20 @@ class App:
                 texto, output_dir=output_dir, progress_callback=progress, cancel_event=cancel, **options
             )
 
-        self._start_job("Processando...", convert, lambda result: self._on_processing_done(result, key))
+        status = "Gerando o livro… A prévia mostra a versão anterior." if self.txt_html.toPlainText().strip() else "Gerando o livro…"
+        self._start_job(status, convert, lambda result: self._on_processing_done(result, key))
 
     def _on_processing_done(self, result, key):
+        if self._cancel_requested:
+            self._cancel_requested = False
+            self.status_lbl.setText("Geração cancelada. O livro anterior foi mantido.")
+            return
         self.conversion_result = result
         self._result_key = key
         self.blocks = result.blocks
         self.populate_game_navigation(result.summaries)
         self.status_lbl.setText(status_text(result))
-        css_text = self.get_current_css_text() if self.css_user_modified else None
+        css_text = self.get_current_css_text()
         self.set_html_text(
             self.backend.gerar_html_final(
                 self.blocks,
@@ -1750,6 +1884,7 @@ class App:
         if not self.worker.busy:
             return
         self.worker.cancel()
+        self._cancel_requested = True
         self.cancel_button.setEnabled(False)
         self.status_lbl.setText("Cancelando ao fim da etapa atual...")
 
@@ -1758,6 +1893,9 @@ class App:
         key = self._conversion_key(texto)
         cached = self.conversion_result if key == self._result_key else None
         options = self._conversion_options()
+        # D7: EPUB, DOCX e PDF saem sempre do modelo; edicoes do HTML nao entram (1.7).
+        note = (f"\n\nO {label} foi feito a partir do PGN; as edições do HTML não entram nele."
+                if self.html_edited() else "")
 
         def export(progress, cancel):
             if cached is not None:
@@ -1768,7 +1906,7 @@ class App:
         self._start_job(
             f"Gerando {label}...",
             export,
-            lambda result: self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}")),
+            lambda result: self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}")),
         )
 
     def close_session(self):
@@ -1807,6 +1945,9 @@ class App:
         self.remember_file_dir(arq)
         try:
             self.write_current_html_bundle(arq)
+            self.txt_html.document().setModified(False)
+            self._css_exported = self.txt_css.toPlainText()
+            self.update_title()
             QMessageBox.information(self.window, "OK!", "HTML + CSS salvos com sucesso!")
         except Exception as exc:
             QMessageBox.critical(self.window, "Erro ao Salvar", str(exc))
@@ -1886,7 +2027,7 @@ class App:
         if not self.require_cover_text():
             return
         self.remember_file_dir(arq)
-        css_text = self.get_current_css_text() if self.css_user_modified else None
+        css_text = self.get_current_css_text()
         info = self.get_book_info()
         self._export(
             texto, arq, lambda path, book: self.backend.write_pdf_file(path, book, css_text=css_text, info=info),
@@ -1907,7 +2048,8 @@ class App:
             with open(arq, "r", encoding="utf-8", errors="ignore") as file_obj:
                 css_text = file_obj.read()
             self.set_css_text(css_text)
-            self.css_user_modified = True
+            self._css_baseline = self.build_selected_preset_css()  # CSS de fora conta como editado
+            self.update_title()
             self.apply_css_changes()
             self.status_lbl.setText(f"CSS carregado: {os.path.basename(arq)}")
         except Exception as exc:
