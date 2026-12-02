@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import PGN_para_Livro_PERFEITO8 as app
+from figurines import strip_figurine_tags
 from game_html import format_pgn_date
 from conftest import SCRATCH_DIR
 
@@ -144,7 +145,7 @@ class DiagramCaptionTests(unittest.TestCase):
 
 def paragraphs(block):
     return [
-        (cls, re.sub(r"\s+", " ", html_module.unescape(re.sub(r"<[^>]+>", " ", inner))).strip())
+        (cls, re.sub(r"\s+", " ", html_module.unescape(re.sub(r"<[^>]+>", " ", strip_figurine_tags(inner)))).strip())
         for cls, inner in re.findall(r'<p class="(mainline|comment|variant)"[^>]*>(.*?)</p>', block, re.S)
     ]
 

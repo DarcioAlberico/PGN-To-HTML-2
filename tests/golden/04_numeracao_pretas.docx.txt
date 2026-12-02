@@ -4,7 +4,7 @@
 [align=1 negrito] Partida 1
 [align=1] Numeracao
 [] 1. e4
-[recuo=0.35 italico] (1. d4 d5 2. c4 (2. Nf3 Nf6) 2... e6)
+[recuo=0.35 italico fonte=Segoe UI Symbol] (1. d4 d5 2. c4 (2. ♘f3 ♘f6) 2... e6)
 [recuo=0.35 italico] (1. d4 ideia 1... d5)
 [] 1... e5
 [align=1 italico] Gerado em <data>

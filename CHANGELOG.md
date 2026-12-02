@@ -2,6 +2,8 @@
 
 ## Atual
 
+- Lances com figurinos: no HTML, PDF, EPUB e na prévia a letra da peça (K Q R B N) sai desenhada pela fonte SkakNew (`Fonts/SkakNew.otf`, LPPL); no DOCX, como figurino Unicode em Segoe UI Symbol. O texto copiado continua em SAN.
+- Parágrafo de comentário (comentário longo, comentário inicial da partida, comentário que abre o parágrafo de lances ou a variante, pergunta de exercício) começa com letra maiúscula. Se começar por lance de peão ("e4 era melhor"), fica como está.
 - Criador e editor de capas: 1.330 modelos, imagem do usuário, título e autor obrigatórios, subtítulo e editora; capa no HTML, EPUB, DOCX e PDF; capa avulsa em PNG, SVG, PDF e PDF/X-1a para gráfica (DesignCraft).
 - Conversão PGN para HTML, EPUB, DOCX e PDF.
 - Parser sequencial com `python-chess`, incluindo suporte a PGNs sem `[Event]` e aviso para erros de parsing.

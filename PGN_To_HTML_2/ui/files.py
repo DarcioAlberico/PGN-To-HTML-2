@@ -24,8 +24,7 @@ class FilesMixin:
         if self.conversion_result is None:
             return
 
-        if self.backend.chess_diagrams.uses_merida_style(self.conversion_result.diagram_style):
-            self.backend.chess_diagrams.copy_support_files(self.conversion_result.diagram_style, output_dir)
+        self.backend.chess_diagrams.copy_support_files(self.conversion_result.diagram_style, output_dir)
 
         if not self.conversion_result.diagram_assets:
             return

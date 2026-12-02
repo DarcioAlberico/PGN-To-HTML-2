@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 try:
     from . import chess_diagrams
+    from .figurines import capitalize_paragraph
     from .engine_analysis import analyses_by_ply
     from .models import DiagramAsset, ExerciseItem
     from .nags import get_nag_symbol
@@ -41,6 +42,7 @@ try:
     )
 except ImportError:
     import chess_diagrams
+    from figurines import capitalize_paragraph
     from engine_analysis import analyses_by_ply
     from models import DiagramAsset, ExerciseItem
     from nags import get_nag_symbol
@@ -198,16 +200,21 @@ def variation_items(line):
         # Comentario antes do lance: inicio de variante ou, quando o python-chess
         # o guarda assim, texto de uma variante so com comentario (B14).
         if move.starting_comment:
-            items.append(VarComment(move.starting_comment))
+            items.append(_var_comment(items, move.starting_comment))
             needs_number = True
         items.append(VarMove(_move_token(move, needs_number) + _nag_symbols(move)))
         needs_number = bool(move.comment)
         if move.comment:
-            items.append(VarComment(move.comment))
+            items.append(_var_comment(items, move.comment))
         for alternative in move.variations:
             items.append(VarNested(tuple(variation_items(alternative))))
             needs_number = True
     return items
+
+
+def _var_comment(items, text):
+    """Comentario que abre a variante comeca com maiuscula, como um paragrafo."""
+    return VarComment(text if items else capitalize_paragraph(text))
 
 
 def side_to_move_caption(fen):
@@ -252,7 +259,7 @@ class GameRenderer:
         if fen:  # FEN invalida ja virou InvalidGame; SetUp nao e exigido (B11)
             self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial")
         if game.intro_comment:
-            self._elements.append(Comment(game.intro_comment))
+            self._elements.append(Comment(capitalize_paragraph(game.intro_comment)))
 
         self._render_mainline(game.moves)
 
@@ -295,10 +302,11 @@ class GameRenderer:
     def _add_comment(self, buffer, text):
         """Comentario curto fica no paragrafo de lances; o longo ganha paragrafo proprio."""
         if len(text) <= self.inline_comment_max:
-            buffer.append(InlineComment(text))
+            # No inicio do paragrafo de lances, o comentario abre o paragrafo: maiuscula.
+            buffer.append(InlineComment(text if buffer else capitalize_paragraph(text)))
         else:
             self._flush(buffer)
-            self._elements.append(Comment(text))
+            self._elements.append(Comment(capitalize_paragraph(text)))
         return True
 
     def _mainline_token(self, move, needs_number):
@@ -359,7 +367,7 @@ class GameRenderer:
             game_index=self._idx,
             number=number,
             figure=figure,
-            question=question or "Encontre o melhor lance.",
+            question=capitalize_paragraph(question) or "Encontre o melhor lance.",
             solution=solution or "Solução não informada.",
         )
         html_block = to_html(exercise)

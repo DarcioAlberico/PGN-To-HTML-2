@@ -17,6 +17,7 @@ except ImportError:  # PySide6 ausente
     pgn_qt_window = None
 
 import conftest
+from figurines import figurine_html, strip_figurine_tags
 import PGN_para_Livro_PERFEITO8 as backend
 
 FEN_GAME = '[Event "Final"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 Kd4 *'
@@ -75,7 +76,7 @@ class QtWindowTests(unittest.TestCase):
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))
         self.assertFalse(self.app.cancel_button.isEnabled())
         self.assertEqual(self.app.status_lbl.text(), "Livro gerado: 1 partida.")
-        self.assertIn("Kd2", self.app.get_current_html_text())
+        self.assertIn("Kd2", strip_figurine_tags(self.app.get_current_html_text()))
         self.assertEqual([m.title for m in self.shown], ["Sucesso"])
 
     def test_buttons_are_disabled_while_a_task_runs(self):
@@ -119,7 +120,7 @@ class QtWindowTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.folder.name), ["livro.epub"])
         with zipfile.ZipFile(path) as archive:
             chapter = archive.read(next(n for n in archive.namelist() if n.endswith("/p1.xhtml"))).decode("utf-8")
-        self.assertIn("Kd2", chapter)
+        self.assertIn("Kd2", strip_figurine_tags(chapter))
         self.assertRegex(chapter, r'<link[^>]+href="style/style\.css"')
 
     def test_book_title_goes_to_the_html_and_the_epub(self):
@@ -210,7 +211,7 @@ class QtWindowTests(unittest.TestCase):
         import cover
 
         self.process(FEN_GAME)
-        edited = self.app.txt_html.toPlainText().replace("Kd2", "Kd2 (editado)")
+        edited = self.app.txt_html.toPlainText().replace(figurine_html("Kd2"), figurine_html("Kd2") + " (editado)")
         self.app.txt_html.setPlainText(edited)
         text = cover.CoverText("Finais", "Ana Souza", "200 posições", "Editora Xeque")
         self.addCleanup(self.app.book_title_edit.setText, "Livro de Xadrez")

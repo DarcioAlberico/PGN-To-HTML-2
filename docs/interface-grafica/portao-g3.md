@@ -44,7 +44,7 @@ Saíram para a barra de status: validação, avisos de geração e exportação,
 
 | Critério | Resultado |
 |---|---|
-| Testes | **619 passed, 7 skipped**, código de saída 0 |
+| Testes | **619 passed, 7 skipped**, código de saída 0; depois de trazer `main` com o PR #22 (figurinos), **631 passed, 7 skipped**, saída 0 |
 | Mutação | `games_filter` + `ui_messages` + `qt_pdf`: **92,9%** antes do teste extra de `qt_pdf` (os sobreviventes eram o laço de espera do filho, agora coberto) |
 | CRAP ≥ 10 | Nenhuma função do G3. `check_queue` (10) e `validate_pgn` (16) voltaram abaixo do limite com extrações (`show_progress`, `_set_line`). O núcleo tem 15 funções acima de 10, todas de antes |
 | Maior módulo de `ui/` ≤ 600 linhas | **598** (`ui/layout.py`), no limite: o próximo acréscimo ao layout deve sair para um módulo próprio |

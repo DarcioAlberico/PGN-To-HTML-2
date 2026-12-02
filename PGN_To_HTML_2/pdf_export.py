@@ -16,8 +16,7 @@ except ImportError:
 
 
 def _copy_pdf_support_files(conversion_result, output_dir):
-    if chess_diagrams.uses_merida_style(conversion_result.diagram_style):
-        chess_diagrams.copy_support_files(conversion_result.diagram_style, output_dir)
+    chess_diagrams.copy_support_files(conversion_result.diagram_style, output_dir)
 
     if not conversion_result.diagram_assets:
         return

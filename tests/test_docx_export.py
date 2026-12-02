@@ -23,7 +23,7 @@ class DocxExerciseTests(unittest.TestCase):
         paragraphs = docx_paragraphs(self.PGN, exercise_mode="exercises")
         title = paragraphs.index("Exercício 1")
         # titulo, imagem (paragrafo sem texto), legenda, pergunta, solucao
-        self.assertEqual(paragraphs[title + 1:title + 5], ["", "Pretas jogam", "Como defender?", "Solução: Nc6"])
+        self.assertEqual(paragraphs[title + 1:title + 5], ["", "Pretas jogam", "Como defender?", "Solução: ♘c6"])  # figurino Unicode no DOCX
 
 
 @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
