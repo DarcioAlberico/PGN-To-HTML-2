@@ -229,7 +229,7 @@ class PreviewEditorSyncTests(WindowCase):
         self.assertEqual(self.window.pending_scroll_line, target)
         extra = self.window.txt_html.extraSelections()
         self.assertEqual(len(extra), 1)
-        self.assertEqual(extra[0].format.background().color().name(), "#fff3a3")
+        self.assertEqual(extra[0].format.background().color().name(), "#fff1b8")  # G4: token editor.line.sync
         self.assertRegex(self.window.viewer_status.text(), rf"^Preview atualizado em {TIME_RE} \| linha {target}$")
 
     def test_highlight_clamps_the_line_to_the_document(self):
@@ -389,7 +389,8 @@ class ViewerHtmlBuildingTests(WindowCase):
         self.assertEqual(
             normal,
             '<html><head><style id="codex-viewer-helper-style">[data-source-selected="1"]'
-            "{outline:2px solid #eab308;background:rgba(255,243,163,0.25);}</style></head><body></body></html>",
+            # G4: o contorno vem do token preview.sync.outline (antes #eab308 fixo).
+            "{outline:2px solid #B7791F;background:rgba(255,243,163,0.25);}</style></head><body></body></html>",
         )
         self.assertEqual(w._inject_viewer_helper_style(normal), normal)
         self.assertTrue(w._inject_viewer_helper_style("<p>x</p>").startswith('<style id="codex-viewer-helper-style">'))

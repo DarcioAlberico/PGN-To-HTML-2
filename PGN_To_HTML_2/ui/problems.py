@@ -26,10 +26,8 @@ from PySide6.QtWidgets import (
 )
 
 try:
-    from .. import ui_theme
     from ..ui_messages import plural
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    import ui_theme
     from ui_messages import plural
 
 
@@ -135,7 +133,7 @@ class ProblemsMixin:
     def mark_problem_lines(self):
         """Sublinhado ondulado nas linhas com problema (vermelho para erro, ambar para aviso)."""
         selections = []
-        colors = ui_theme.LIGHT
+        colors = self.ui_scheme  # modo de cor atual (G4)
         for problem in self.problems:
             if not problem.line:
                 continue

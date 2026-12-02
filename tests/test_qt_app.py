@@ -308,7 +308,8 @@ class HtmlHighlighterTests(unittest.TestCase):
 
     def test_tag_name_and_attributes_are_coloured(self):
         spans = self.formats_of('<section id="game-1" class="game">')
-        self.assertEqual(spans["tag_name"], ["section"])
+        # G4: sinais e nome da tag tem o mesmo token (code.tag), entao o trecho vem junto.
+        self.assertEqual(spans["tag_name"], ["<section", ">"])
         self.assertEqual(spans["attr_name"], ["id", "class"])
         self.assertEqual(spans["attr_value"], ['"game-1"', '"game"'])
 

@@ -114,19 +114,23 @@ class ClickAwareWebEngineView(QWebEngineView):
 class HtmlEditorHighlighter(QSyntaxHighlighter):
     STATE_IN_STYLE = 1
 
-    def __init__(self, document):
+    # Parte do HTML/CSS -> token de realce (§5.1): as 9 cores fixas de antes viraram 6 tokens.
+    TOKENS = {
+        "tag_bracket": "code.tag",
+        "tag_name": "code.tag",
+        "attr_name": "code.attr",
+        "attr_value": "code.value",
+        "comment": "code.comment",
+        "doctype": "code.comment",
+        "css_selector": "code.css.selector",
+        "css_property": "code.css.property",
+        "css_value": "code.value",
+    }
+
+    def __init__(self, document, scheme=None):
         super().__init__(document)
-        self.formats = {
-            "tag_bracket": self._make_format("#9a3412"),
-            "tag_name": self._make_format("#1d4ed8"),
-            "attr_name": self._make_format("#b45309"),
-            "attr_value": self._make_format("#15803d"),
-            "comment": self._make_format("#6b7280"),
-            "doctype": self._make_format("#0f766e"),
-            "css_selector": self._make_format("#7c2d12"),
-            "css_property": self._make_format("#0369a1"),
-            "css_value": self._make_format("#047857"),
-        }
+        self.formats = {}
+        self.set_scheme(scheme or ui_theme.LIGHT, rehighlight=False)
         # Strings cruas com barra simples: antes havia barra dupla ([\\w:-] em r"..."), e o
         # padrao casava "barra invertida ou w", nao "letra": so o 1o caractere da tag e nenhum atributo.
         self.tag_pattern = re.compile(r"<(/?)([A-Za-z][\w:-]*)([^<>]*?)(/?)>")
@@ -135,6 +139,12 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
         self.doctype_pattern = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
         self.css_rule_pattern = re.compile(r"([^{]+)\{([^}]*)\}")
         self.css_property_pattern = re.compile(r"([A-Za-z-]+)\s*:\s*([^;}{]+)")
+
+    def set_scheme(self, scheme, rehighlight=True):
+        """Cores do realce no modo de cor atual (4.2); refaz o documento inteiro."""
+        self.formats = {part: self._make_format(scheme[token]) for part, token in self.TOKENS.items()}
+        if rehighlight:
+            self.rehighlight()
 
     def _make_format(self, color):
         fmt = QTextCharFormat()
@@ -294,23 +304,6 @@ def set_variant(widget, variant):
     widget.setProperty("variant", variant)
     widget.style().unpolish(widget)
     widget.style().polish(widget)
-
-
-def build_stylesheet(scheme=None):
-    """Folha unica da janela: so as variantes; o resto vem do estilo do sistema (P5)."""
-    colors = scheme or ui_theme.LIGHT
-    return (
-        f'QToolButton[variant="primary"] {{ background: {colors["accent.bg"]}; color: {colors["accent.fg"]};'
-        f' font-weight: 600; border-radius: 6px; padding: 5px 14px; }}'
-        f'QToolButton[variant="primary"]:hover {{ background: {colors["accent.bg"]}; }}'
-        f'QToolButton[variant="primary"]:focus {{ outline: none; border: 2px solid {colors["focus.gap"]}; }}'
-        f'QToolButton[variant="danger"] {{ background: {colors["danger.bg"]}; color: {colors["danger.fg"]};'
-        f' font-weight: 600; border: 1px solid {colors["danger.fg"]}; border-radius: 6px; padding: 4px 13px; }}'
-        f'QToolButton[variant="section"] {{ border: none; background: transparent; padding: 2px 0px; }}'
-        f'QToolButton[variant="section"]:focus {{ border: 1px solid {colors["focus.ring"]}; border-radius: 4px; }}'
-        f'QToolButton[variant="chip"] {{ background: {colors["accent.subtle"]}; color: {colors["text.primary"]};'
-        f' border: 1px solid {colors["border.control"]}; border-radius: 6px; padding: 3px 10px; }}'
-    )
 
 
 class PgnEditor(QPlainTextEdit):

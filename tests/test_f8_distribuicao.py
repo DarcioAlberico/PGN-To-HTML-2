@@ -191,6 +191,17 @@ class ExecutableTests(unittest.TestCase):
         self.assertGreater(len(Document(os.path.join(self.work, "livro.docx")).inline_shapes), 0)
         shutil.rmtree(os.path.join(self.work, "Diagrams"), ignore_errors=True)
 
+    def test_icons_license_and_svg_plugin_are_bundled(self):
+        """G4 (4.5): os icones Lucide, a licenca deles e o plugin que desenha SVG vao no executavel."""
+        import glob
+
+        icons = glob.glob(os.path.join(self.app_dir, "**", "icons", "folder-open.svg"), recursive=True)
+        self.assertEqual(len(icons), 1, icons)
+        folder = os.path.dirname(icons[0])
+        self.assertTrue(os.path.isfile(os.path.join(folder, "LICENSE-lucide.txt")))
+        self.assertEqual(len(glob.glob(os.path.join(folder, "*.svg"))), 9)
+        self.assertTrue(glob.glob(os.path.join(self.app_dir, "**", "imageformats", "qsvg*.dll"), recursive=True))
+
     def test_window_program_starts_and_stays_open(self):
         import subprocess
         import time
