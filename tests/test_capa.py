@@ -267,6 +267,35 @@ class RasterTests(unittest.TestCase):
                 with self.subTest(layout=layout.id):
                     self.assertLess(difference, 6)
 
+    def test_round_photo_does_not_leak_past_its_mask_in_the_pdf(self):
+        # Mascara rente a foto deixava um fio da foto visivel no PDF visto inteiro (40 dpi): 244 pixels.
+        try:
+            import fitz
+        except ImportError:
+            self.skipTest("PyMuPDF indisponivel")
+        import math
+
+        from PIL import Image
+
+        palette = next(p for p in cover.PALETTES if p.id == "marinho")
+        with tempfile.TemporaryDirectory() as folder:
+            image = make_image(os.path.join(folder, "foto.png"), (900, 900))
+            svg = cover.render_cover_svg(cover.CoverSettings(template_id="foto-medalhao.marinho.classica",
+                                                             image_path=image), TEXT)
+        with fitz.open(stream=cover_raster.svg_to_pdf_bytes(svg), filetype="pdf") as document:
+            pixmap = document[0].get_pixmap(dpi=40)
+        picture = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+        scale = pixmap.width / cover.WIDTH
+        background = tuple(int(palette.bg[i:i + 2], 16) for i in (1, 3, 5))
+        center_x, center_y, ring = cover.WIDTH / 2, 130 + 410, 410 + 14 + 8
+        leaks = [
+            (x, y) for y in range(100, 990) for x in [*range(176, 206), *range(994, 1026)]
+            if math.hypot(x - center_x, y - center_y) > ring
+            and max(abs(a - b) for a, b in zip(picture.getpixel((int(x * scale), int(y * scale))), background,
+                                               strict=True)) > 12
+        ]
+        self.assertEqual(leaks, [])
+
     def test_font_lists_become_one_installed_family_for_qt(self):
         installed = {"georgia": "Georgia", "arial": "Arial"}
         self.assertEqual(cover_raster.pick_family("'Palatino Linotype', Georgia, serif", installed), "Georgia")
