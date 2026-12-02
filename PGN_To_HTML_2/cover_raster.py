@@ -114,20 +114,36 @@ def svg_to_png_bytes(svg_text, width=WIDTH):
     return bytes(data.data())
 
 
+PDF_DPI = 300
+A4_WIDTH_MM = 210
+
+
+def has_alpha_gradient(svg_text):
+    """Degrade com transparencia (stop-opacity < 1), que o QPdfWriter pinta de preto solido."""
+    return any(float(value) < 1 for value in re.findall(r'stop-opacity="([0-9.]+)"', svg_text))
+
+
 def _paint_pdf(svg_text, target, title):
-    """Uma folha A4 inteira, sem margem, com a capa em vetor (target: caminho ou QIODevice)."""
-    from PySide6.QtCore import QMarginsF
+    """Uma folha A4 inteira, sem margem (target: caminho ou QIODevice).
+
+    Em vetor; com degrade transparente (so nos modelos com foto), como imagem
+    de 300 dpi, porque o motor de PDF do Qt nao desenha esse degrade."""
+    from PySide6.QtCore import QMarginsF, QRectF
     from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
 
-    renderer = _renderer(svg_text)
+    raster = has_alpha_gradient(svg_text)
+    source = svg_to_image(svg_text, round(A4_WIDTH_MM / 25.4 * PDF_DPI)) if raster else _renderer(svg_text)
     writer = QPdfWriter(target)
     writer.setTitle(title)
     writer.setCreator("PGN To HTML 2")
-    writer.setResolution(300)
+    writer.setResolution(PDF_DPI)
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)
     painter = QPainter(writer)
-    renderer.render(painter)
+    if raster:
+        painter.drawImage(QRectF(0, 0, writer.width(), writer.height()), source)
+    else:
+        source.render(painter)
     painter.end()
 
 
