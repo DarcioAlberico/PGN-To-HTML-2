@@ -4,7 +4,7 @@
 Mixin do App (pgn_qt_window). Saiu do arquivo unico na Interface Grafica 2.7."""
 import os
 
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog
 
 try:
     from ..ui_messages import plural, problems_from_validation
@@ -40,7 +40,7 @@ class GamesMixin:
 
         summaries = self.backend.scan_pgn_headers(texto)
         if not summaries:
-            QMessageBox.warning(self.window, "Escolher partidas", "Nenhuma partida foi encontrada no PGN.")
+            self.notice("Nenhuma partida foi encontrada no PGN.", focus=self.txt_pgn)
             return
 
         selected = set(self.selected_game_indexes or [summary.index for summary in summaries])
@@ -65,9 +65,4 @@ class GamesMixin:
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
         removed = self.backend.chess_diagrams.clear_diagram_cache(diagram_dir)
-        QMessageBox.information(
-            self.window,
-            "Cache de Diagramas",
-            f"{removed} arquivo(s) de cache removido(s) em:\n{diagram_dir}",
-        )
-        self.status_lbl.setText(f"Cache de diagramas limpo: {removed} arquivo(s).")
+        self.notice(f"Diagramas temporários limpos: {plural(removed, 'arquivo', 'arquivos')}.")

@@ -13,10 +13,10 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
     from .. import settings_schema
-    from ..ui_messages import error_message, unavailable_message
+    from ..ui_messages import Problem, error_message, unavailable_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
-    from ui_messages import error_message, unavailable_message
+    from ui_messages import Problem, error_message, unavailable_message
 
 
 class FilesMixin:
@@ -65,7 +65,7 @@ class FilesMixin:
         pgn_text = self.txt_pgn.toPlainText().strip()
         html_text = self.txt_html.toPlainText()
         if not pgn_text or not html_text.strip():
-            QMessageBox.warning(self.window, "Gerar Diagrama", "Gere o livro antes de inserir um diagrama.")
+            self.notice("Gere o livro antes de inserir um diagrama.")
             return
 
         cursor = self.txt_html.textCursor()
@@ -103,7 +103,7 @@ class FilesMixin:
             self.schedule_html_viewer_update(250)
             self.status_lbl.setText("Diagrama inserido no HTML.")
         except Exception as exc:
-            QMessageBox.warning(self.window, "Gerar Diagrama", str(exc))
+            self.notice(str(exc), focus=self.txt_html)
 
     def abrir(self):
         arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn *.txt)")
@@ -123,14 +123,15 @@ class FilesMixin:
             self.save_user_settings()
             self.update_title()
             self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}")
-            if warning:
-                QMessageBox.warning(self.window, "Codificação do arquivo", warning)
+            if warning:  # acentos consertados: aviso no painel Problemas, sem caixa (G3)
+                self.set_problems([Problem("warning", None, None, warning)], self.pgn_line_offset())
+                self.notice(f"PGN aberto: {os.path.basename(arq)}. Os acentos foram consertados; veja os problemas.")
         except Exception as exc:
             self.show_error(error_message("open_pgn", os.path.basename(arq), exc))
 
     def preview(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            self.notice("Gere o livro primeiro (F5).")
             return
 
         try:
@@ -142,7 +143,7 @@ class FilesMixin:
 
     def salvar_html(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
+            self.notice("Gere o livro primeiro (F5).")
             return
         if not self.require_cover_text():
             return

@@ -54,7 +54,7 @@ class JobsMixin:
     def _start_job(self, status, fn, on_done):
         """Roda fn(progress, cancel_event) no worker; on_done(resultado) volta na thread da UI."""
         if self.worker.busy:
-            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            self.notice("Já existe uma tarefa em andamento. Esc cancela.")
             return False
         self.set_busy(True)
         self.status_lbl.setText(status)
@@ -110,7 +110,7 @@ class JobsMixin:
             self.txt_pgn.setFocus()
             return
         if self.worker.busy:
-            QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
+            self.notice("Já existe uma tarefa em andamento. Esc cancela.")
             return
         if self.html_edited() and not self.ask(
             "Substituir o HTML editado?",

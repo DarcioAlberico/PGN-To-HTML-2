@@ -75,8 +75,15 @@ class EditingMixin:
         else:
             self.window.setWindowTitle(APP_TITLE)
 
+    def notice(self, text, focus=None):
+        """Aviso que nao precisa de caixa (G3, UI-RF-02): status, anuncio e o foco onde se resolve."""
+        self.status_lbl.setText(text)
+        self.announce(text)
+        if focus is not None:
+            focus.setFocus()
+
     def warn_no_pgn(self):
-        QMessageBox.warning(self.window, "Sem PGN", "Abra ou cole um PGN primeiro.")
+        self.notice("Abra ou cole um PGN primeiro.", focus=self.txt_pgn)
 
     def ask(self, title, text, accept, reject):
         """Pergunta com botoes que dizem a acao; o padrao (Enter, Esc) e o que nao perde nada."""
@@ -275,7 +282,7 @@ class EditingMixin:
     def save_css_file(self):
         css_text = self.get_current_css_text()
         if not css_text.strip():
-            QMessageBox.warning(self.window, "Sem CSS", "Não há CSS para salvar.")
+            self.notice("Não há CSS para salvar.", focus=self.txt_css)
             return
         arq, _ = QFileDialog.getSaveFileName(
             self.window,

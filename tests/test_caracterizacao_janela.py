@@ -902,8 +902,8 @@ class ThemeAndCssTests(WindowCase):
                 mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName") as dialog:
             w.save_css_file()
         dialog.assert_not_called()
-        self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Sem CSS", "Não há CSS para salvar."))
+        self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(w.status_lbl.text(), "Não há CSS para salvar.")
         bad = os.path.join(self.folder.name, "nao_existe", "x.css")
         w.set_css_text("z{}")
         with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")), \
@@ -982,8 +982,8 @@ class DiagramAtCursorTests(WindowCase):
     def test_diagram_needs_pgn_and_html(self):
         w = self.window
         w.gerar_diagrama_no_html()
-        self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Gere o livro antes de inserir um diagrama."))
+        self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(w.status_lbl.text(), "Gere o livro antes de inserir um diagrama.")
 
     def test_diagram_outside_a_game_reports_the_error_and_changes_nothing(self):
         w = self.window
@@ -992,10 +992,9 @@ class DiagramAtCursorTests(WindowCase):
         before = w.txt_html.toPlainText()
         w.status_lbl.setText("antes")
         w.gerar_diagrama_no_html()
-        self.assertEqual(self.warning.call_args[0][1:],
-                         ("Gerar Diagrama", "Posicione o cursor dentro de uma partida no HTML."))
+        self.warning.assert_not_called()  # G3: o motivo vai para a barra de status
         self.assertEqual(w.txt_html.toPlainText(), before)
-        self.assertEqual(w.status_lbl.text(), "antes")
+        self.assertEqual(w.status_lbl.text(), "Posicione o cursor dentro de uma partida no HTML.")
 
     # A27 (corrigido no G1, 1.6): antes, inserir um diagrama logo depois de clicar na previa
     # SUBSTITUIA a linha selecionada. Agora o cursor vai para o fim da selecao.
@@ -1051,11 +1050,10 @@ class ValidationAndCacheTests(WindowCase):
 
     def test_empty_text_asks_for_a_pgn(self):
         for text in ("", "  \n "):
-            self.warning.reset_mock()
             self.window.status_lbl.setText("antes")
             self.validate(text)
-            self.assertEqual(self.warning.call_args[0][1:], ("Sem PGN", "Abra ou cole um PGN primeiro."))
-            self.assertEqual(self.window.status_lbl.text(), "antes")
+            self.warning.assert_not_called()  # G3: aviso na barra de status, sem caixa
+            self.assertEqual(self.window.status_lbl.text(), "Abra ou cole um PGN primeiro.")
 
     def test_clear_cache_removes_only_cached_diagrams_of_the_session(self):
         w = self.window
@@ -1067,13 +1065,12 @@ class ValidationAndCacheTests(WindowCase):
         with mock.patch.object(w, "session_dir", session):
             w.limpar_cache_diagramas()
         self.assertEqual(sorted(os.listdir(diagrams)), ["manual_diagram_1.svg", "notas.txt"])
-        self.assertEqual(self.information.call_args[0][1:],
-                         ("Cache de Diagramas", f"2 arquivo(s) de cache removido(s) em:\n{diagrams}"))
-        self.assertEqual(w.status_lbl.text(), "Cache de diagramas limpo: 2 arquivo(s).")
+        self.information.assert_not_called()  # G3: so a barra de status
+        self.assertEqual(w.status_lbl.text(), "Diagramas temporários limpos: 2 arquivos.")
         shutil.rmtree(diagrams)
         with mock.patch.object(w, "session_dir", session):
             w.limpar_cache_diagramas()
-        self.assertEqual(w.status_lbl.text(), "Cache de diagramas limpo: 0 arquivo(s).")
+        self.assertEqual(w.status_lbl.text(), "Diagramas temporários limpos: 0 arquivos.")
 
 
 # ======================================================================= 7

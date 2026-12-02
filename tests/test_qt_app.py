@@ -86,8 +86,8 @@ class QtWindowTests(unittest.TestCase):
         self.assertTrue(all(not b.isEnabled() for b in self.app.action_buttons))
         self.assertTrue(self.app.cancel_button.isEnabled())
         self.app._start_job("Outra", lambda progress, cancel: None, lambda result: None)
-        self.information.assert_called_once()
-        self.assertIn("tarefa em andamento", self.information.call_args[0][2])
+        self.information.assert_not_called()  # G3: aviso na barra de status, sem caixa
+        self.assertEqual(self.app.status_lbl.text(), "Já existe uma tarefa em andamento. Esc cancela.")
         gate.set()
         self.finish()
         self.assertTrue(all(b.isEnabled() for b in self.app.action_buttons))

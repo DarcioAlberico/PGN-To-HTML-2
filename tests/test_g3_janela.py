@@ -104,6 +104,20 @@ class ProblemasTests(unittest.TestCase):
         self.assertFalse(self.app.problems_dock.isHidden())
         self.assertEqual(self.rows()[0][:2], ("Erro", "Partida 2, linha 16"))
 
+    def test_acentos_consertados_ao_abrir_vao_para_o_painel_sem_caixa(self):
+        import tempfile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "latin.pgn")
+        with open(path, "wb") as file_obj:
+            file_obj.write('[Event "Ló"]\n[White "Gonçalves"]\n\n1. e4 *\n'.encode("cp1252"))
+        self.app.open_pgn_path(path)
+        self.warning.assert_not_called()
+        self.assertIn("Gonçalves", self.app.txt_pgn.toPlainText())
+        self.assertEqual(self.rows()[0][:2], ("Aviso", "Arquivo"))
+        self.assertEqual(self.app.problems_chip.text(), "⚠ 1 aviso")
+        self.assertIn("os acentos foram consertados", self.app.status_lbl.text().lower())
+
     def test_ctrl_4_vai_para_os_problemas(self):
         self.assertEqual(self.app.actions["focus_problems"].shortcuts()[0].toString(), "Ctrl+4")
         self.app.txt_pgn.setPlainText(TWO)
