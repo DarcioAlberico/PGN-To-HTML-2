@@ -6,6 +6,7 @@ com partida inválida ou com avisos nunca é anunciada como simples sucesso, e
 a lista completa de avisos vai para os detalhes, que a caixa de diálogo
 mostra com rolagem.
 """
+import re
 from dataclasses import dataclass
 
 
@@ -17,17 +18,34 @@ class ResultMessage:
     details: str = ""
 
 
+def plural(count, singular, plural_form):
+    """'1 aviso', '2 avisos': nunca 'aviso(s)' (guia de texto da Interface Grafica, §8)."""
+    return f"{count} {singular if count == 1 else plural_form}"
+
+
+_PROGRESS = re.compile(r"(\d+)/(\d+)")
+
+
+def parse_progress(text):
+    """(feito, total) do ultimo 'N/M' do texto do worker ('partida 12/300', 'lance 7/80'); None sem contagem."""
+    matches = _PROGRESS.findall(text or "")
+    if not matches:
+        return None
+    done, total = (int(value) for value in matches[-1])
+    return (done, total) if total > 0 else None
+
+
 def _counts(result):
-    parts = [f"{len(result.summaries)} partida(s)"]
+    parts = [plural(len(result.summaries), "partida", "partidas")]
     if result.invalid_games:
         parts.append(f"{result.invalid_games} com erro de PGN")
     if result.warnings:
-        parts.append(f"{len(result.warnings)} aviso(s)")
+        parts.append(plural(len(result.warnings), "aviso", "avisos"))
     return parts
 
 
 def status_text(result):
-    return "Pronto: " + ", ".join(_counts(result)) + "."
+    return "Livro gerado: " + ", ".join(_counts(result)) + "."
 
 
 def result_message(result, success_title, success_text):

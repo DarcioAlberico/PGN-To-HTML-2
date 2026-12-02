@@ -46,7 +46,7 @@ try:
     from .html_export import replace_cover_html
     from . import settings_schema, theme_presets
     from .models import BookInfo
-    from .ui_messages import result_message, status_text
+    from .ui_messages import parse_progress, plural, result_message, status_text
     from .worker import BackgroundWorker
 except ImportError:
     import cover
@@ -56,7 +56,7 @@ except ImportError:
     import settings_schema
     import theme_presets
     from models import BookInfo
-    from ui_messages import result_message, status_text
+    from ui_messages import parse_progress, plural, result_message, status_text
     from worker import BackgroundWorker
 
 
@@ -378,7 +378,7 @@ class App:
         self.progress_bar.setValue(0)
         top_layout.addWidget(self.progress_bar)
 
-        self.status_lbl = QLabel("Aguardando arquivo...")
+        self.status_lbl = QLabel("Abra, cole ou arraste um PGN para começar.")
         self.status_lbl.setStyleSheet("color:#bdc3c7;")
         self.status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top_layout.addWidget(self.status_lbl)
@@ -912,6 +912,9 @@ class App:
             self.window.setWindowTitle(f"{name or 'Sem nome'}{edited} — {APP_TITLE}")
         else:
             self.window.setWindowTitle(APP_TITLE)
+
+    def warn_no_pgn(self):
+        QMessageBox.warning(self.window, "Sem PGN", "Abra ou cole um PGN primeiro.")
 
     def ask(self, title, text, accept, reject):
         """Pergunta com botoes que dizem a acao; o padrao (Enter, Esc) e o que nao perde nada."""
@@ -1618,7 +1621,7 @@ class App:
         pgn_text = self.txt_pgn.toPlainText().strip()
         html_text = self.txt_html.toPlainText()
         if not pgn_text or not html_text.strip():
-            QMessageBox.warning(self.window, "Gerar Diagrama", "Processe o PGN antes de gerar um diagrama.")
+            QMessageBox.warning(self.window, "Gerar Diagrama", "Gere o livro antes de inserir um diagrama.")
             return
 
         cursor = self.txt_html.textCursor()
@@ -1671,7 +1674,7 @@ class App:
             self.recent_files = settings_schema.add_recent(self.recent_files, arq)
             self.save_user_settings()
             self.update_title()
-            self.status_lbl.setText(f"Arquivo carregado: {os.path.basename(arq)}")
+            self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}")
             if warning:
                 QMessageBox.warning(self.window, "Codificação do arquivo", warning)
         except Exception as exc:
@@ -1680,7 +1683,7 @@ class App:
     def validar_pgn(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            self.warn_no_pgn()
             return
 
         issues = self.backend.validate_pgn(texto)
@@ -1689,7 +1692,7 @@ class App:
             QMessageBox.warning(self.window, "Validação PGN", report)
             error_count = sum(1 for issue in issues if issue.severity == "error")
             warning_count = len(issues) - error_count
-            self.status_lbl.setText(f"Validação: {error_count} erro(s), {warning_count} aviso(s).")
+            self.status_lbl.setText(f"Validação: {plural(error_count, 'erro', 'erros')}, {plural(warning_count, 'aviso', 'avisos')}.")
         else:
             QMessageBox.information(self.window, "Validação PGN", report)
             self.status_lbl.setText("Validação: nenhum problema encontrado.")
@@ -1697,7 +1700,7 @@ class App:
     def selecionar_partidas(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            self.warn_no_pgn()
             return
 
         summaries = self.backend.scan_pgn_headers(texto)
@@ -1821,9 +1824,9 @@ class App:
         chosen = len(self.selected_game_indexes)
         if chosen == total:
             self.selected_game_indexes = None
-            self.status_lbl.setText(f"Seleção: todas as {total} partida(s).")
+            self.status_lbl.setText(f"Seleção: todas as {plural(total, 'partida', 'partidas')}.")
         else:
-            self.status_lbl.setText(f"Seleção: {chosen}/{total} partida(s).")
+            self.status_lbl.setText(f"Seleção: {chosen} de {plural(total, 'partida', 'partidas')}.")
 
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
@@ -1897,7 +1900,9 @@ class App:
     def iniciar_processamento(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            # UI-RF-02: sem caixa; o foco vai ao editor e o motivo aparece no status.
+            self.status_lbl.setText("Abra ou cole um PGN para gerar o livro.")
+            self.txt_pgn.setFocus()
             return
         if self.worker.busy:
             QMessageBox.information(self.window, "Processamento", "Já existe uma tarefa em andamento.")
@@ -1984,7 +1989,7 @@ class App:
 
     def preview(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Aviso", "Processe o PGN primeiro.")
+            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
             return
 
         try:
@@ -1996,7 +2001,7 @@ class App:
 
     def salvar_html(self):
         if not self.txt_html.toPlainText().strip():
-            QMessageBox.warning(self.window, "Aviso", "Processe o PGN primeiro.")
+            QMessageBox.warning(self.window, "Sem livro", "Gere o livro primeiro (F5).")
             return
         if not self.require_cover_text():
             return
@@ -2022,7 +2027,7 @@ class App:
     def salvar_epub(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            self.warn_no_pgn()
             return
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
@@ -2060,7 +2065,7 @@ class App:
 
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            self.warn_no_pgn()
             return
 
         arq, _ = QFileDialog.getSaveFileName(
@@ -2080,7 +2085,7 @@ class App:
     def salvar_pdf(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
-            QMessageBox.warning(self.window, "Aviso", "Cole ou abra um arquivo PGN primeiro!")
+            self.warn_no_pgn()
             return
 
         arq, _ = QFileDialog.getSaveFileName(
@@ -2125,7 +2130,7 @@ class App:
     def save_css_file(self):
         css_text = self.get_current_css_text()
         if not css_text.strip():
-            QMessageBox.warning(self.window, "Aviso", "Não há CSS para salvar.")
+            QMessageBox.warning(self.window, "Sem CSS", "Não há CSS para salvar.")
             return
         arq, _ = QFileDialog.getSaveFileName(
             self.window,

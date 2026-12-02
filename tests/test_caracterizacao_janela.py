@@ -896,7 +896,7 @@ class ThemeAndCssTests(WindowCase):
             w.save_css_file()
         dialog.assert_not_called()
         self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Aviso", "Não há CSS para salvar."))
+        self.assertEqual(self.warning.call_args[0][1:], ("Sem CSS", "Não há CSS para salvar."))
         bad = os.path.join(self.folder.name, "nao_existe", "x.css")
         w.set_css_text("z{}")
         with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=(bad, "")):
@@ -975,7 +975,7 @@ class DiagramAtCursorTests(WindowCase):
         w = self.window
         w.gerar_diagrama_no_html()
         self.warning.assert_called_once()
-        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Processe o PGN antes de gerar um diagrama."))
+        self.assertEqual(self.warning.call_args[0][1:], ("Gerar Diagrama", "Gere o livro antes de inserir um diagrama."))
 
     def test_diagram_outside_a_game_reports_the_error_and_changes_nothing(self):
         w = self.window
@@ -1025,7 +1025,7 @@ class ValidationAndCacheTests(WindowCase):
             "Erro na partida 1 (A - B | ?): illegal san: 'Bh6' in "
             "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
         ))
-        self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro(s), 0 aviso(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Validação: 1 erro, 0 avisos.")
 
     def test_missing_tags_are_reported_as_warnings(self):
         self.validate("1. e4 e5 *")
@@ -1033,14 +1033,14 @@ class ValidationAndCacheTests(WindowCase):
             "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: White.\n"
             "Aviso na partida 1 (? - ? | ?): Tag obrigatoria ou recomendada ausente: Black."
         ))
-        self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erro(s), 2 aviso(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Validação: 0 erros, 2 avisos.")
 
     def test_empty_text_asks_for_a_pgn(self):
         for text in ("", "  \n "):
             self.warning.reset_mock()
             self.window.status_lbl.setText("antes")
             self.validate(text)
-            self.assertEqual(self.warning.call_args[0][1:], ("Aviso", "Cole ou abra um arquivo PGN primeiro!"))
+            self.assertEqual(self.warning.call_args[0][1:], ("Sem PGN", "Abra ou cole um PGN primeiro."))
             self.assertEqual(self.window.status_lbl.text(), "antes")
 
     def test_clear_cache_removes_only_cached_diagrams_of_the_session(self):
@@ -1138,7 +1138,7 @@ class GameSelectionDialogTests(WindowCase):
         self.assertEqual(tables["filtered"], [1, 2])
         self.assertEqual(tables["after"], [(1, True), (2, False), (3, True), (4, True)])
         self.assertEqual(self.window.selected_game_indexes, [1, 3, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 3/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 3 de 4 partidas.")
 
     def test_eco_filter_and_clear_visible(self):
         visible = {}
@@ -1151,7 +1151,7 @@ class GameSelectionDialogTests(WindowCase):
         self.run_dialog(interact)
         self.assertEqual(visible["eco"], [1, 3])
         self.assertEqual(self.window.selected_game_indexes, [2, 4])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 2/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 2 de 4 partidas.")
 
     def test_result_filter_is_exact_and_check_visible_adds_back(self):
         visible = {}
@@ -1190,14 +1190,14 @@ class GameSelectionDialogTests(WindowCase):
         seen = self.run_dialog(interact)
         self.assertEqual([row[1] for row in seen["initial"]], [False, True, False, False])
         self.assertIsNone(self.window.selected_game_indexes)
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: todas as 4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: todas as 4 partidas.")
 
     def test_selecting_no_game_gives_an_empty_list(self):
         self.run_dialog(lambda ui: ui["buttons"]["Desmarcar todas"].click())
         # caracterizacao: comportamento atual: nenhuma marcada vira [] (nao None); a conversao
         # depois avisa "Nenhuma partida foi selecionada para conversão.".
         self.assertEqual(self.window.selected_game_indexes, [])
-        self.assertEqual(self.window.status_lbl.text(), "Seleção: 0/4 partida(s).")
+        self.assertEqual(self.window.status_lbl.text(), "Seleção: 0 de 4 partidas.")
 
     def test_cancel_keeps_the_previous_selection(self):
         self.window.selected_game_indexes = [1, 3]
@@ -1214,7 +1214,7 @@ class GameSelectionDialogTests(WindowCase):
             self.window.selecionar_partidas()
         exec_.assert_not_called()
         self.assertEqual([c[0][1:] for c in self.warning.call_args_list], [
-            ("Aviso", "Cole ou abra um arquivo PGN primeiro!"),
+            ("Sem PGN", "Abra ou cole um PGN primeiro."),
             ("Selecionar Partidas", "Nenhuma partida PGN foi encontrada."),
         ])
 
