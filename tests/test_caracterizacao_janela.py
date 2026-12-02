@@ -685,10 +685,10 @@ class PartialPreviewTests(WindowCase):
         labels = [(w.game_nav_combo.itemText(i), w.game_nav_combo.itemData(i)) for i in range(w.game_nav_combo.count())]
         self.assertEqual(labels, [
             ("Todas", ""),
-            ("1. Ana - Bia [C20]", "game-1"),
-            ("2. Caio - Ana [D02]", "game-2"),
-            ("3. Eva - Fabio [C45]", "game-3"),
-            ("4. Gil - Hugo [A00]", "game-4"),
+            ("1. Ana – Bia [C20]", "game-1"),
+            ("2. Caio – Ana [D02]", "game-2"),
+            ("3. Eva – Fabio [C45]", "game-3"),
+            ("4. Gil – Hugo [A00]", "game-4"),
         ])
         w.game_nav_combo.setCurrentIndex(3)
         w.populate_game_navigation(result.summaries[1:])
@@ -936,7 +936,8 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(after[-(len(before) - offset):], before[offset:])
         snippet = after[offset:len(after) - (len(before) - offset)]
         self.assertTrue(snippet.startswith('\n\n<div class="diagram"><img src="Diagrams/diagram_'))
-        self.assertIn(f'alt="Diagrama, posição FEN {fen}"></div>', snippet)
+        # G5 (5.6): sem o FEN no alt; o FEN vai em data-fen.
+        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"></div>', snippet)
         self.assertIn('class="lichess-btn"', snippet)
         self.assertIn(fen.replace(" ", "_"), snippet)
         self.assertTrue(snippet.endswith("\n"))
