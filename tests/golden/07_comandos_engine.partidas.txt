@@ -1,0 +1,1 @@
+game-1 | mainline | 1. e4 e5 Simetria. 2. Nf3 [%foo bar] Mantido.

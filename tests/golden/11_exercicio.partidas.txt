@@ -1,0 +1,5 @@
+game-1 | mainline | 1. e4 e5 2. Qh5
+game-1 | mainline | 2... Nc6 3. Bc4 Nf6 4. Qxf7#
+game-1 | mainline | 1-0
+exercise-1-1 | exercise-question | Como defender?
+exercise-1-1 | exercise-solution | SoluçãoNc6

@@ -1,0 +1,4 @@
+game-1 | mainline | 1. e4
+game-1 | variant | (1. d4 d5 (1... Nf6 2. c4 (2. Nf3 g6) 2... e6) 2. c4)
+game-1 | variant | (1. c4)
+game-1 | mainline | 1... e5 2. Nf3

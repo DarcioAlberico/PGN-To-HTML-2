@@ -1,0 +1,2 @@
+game-1 | mainline | 1. e4 <img src=x onerror=alert(1)> & "aspas" 1... e5
+game-1 | mainline | <b>X</b>

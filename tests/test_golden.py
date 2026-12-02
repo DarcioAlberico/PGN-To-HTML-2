@@ -19,12 +19,14 @@ import tempfile
 import unittest
 
 import PGN_para_Livro_PERFEITO8 as app
+from models import BookInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS_DIR = os.path.join(HERE, "corpus")
 GOLDEN_DIR = os.path.join(HERE, "golden")
 UPDATE = bool(os.environ.get("ATUALIZAR_GOLDEN"))
 MERIDA_CASES = {"08_fen_setup", "10_marcadores_diagrama", "19_opera_comentada"}
+FULL_PAGE_CASE = "19_opera_comentada"  # pagina inteira (5.1): folha de rosto, sumario e CSS entram aqui
 
 
 def corpus_names():
@@ -108,6 +110,15 @@ class GoldenTests(unittest.TestCase):
             with self.subTest(caso=name), tempfile.TemporaryDirectory() as directory:
                 result, warning = convert_case(name, directory, style="merida")
                 self.check(name + ".merida.html", render_html_golden(result, warning))
+
+    def test_full_page(self):
+        # 5.1 (R5-06): um caso do corpus como pagina inteira, com titulo, autor, sumario e CSS.
+        with tempfile.TemporaryDirectory() as directory:
+            result, _warning = convert_case(FULL_PAGE_CASE, directory)
+            page = app.gerar_html_final(result.blocks, diagram_style=result.diagram_style, summaries=result.summaries,
+                                        info=BookInfo(title="Partidas de Morphy", author="Paul Morphy"),
+                                        timestamp=False)
+        self.check(FULL_PAGE_CASE + ".pagina.html", page)
 
     def test_docx_classic(self):
         if not app.HAS_DOCX:

@@ -1,0 +1,2 @@
+game-1 | mainline | 1. e4 e5
+game-1 | mainline | 1/2-1/2

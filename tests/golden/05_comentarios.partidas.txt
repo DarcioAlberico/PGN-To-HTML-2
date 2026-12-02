@@ -1,0 +1,4 @@
+game-1 | comment | Comentario antes da partida.
+game-1 | mainline | 1. e4 Abre o centro. 1... e5
+game-1 | variant | (Alternativa: 1... c5 Siciliana.)
+game-1 | mainline | 2. Nf3 Desenvolve.
