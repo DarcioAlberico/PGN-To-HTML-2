@@ -57,7 +57,8 @@ try:
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
-    from docx.shared import Inches, Pt
+    from docx.enum.section import WD_SECTION
+    from docx.shared import Inches, Mm, Pt
 
     HAS_DOCX = True
 except ImportError:
@@ -244,15 +245,27 @@ class DocxWriter:
 
 
 def _write_cover(document, cover):
-    """Capa na primeira pagina (PNG), seguida de quebra de pagina."""
+    """Capa na folha A4 inteira: primeira secao sem margens; o livro segue numa secao nova
+    com o tamanho de pagina e as margens de antes."""
     if cover is None or not cover.png:
         return
+    first = document.sections[0]
+    page = {name: getattr(first, name) for name in (
+        "page_width", "page_height", "top_margin", "bottom_margin", "left_margin", "right_margin",
+        "header_distance", "footer_distance")}
+    first.page_width, first.page_height = Mm(210), Mm(297)
+    for name in ("top_margin", "bottom_margin", "left_margin", "right_margin", "header_distance", "footer_distance"):
+        setattr(first, name, Mm(0))
     paragraph = document.add_paragraph()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    shape = paragraph.add_run().add_picture(io.BytesIO(cover.png), width=Inches(5.6))
+    paragraph.paragraph_format.space_before = paragraph.paragraph_format.space_after = Pt(0)
+    # Um fio abaixo da folha: imagem do tamanho exato pode empurrar o paragrafo para uma pagina em branco.
+    shape = paragraph.add_run().add_picture(io.BytesIO(cover.png), height=Mm(296.5))
     if cover.alt:
         shape._inline.docPr.set("descr", cover.alt)
-    document.add_page_break()
+    body = document.add_section(WD_SECTION.NEW_PAGE)
+    for name, value in page.items():
+        setattr(body, name, value)
 
 
 def _write_table_of_contents(document, summaries):

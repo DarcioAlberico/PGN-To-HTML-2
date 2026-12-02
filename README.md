@@ -104,9 +104,9 @@ O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 - **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF). A imagem é recortada para a capa e entra nos 280 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
 - **Textos**: título e autor são **obrigatórios** (o botão "Usar esta capa" só habilita com os dois); subtítulo e editora são opcionais. Os quatro vão também para os metadados (EPUB: `dc:publisher`; DOCX: assunto).
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
-- **Exportar capa…**: só a capa, em PNG (1600 × 2400), SVG ou PDF (6 × 9 pol.). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
+- **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
 
-No livro, a capa é a primeira página: no HTML e no PDF em vetor (SVG), no EPUB como imagem de capa (`cover-image`) e no DOCX como figura com texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
+A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha A4 inteira, sem margens** (o restante do livro mantém as margens de sempre); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
 
 Na linha de comando:
 

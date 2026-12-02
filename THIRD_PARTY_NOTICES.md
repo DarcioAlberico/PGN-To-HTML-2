@@ -14,6 +14,7 @@ Licenças lidas dos metadados dos pacotes instalados (2026-12-02).
 | python-docx | 1.2.0 | MIT | Exportação DOCX |
 | Pillow | 12.0.0 | MIT-CMU | Imagens |
 | fontTools | 4.63.0 | MIT | Leitura das fontes de xadrez |
+| pypdf | 7.2.0 | BSD-3-Clause | Junta a página da capa ao PDF do livro |
 | lxml (dependência do python-docx e do EbookLib) | 6.0.2 | BSD-3-Clause | XML |
 
 ### O que isso significa para o executável

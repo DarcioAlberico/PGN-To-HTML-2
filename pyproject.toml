@@ -18,6 +18,7 @@ dependencies = [
     "python-docx>=1.1",
     "Pillow>=10",
     "fonttools>=4.40",
+    "pypdf>=5",  # junta a pagina A4 da capa ao PDF do livro
 ]
 
 [project.optional-dependencies]
