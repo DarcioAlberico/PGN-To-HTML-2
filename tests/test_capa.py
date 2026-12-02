@@ -230,6 +230,27 @@ class RasterTests(unittest.TestCase):
         self.assertAlmostEqual(width_mm, 210, delta=0.5)
         self.assertAlmostEqual(height_mm, 297, delta=0.5)
 
+    def test_pdf_page_looks_like_the_png_in_every_layout(self):
+        # O QPdfWriter pintava de preto solido o degrade com transparencia de "foto-cheia".
+        try:
+            import fitz
+        except ImportError:
+            self.skipTest("PyMuPDF indisponivel")
+        from PIL import Image, ImageChops, ImageStat
+
+        with tempfile.TemporaryDirectory() as folder:
+            image = make_image(os.path.join(folder, "foto.png"))
+            for layout in cover.LAYOUTS:
+                template = next(t for t in cover.list_templates() if t.layout.id == layout.id)
+                svg = cover.render_cover_svg(cover.CoverSettings(template_id=template.id, image_path=image), TEXT)
+                png = Image.open(io.BytesIO(cover_raster.svg_to_png_bytes(svg, 248))).convert("RGB")
+                with fitz.open(stream=cover_raster.svg_to_pdf_bytes(svg), filetype="pdf") as document:
+                    pixmap = document[0].get_pixmap(dpi=30)
+                pdf = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples).resize(png.size)
+                difference = sum(ImageStat.Stat(ImageChops.difference(png, pdf)).mean) / 3
+                with self.subTest(layout=layout.id):
+                    self.assertLess(difference, 6)
+
     def test_font_lists_become_one_installed_family_for_qt(self):
         installed = {"georgia": "Georgia", "arial": "Arial"}
         self.assertEqual(cover_raster.pick_family("'Palatino Linotype', Georgia, serif", installed), "Georgia")
