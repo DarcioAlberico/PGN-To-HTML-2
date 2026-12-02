@@ -266,15 +266,16 @@ class PreviewEditorSyncTests(WindowCase):
         w._on_scroll_viewer_result("21")
         self.assertEqual(w.pending_scroll_line, 21)
 
-    def test_scroll_to_anchor_always_fails_on_its_own_regex(self):
-        # caracterizacao: comportamento atual: o padrao r"[^A-Za-z0-9_:\\-.]" e invalido
-        # (faixa de "\" ate "."), entao re.sub levanta re.error para QUALQUER ancora, ate
-        # vazia, e o JavaScript de rolagem ate a partida nunca roda.
-        for anchor in ("game-3", "", None):
-            with self.assertRaisesRegex(re.error, "bad character range"):
-                self.window.scroll_viewer_to_anchor(anchor)
+    def test_scroll_to_anchor_runs_the_script_with_a_sanitized_anchor(self):
+        # Corrigido no G0: o padrao era r"[^A-Za-z0-9_:\-.]" (barra dupla em string crua, faixa
+        # invalida), e re.sub levantava re.error para qualquer ancora.
+        self.window.scroll_viewer_to_anchor('game-3"><script>')
+        script = self.page.runJavaScript.call_args[0][0]
+        self.assertIn('document.getElementById("game-3script")', script)
+        self.page.runJavaScript.reset_mock()
+        for anchor in ("", None, "<>"):
+            self.window.scroll_viewer_to_anchor(anchor)
         self.page.runJavaScript.assert_not_called()
-
     def test_editor_click_marks_the_line_and_waits_when_viewer_is_hidden(self):
         w = self.window
         w.set_html_text("<p>a</p>\n<p>b</p>\n<p>c</p>")
@@ -323,15 +324,13 @@ class PreviewEditorSyncTests(WindowCase):
         w.on_html_viewer_load_finished(False)
         self.assertEqual(w.viewer_status.text(), "Falha ao carregar o HTML no viewer.")
 
-    def test_load_finished_with_pending_anchor_raises(self):
-        # caracterizacao: comportamento atual: depois de escolher uma partida na navegacao,
-        # todo loadFinished termina em re.error (ver scroll_viewer_to_anchor).
+    def test_load_finished_scrolls_to_the_pending_anchor(self):
         w = self.window
         w.pending_scroll_anchor = "game-2"
-        with self.assertRaises(re.error):
-            w.on_html_viewer_load_finished(True)
+        w.on_html_viewer_load_finished(True)
+        scripts = [c[0][0] for c in self.page.runJavaScript.call_args_list]
+        self.assertTrue(any('document.getElementById("game-2")' in script for script in scripts))
         self.assertRegex(w.viewer_status.text(), rf"^Preview completo atualizado em {TIME_RE}$")
-
     def test_console_message_with_prefix_calls_the_line_callback(self):
         # A ponte JS -> Python: a pagina repassa "CODEx_VIEWER_LINE:<n>" para on_html_viewer_line_click.
         page = self.window.html_view._click_page
@@ -397,32 +396,20 @@ class ViewerHtmlBuildingTests(WindowCase):
         self.assertIn("body{max-width:620px;", ereader)
         self.assertIn("p.mainline{text-align:left;}", ereader)
 
-    def test_font_urls_point_to_the_repository_root_fonts_folder(self):
+    def test_font_urls_become_data_uris_from_the_package_fonts(self):
+        # Corrigido no G0: o viewer procurava as fontes em <raiz do repositorio>/Fonts, que deixou
+        # de existir em F8.1 (as fontes foram para o pacote), e repetia o format(...), o que
+        # invalida a declaracao src do @font-face.
         w = self.window
         css = 'src: url("Fonts/ChessMerida.ttf") format("truetype"); x: url(Fonts/Nao.otf); y: url(img/a.png)'
         rewritten = w._rewrite_viewer_font_urls(css)
-        # caracterizacao: comportamento atual: project_dir e a RAIZ do repositorio, mas as fontes
-        # estao em PGN_To_HTML_2/Fonts; a fonte nunca vira data URI e o viewer recebe um
-        # file:// para um arquivo que nao existe. O format(...) original tambem fica duplicado,
-        # e url sem aspas ganha aspas duplas.
-        self.assertEqual(os.path.normcase(w.project_dir),
-                         os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(pgn_qt_window.__file__)))))
-        merida = pgn_qt_window.Path(os.path.join(w.project_dir, "Fonts", "ChessMerida.ttf"))
-        self.assertFalse(merida.exists())
-        missing = pgn_qt_window.Path(os.path.join(w.project_dir, "Fonts", "Nao.otf")).as_uri()
-        self.assertEqual(
-            rewritten,
-            f'src: url("{merida.as_uri()}") format("truetype") format("truetype"); '
-            f'x: url("{missing}") format("opentype"); y: url(img/a.png)',
-        )
-
-    def test_font_urls_become_data_uris_when_the_font_exists(self):
-        w = self.window
-        package_dir = os.path.dirname(os.path.abspath(pgn_qt_window.__file__))
-        with mock.patch.object(w, "project_dir", package_dir):
-            rewritten = w._rewrite_viewer_font_urls("src: url('fonts/ChessMerida.ttf')")
+        self.assertRegex(rewritten, r'^src: url\("data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}"\) format\("truetype"\); ')
+        self.assertEqual(rewritten.count("format("), 2)
+        missing = pgn_qt_window.Path(os.path.join(w.backend.chess_diagrams.font_dir(), "Nao.otf")).as_uri()
+        self.assertTrue(rewritten.endswith(f'x: url("{missing}") format("opentype"); y: url(img/a.png)'))
+    def test_font_url_without_format_gets_one(self):
+        rewritten = self.window._rewrite_viewer_font_urls("src: url('Fonts/ChessMerida.ttf')")
         self.assertRegex(rewritten, r"^src: url\('data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}'\) format\(\"truetype\"\)$")
-
     def test_diagram_urls_become_data_uris_only_for_registered_assets(self):
         w = self.window
         html = '<img src="Diagrams/x.svg"><img src=\'Diagrams/y.png\'>'
@@ -493,9 +480,7 @@ class ViewerHtmlBuildingTests(WindowCase):
         viewer_html, mode = w.build_viewer_html(w.txt_html.toPlainText())
         self.assertEqual(mode, "completo")
         self.assertNotIn('url("Fonts/', viewer_html)
-        # caracterizacao: comportamento atual: file:// na raiz do repositorio (ver teste acima).
-        merida_uri = pgn_qt_window.Path(os.path.join(w.project_dir, "Fonts", "ChessMerida.ttf")).as_uri()
-        self.assertIn(f'url("{merida_uri}") format("truetype") format("truetype");', viewer_html)
+        self.assertRegex(viewer_html, r'url\("data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}"\) format\("truetype"\);')
 
 
 # ======================================================================= 3

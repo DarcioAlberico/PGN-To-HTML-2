@@ -1013,7 +1013,7 @@ class App:
         return None
 
     def _rewrite_viewer_font_urls(self, html_text):
-        font_dir = os.path.join(self.project_dir, self.backend.chess_diagrams.FONT_OUTPUT_DIRNAME)
+        font_dir = self.backend.chess_diagrams.font_dir()  # as fontes sao do pacote desde F8.1
 
         def replace_font_url(match):
             quote = match.group(1) or '"'
@@ -1034,8 +1034,10 @@ class App:
             font_uri = Path(font_path).as_uri()
             return f'url({quote}{font_uri}{quote}) format("{font_format}")'
 
+        # O format(...) que ja vier depois da url e consumido: a troca escreve o seu, e
+        # dois format seguidos invalidam a declaracao src do @font-face.
         return re.sub(
-            r'url\((["\']?)Fonts/([^"\')]+)\1\)',
+            r'url\((["\']?)Fonts/([^"\')]+)\1\)(?:\s*format\([^)]*\))?',
             replace_font_url,
             html_text,
             flags=re.IGNORECASE,
@@ -1247,7 +1249,8 @@ class App:
         self.html_view.page().runJavaScript(script, self._on_scroll_viewer_result)
 
     def scroll_viewer_to_anchor(self, anchor):
-        safe_anchor = re.sub(r"[^A-Za-z0-9_:\\-.]", "", anchor or "")
+        # Hifen no fim da classe: o padrao antigo tinha barra dupla em string crua (faixa invalida).
+        safe_anchor = re.sub(r"[^A-Za-z0-9_:.-]", "", anchor or "")
         if not safe_anchor:
             return
         script = f"""

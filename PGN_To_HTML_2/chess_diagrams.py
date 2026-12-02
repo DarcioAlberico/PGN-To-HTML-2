@@ -162,12 +162,15 @@ def _detect_font_encoding(font_path):
     return None
 
 
+def font_dir():
+    """Pasta das fontes de xadrez: recurso do pacote (RNF-06). No repositorio,
+    instalado pelo pip ou dentro do executavel, fica em <pacote>/Fonts."""
+    return os.path.abspath(str(importlib.resources.files(__package__ or __name__) / FONT_OUTPUT_DIRNAME))
+
+
 def _iter_font_search_dirs():
-    """As fontes sao recursos do pacote (RNF-06): no repositorio, instalado pelo
-    pip ou dentro do executavel, ficam em <pacote>/Fonts."""
-    fonts = importlib.resources.files(__package__ or __name__) / FONT_OUTPUT_DIRNAME
-    if fonts.is_dir():
-        yield os.path.abspath(str(fonts))
+    if os.path.isdir(font_dir()):
+        yield font_dir()
 
 
 def _font_sort_key(spec):
