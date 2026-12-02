@@ -138,12 +138,14 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
             "css_property": self._make_format("#0369a1"),
             "css_value": self._make_format("#047857"),
         }
-        self.tag_pattern = re.compile(r"<(/?)([A-Za-z][\\w:-]*)([^<>]*?)(/?)>")
-        self.attr_pattern = re.compile(r'([A-Za-z_:][\\w:.-]*)(\\s*=\\s*)(".*?"|\\\'.*?\\\'|[^\\s"\\\'>/=]+)')
+        # Strings cruas com barra simples: antes havia barra dupla ([\\w:-] em r"..."), e o
+        # padrao casava "barra invertida ou w", nao "letra": so o 1o caractere da tag e nenhum atributo.
+        self.tag_pattern = re.compile(r"<(/?)([A-Za-z][\w:-]*)([^<>]*?)(/?)>")
+        self.attr_pattern = re.compile(r"""([A-Za-z_:][\w:.-]*)(\s*=\s*)(".*?"|'.*?'|[^\s"'>/=]+)""")
         self.comment_pattern = re.compile(r"<!--.*?-->")
         self.doctype_pattern = re.compile(r"<!DOCTYPE[^>]*>", re.IGNORECASE)
-        self.css_rule_pattern = re.compile(r"([^{]+)\\{([^}]*)\\}")
-        self.css_property_pattern = re.compile(r"([A-Za-z-]+)\\s*:\\s*([^;}{]+)")
+        self.css_rule_pattern = re.compile(r"([^{]+)\{([^}]*)\}")
+        self.css_property_pattern = re.compile(r"([A-Za-z-]+)\s*:\s*([^;}{]+)")
 
     def _make_format(self, color):
         fmt = QTextCharFormat()

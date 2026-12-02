@@ -222,6 +222,40 @@ class QtWindowTests(unittest.TestCase):
 
 
 @unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class HtmlHighlighterTests(unittest.TestCase):
+    """Realce do editor de HTML: cor do nome da tag e dos atributos."""
+
+    def formats_of(self, text):
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.instance() or QApplication([])
+        document = QTextDocument()
+        highlighter = pgn_qt_window.HtmlEditorHighlighter(document)
+        document.setPlainText(text)
+        highlighter.rehighlight()  # fora da tela o Qt adia o realce
+        spans = {}
+        for name, fmt in highlighter.formats.items():
+            color = fmt.foreground().color().name()
+            for item in document.firstBlock().layout().formats():
+                if item.format.foreground().color().name() == color:
+                    spans.setdefault(name, []).append(text[item.start:item.start + item.length])
+        return spans
+
+    def test_tag_name_and_attributes_are_coloured(self):
+        spans = self.formats_of('<section id="game-1" class="game">')
+        self.assertEqual(spans["tag_name"], ["section"])
+        self.assertEqual(spans["attr_name"], ["id", "class"])
+        self.assertEqual(spans["attr_value"], ['"game-1"', '"game"'])
+
+    def test_css_inside_style_is_coloured(self):
+        spans = self.formats_of("<style>p.comment { color: #555; }</style>")
+        self.assertEqual(spans["css_selector"], ["p.comment "])
+        self.assertEqual(spans["css_property"], ["color"])
+        self.assertEqual(spans["css_value"], ["#555"])
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
 class QtSessionCloseTests(unittest.TestCase):
     def test_closing_removes_session_folders_and_stops_the_worker(self):
         with mock.patch.object(pgn_qt_window.App, "save_user_settings"):
