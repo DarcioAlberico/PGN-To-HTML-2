@@ -5,10 +5,11 @@ import tempfile
 from pathlib import Path
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, qt_pdf
     from .html_export import build_css, finalize_css, gerar_html_final
 except ImportError:
     import chess_diagrams
+    import qt_pdf
     from html_export import build_css, finalize_css, gerar_html_final
 
 
@@ -67,9 +68,9 @@ def _render_pdf_with_playwright(html_path, pdf_path):
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise RuntimeError(
-            "Exportação PDF exige o pacote 'playwright'. Instale com "
-            "'python -m pip install playwright' e depois "
-            "'python -m playwright install chromium'."
+            "Exportação PDF exige o PySide6 com Qt WebEngine (o mesmo da janela) "
+            "ou o pacote 'playwright' ('python -m pip install playwright' e "
+            "'python -m playwright install chromium')."
         ) from exc
 
     with sync_playwright() as playwright:
@@ -80,6 +81,11 @@ def _render_pdf_with_playwright(html_path, pdf_path):
             page.pdf(path=pdf_path, format="A4", print_background=True)
         finally:
             browser.close()
+
+
+def default_pdf_renderer():
+    """Qt WebEngine quando existe (já vem com a janela); senão, Playwright."""
+    return qt_pdf.render_pdf_with_qt if qt_pdf.available() else _render_pdf_with_playwright
 
 
 def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, title="Livro de Xadrez"):
@@ -94,7 +100,7 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, ti
         html_path = os.path.join(temp_dir, "book.html")
         _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, title=title)
 
-        pdf_renderer = renderer or _render_pdf_with_playwright
+        pdf_renderer = renderer or default_pdf_renderer()
         pdf_renderer(html_path, pdf_path)
 
     if not os.path.exists(pdf_path):

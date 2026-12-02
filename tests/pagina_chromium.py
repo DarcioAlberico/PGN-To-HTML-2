@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Abre uma página HTML no Chromium do Qt WebEngine, para os testes visuais.
 
+A impressão em PDF é a do programa (PGN_To_HTML_2/qt_pdf.py).
+
     python tests/pagina_chromium.py largura livro.html 375
         imprime JSON com a largura da janela (inner) e a largura rolável (scroll)
-    python tests/pagina_chromium.py pdf livro.html livro.pdf
-        imprime a página em PDF A4 (margens de 18 mm)
     python tests/pagina_chromium.py contraste pasta -
         para cada .html da pasta, os textos abaixo do contraste AA da WCAG
         (4,5:1; 3:1 para texto grande), contra o fundo efetivo
@@ -18,8 +18,7 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEventLoop, QMarginsF, QSize, QTimer, QUrl  # noqa: E402
-from PySide6.QtGui import QPageLayout, QPageSize  # noqa: E402
+from PySide6.QtCore import QEventLoop, QSize, QTimer, QUrl  # noqa: E402
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -104,23 +103,7 @@ def low_contrast(folder):
     return result
 
 
-def print_pdf(path, pdf_path):
-    view = open_page(path, 1280)  # a view precisa viver ate o fim da impressao
-    page = view.page()
-    layout = QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, QMarginsF(18, 18, 18, 18),
-                         QPageLayout.Millimeter)
-    finished = page.pdfPrintingFinished
-    page.printToPdf(os.path.abspath(pdf_path), layout)
-    _wait(finished)
-    return {"bytes": os.path.getsize(pdf_path) if os.path.exists(pdf_path) else 0}
-
-
 if __name__ == "__main__":
     mode, html_path, target = sys.argv[1:4]
-    if mode == "largura":
-        result = measure_width(html_path, int(target))
-    elif mode == "contraste":
-        result = low_contrast(html_path)
-    else:
-        result = print_pdf(html_path, target)
+    result = measure_width(html_path, int(target)) if mode == "largura" else low_contrast(html_path)
     print(json.dumps(result))

@@ -3,8 +3,10 @@
 import html as html_module
 import os
 import re
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import PGN_para_Livro_PERFEITO8 as app
 from game_html import format_pgn_date
@@ -85,6 +87,21 @@ class DiagramCaptionTests(unittest.TestCase):
         self.assertIn(f'alt="{label}"', classic)
         merida = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
         self.assertRegex(merida, rf'<pre class="chess-merida-diagram" role="img" aria-label="{re.escape(label)}"')
+
+    def test_failed_diagram_becomes_a_notice_without_analysis_links(self):
+        with mock.patch("chess_diagrams.render_diagram_html", side_effect=OSError("disco cheio")):
+            result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *')
+        block = result.blocks[0]
+        self.assertIn("Não foi possível gerar o diagrama após o lance 1 desta partida.", block)
+        self.assertNotIn("analysis-links", block)
+        self.assertEqual(paragraphs(block), [("mainline", "1. e4"), ("mainline", "1... e5")])
+        self.assertTrue(any("disco cheio" in warning for warning in result.warnings))
+
+    def test_exercise_without_question_or_solution_gets_default_texts(self):
+        result = app.convert_pgn('[Event "E"]\n\n1. e4 e5 2. Qh5 {#exercise} *', exercise_mode="both")
+        exercise = html_module.unescape(result.exercise_blocks[0])
+        self.assertIn('<p class="exercise-question">Encontre o melhor lance.</p>', exercise)
+        self.assertIn("<p>Solução não informada.</p>", exercise)
 
     def test_caption_style_is_in_every_preset(self):
         import html_export
@@ -249,17 +266,10 @@ def _has_pymupdf():
 @unittest.skipUnless(_has_web_engine() and _has_pymupdf(), "Qt WebEngine ou PyMuPDF indisponivel")
 class PrintedBookTests(unittest.TestCase):
     def test_exercise_is_not_split_across_pages(self):
-        # Caminho real da exportacao PDF (write_pdf_file), com o Chromium do Qt
-        # no lugar do Playwright. Nesta ordem, o exercicio comeca perto do fim
-        # de uma pagina A4.
-        import subprocess
-        import sys
-
+        # Exportacao PDF padrao do programa (write_pdf_file sem renderer): o
+        # Chromium do Qt WebEngine, sem Playwright. Nesta ordem, o exercicio
+        # comeca perto do fim de uma pagina A4.
         import fitz
-
-        def chromium(html_path, pdf_path):
-            subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "pdf", html_path, pdf_path],
-                           check=True, capture_output=True, timeout=120)
 
         with tempfile.TemporaryDirectory() as directory:
             text = "".join(
@@ -268,11 +278,21 @@ class PrintedBookTests(unittest.TestCase):
             )
             result = app.convert_pgn(text, output_dir=directory, exercise_mode="both")
             pdf_path = os.path.join(directory, "livro.pdf")
-            app.write_pdf_file(pdf_path, result, renderer=chromium)
+            with mock.patch.dict(sys.modules, {"playwright": None, "playwright.sync_api": None}):
+                app.write_pdf_file(pdf_path, result)
             with fitz.open(pdf_path) as document:
                 pages = [page.get_text() for page in document]
         title_page = next(i for i, text in enumerate(pages) if "Exercício 1" in text)
         self.assertIn("Como defender?", pages[title_page])
+
+    def test_printing_a_missing_page_is_reported(self):
+        import qt_pdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "PDF"):
+                qt_pdf.render_pdf_with_qt(os.path.join(directory, "nao_existe.html"),
+                                          os.path.join(directory, "livro.pdf"))
+            self.assertEqual(os.listdir(directory), [])
 
 
 if __name__ == "__main__":
