@@ -151,6 +151,7 @@ python tools/ub_summary.py                 # resumo: CRAP >= 10 no núcleo e esc
 - [`docs/glossario.md`](docs/glossario.md): os termos do domínio e onde ficam no código.
 - [`docs/adr/`](docs/adr/): as decisões de arquitetura e por que foram tomadas.
 - [`docs/engenharia/`](docs/engenharia/): análise, especificação, roadmap e o registro de cada fase (F0 a F8).
+- [`docs/historico/`](docs/historico/): planos e revisões anteriores, substituídos pela engenharia.
 
 ## Estrutura
 

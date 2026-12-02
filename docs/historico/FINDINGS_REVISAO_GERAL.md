@@ -1,5 +1,7 @@
 # Findings da Revisao Geral
 
+> **Substituído (2026-12-01).** Revisão anterior à análise de engenharia; os achados atuais ficam em [`docs/engenharia/01-analise-e-revisoes.md`](../engenharia/01-analise-e-revisoes.md) e nos registros de fase. Situação dos itens abaixo: 1 a 4 implementados; a busca de temas e fontes no `_MEIPASS` (item 1) foi trocada em F8 por `importlib.resources`. O item 5 (bloco duplicado em `print-a4.css`) não existe mais: o arquivo atual tem só as regras do tema A4. Fica aqui como histórico.
+
 Data: 2026-05-20
 
 ## 1. Alto - Temas podem falhar no executavel empacotado

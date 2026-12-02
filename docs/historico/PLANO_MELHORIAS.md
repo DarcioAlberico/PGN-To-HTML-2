@@ -1,5 +1,7 @@
 # Plano de melhorias e novas funcionalidades
 
+> **Substituído (2026-12-01).** Este plano é anterior à análise de engenharia. Ele foi trocado pela [especificação](../engenharia/02-spec.md) e pelo [roadmap](../engenharia/03-roadmap.md), executados nas fases F0 a F8; o registro de cada fase está em [`docs/engenharia/`](../engenharia/). Fica aqui como histórico. Alguns pontos não valem mais: o PDF não usa Playwright ([ADR 0004](../adr/0004-pdf-pelo-qt-webengine.md)), o PNG não usa `cairosvg` ([ADR 0005](../adr/0005-png-pelo-qtsvg.md)) e a interface Tk foi removida.
+
 Este documento descreve um roteiro prático para evoluir o aplicativo PGN To HTML 2. A ordem abaixo prioriza primeiro estabilidade e organização, depois recursos novos.
 
 ## 1. Preparação do projeto
