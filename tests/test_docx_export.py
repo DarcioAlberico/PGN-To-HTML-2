@@ -66,3 +66,17 @@ class DocxPageTests(unittest.TestCase):
             self.assertEqual((round(Length(section.page_width).mm), round(Length(section.page_height).mm)), (210, 297))
             usable = Length(section.page_width - section.left_margin - section.right_margin)
             self.assertGreater(usable.inches, docx_export.PICTURE_WIDTH_INCHES)
+
+    def test_margins_are_the_same_as_the_pdf(self):
+        from docx.shared import Length
+
+        import qt_pdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn('[Event "M"]\n\n1. e4 e5 *', output_dir=directory)
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            section = app.Document(path).sections[0]
+        margins = [round(Length(getattr(section, f"{side}_margin")).mm, 1)
+                   for side in ("top", "bottom", "left", "right")]
+        self.assertEqual(margins, [qt_pdf.PAGE_MARGIN_MM] * 4)

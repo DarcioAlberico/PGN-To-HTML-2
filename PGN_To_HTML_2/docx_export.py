@@ -14,6 +14,7 @@ try:
     from . import chess_diagrams
     from .html_export import footer_lines, toc_meta_parts
     from .models import BookInfo
+    from .qt_pdf import PAGE_MARGIN_MM
     from .reproducible import freeze_zip_timestamps
     from .page import (
         AnalysisLinks,
@@ -35,6 +36,7 @@ except ImportError:
     import chess_diagrams
     from html_export import footer_lines, toc_meta_parts
     from models import BookInfo
+    from qt_pdf import PAGE_MARGIN_MM
     from reproducible import freeze_zip_timestamps
     from page import (
         AnalysisLinks,
@@ -288,9 +290,11 @@ def _new_document(info):
     document.core_properties.title = info.title
     document.core_properties.author = info.author
     document.core_properties.subject = info.subtitle
-    # A4, como o PDF (o modelo do python-docx vem em Carta); as margens ficam as do modelo.
+    # A4 e margens do PDF (o modelo do python-docx vem em Carta, com margens de 25 e 32 mm).
     section = document.sections[0]
     section.page_width, section.page_height = Mm(210), Mm(297)
+    for side in ("top", "bottom", "left", "right"):
+        setattr(section, f"{side}_margin", Mm(PAGE_MARGIN_MM))
     style = document.styles["Normal"]
     style.font.name = "Georgia"
     style.font.size = Pt(11)
