@@ -19,7 +19,7 @@ Documentos relacionados:
 | `PGN_To_HTML_2/PGN_para_Livro_PERFEITO8.py` | 1299 | App Tkinter, conversão PGN→HTML, exportações HTML/EPUB/DOCX | **Programa principal** |
 | `PGN_To_HTML_2/chess_diagrams.py` | 465 | Diagramas SVG/PNG clássicos e texto ChessMerida | Usado pelo principal |
 | `PGN_To_HTML_2/diagramas.py` | 614 | App Tkinter antigo com parser por regex | **Legado**: ninguém importa e tem 0% de cobertura |
-| `ChessMeridaOCR/plugin.py` + `plugin.xml` | 1823 | Plugin do Sigil (EPUB): manda imagens de diagramas para a API ChessOCR e insere FEN/Merida | Componente separado; duplica código de `chess_diagrams` |
+| `ChessMeridaOCR/plugin.py` + `plugin.xml` | 1823 | Plugin do Sigil (EPUB): manda imagens de diagramas para a API ChessOCR e insere FEN/Merida | Componente separado; duplica código de `chess_diagrams`. *Correção (2026-12-01): não faz parte do projeto, serviu só de inspiração; ver a decisão 5 da spec* |
 | `tests/test_conversion.py`, `tests/test_book.py` | 304 | 17 testes `unittest` | Todos passam |
 | `teste.docx`, `_tmp_image1.png`, `PGN_To_HTML_2/.idea/` | — | Sobras de execução ou da IDE | Candidatos a limpeza |
 

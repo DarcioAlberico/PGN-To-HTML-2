@@ -46,7 +46,7 @@ Medido com crapper, dryer e mutator. O mutator roda com `PGN_PROP_EXEMPLOS=40`.
 | `QColor(0, 0, 0)` → `(1, 0, 0)` (6) | Diferença de 1/255 num canal. Visualmente equivalente |
 | `(row + col) % 2` → `(row - col) % 2` (1) | Mesma paridade. Matematicamente equivalente |
 | `max(1, …)` → `max(0, …)` (2); `bbox[2] - bbox[0]` → `+` (1) | Largura e altura nunca chegam a 1, e `bbox[0]` é 0 para estas fontes. Equivalentes |
-| `_read_font_names` / `_display_name_from_path` (5) | Lógica da tabela `name` da fonte. É equivalente para as três fontes reais; testar exigiria fontes sintéticas. Fica para F7 (núcleo Merida compartilhado com o plugin) |
+| `_read_font_names` / `_display_name_from_path` (5) | Lógica da tabela `name` da fonte. É equivalente para as três fontes reais; testar exigiria fontes sintéticas. Fica para F7 (núcleo Merida compartilhado com o plugin). *Atualização: F7 saiu do roadmap; a pendência foi para F8 (8.5).* |
 
 **`PGN_para_Livro_PERFEITO8.py` (23)**
 
