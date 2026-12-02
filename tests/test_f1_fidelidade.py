@@ -169,7 +169,7 @@ class EpubTests(unittest.TestCase):
             _, archive = self._write(directory, pgn)
             with archive:
                 nav = archive.read(next(n for n in archive.namelist() if n.endswith("nav.xhtml"))).decode("utf-8")
-        self.assertLess(nav.index("Ana - Bia"), nav.index("Caio - Duda"))
+        self.assertLess(nav.index("Ana – Bia"), nav.index("Caio – Duda"))
 
     def test_extra_chapters_without_summary_get_numbered_titles(self):
         pgn = '[White "Ana"]\n[Black "Bia"]\n\n1. e4 {#exercise Qual o plano?} e5 *'

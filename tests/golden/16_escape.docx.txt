@@ -1,5 +1,5 @@
 [align=1 negrito] Sumário
-[] 1. A & B - \"C\" | <script>alert(1)</script> - <b>X</b>
+[] 1. A & B – \"C\" | <script>alert(1)</script> • <b>X</b>
 []
 [align=1 negrito] (1) A & B – \"C\"
 [align=1] <script>alert(1)</script>

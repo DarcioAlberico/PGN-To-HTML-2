@@ -528,7 +528,7 @@ class ConversionTests(unittest.TestCase):
             app.write_html_bundle(html_path, result)
 
             self.assertEqual(len(result.summaries), 2)
-            self.assertEqual(result.summaries[0].title, "W1 - B1 [C20]")
+            self.assertEqual(result.summaries[0].title, "W1 – B1 [C20]")
 
             with open(html_path, "r", encoding="utf-8") as file_obj:
                 html_text = file_obj.read()

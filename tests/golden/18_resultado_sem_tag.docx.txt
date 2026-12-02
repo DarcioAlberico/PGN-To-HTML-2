@@ -1,5 +1,5 @@
 [align=1 negrito] Sumário
-[] 1. Partida 1 | Sem Result - 0-1
+[] 1. Partida 1 | Sem Result • 0-1
 []
 [align=1 negrito] Partida 1
 [align=1] Sem Result

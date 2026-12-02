@@ -1,5 +1,5 @@
 [align=1 negrito] Sumário
-[] 1. Ana - Bia | So cabecalho
+[] 1. Ana – Bia | So cabecalho
 []
 [align=1 negrito] (1) Ana – Bia
 [align=1] So cabecalho

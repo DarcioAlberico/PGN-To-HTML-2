@@ -4,7 +4,7 @@ body {
     padding: 0 18px;
     background: #fffdf8;
     color: #222222;
-    font-size: 20px;
+    font-size: 125%;
     line-height: 1.9;
 }
 
@@ -25,5 +25,5 @@ p.variant {
 }
 
 .analysis-links a {
-    font-size: 13px;
+    font-size: 0.8125rem;
 }

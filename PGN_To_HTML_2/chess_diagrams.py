@@ -695,9 +695,30 @@ def render_merida_diagram_png(
     return png_path
 
 
-def diagram_label(fen, caption=None):
-    """RNF-09: texto para leitor de tela, o mesmo no HTML (alt/aria-label) e no DOCX (descr)."""
-    return f"Diagrama, posição FEN {fen}" + (f". {caption}" if caption else "")
+def position_caption(fen):
+    """Estado da posicao para o leitor: quem joga, xeque, xeque-mate ou afogamento."""
+    try:
+        board = chess.Board(fen)
+    except ValueError:
+        fields = (fen or "").split()
+        return "Pretas jogam" if len(fields) > 1 and fields[1] == "b" else "Brancas jogam"
+    if board.is_checkmate():
+        return "Xeque-mate"
+    if board.is_stalemate():
+        return "Afogamento"
+    side = "Brancas" if board.turn == chess.WHITE else "Pretas"
+    return f"{side} jogam, em xeque" if board.is_check() else f"{side} jogam"
+
+
+def diagram_label(fen, caption=None, move=None):
+    """RNF-09 e UI-RF-24: texto para leitor de tela, o mesmo no HTML (alt/aria-label) e no
+    DOCX (descr). Diz o lance (na notacao do livro) e o estado da posicao; o FEN, que o
+    leitor de tela soletraria, fica fora. A legenda de quem joga nao se repete."""
+    state = position_caption(fen)
+    label = (f"Diagrama após {move}. " if move else "Diagrama da posição. ") + state + "."
+    if caption and caption != state:
+        label += f" {caption}"
+    return label
 
 
 def render_diagram_html(
@@ -710,11 +731,13 @@ def render_diagram_html(
     web_root=".",
     use_cache=True,
     caption=None,
+    move=None,
 ):
     normalized_style = normalize_diagram_style(style)
     # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
     caption_html = f'<p class="diagram-caption">{html.escape(caption)}</p>' if caption else ""
-    label = html.escape(diagram_label(fen, caption))
+    label = html.escape(diagram_label(fen, caption, move))
+    fen_attr = html.escape(fen)
 
     if normalized_style == CLASSIC_DIAGRAM_STYLE:
         cache_key = diagram_cache_key(fen, normalized_style, size) if use_cache else None
@@ -731,7 +754,7 @@ def render_diagram_html(
             "style": normalized_style,
             "html": (
                 f'<div class="diagram"><img src="{html.escape(rel_path)}" '
-                f'alt="{label}">{caption_html}</div>'
+                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</div>'
             ),
             "asset": {
                 "fen": fen,
@@ -749,7 +772,7 @@ def render_diagram_html(
         "style": normalized_style,
         "html": (
             '<div class="diagram diagram--merida">'
-            f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" '
+            f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" data-fen="{fen_attr}" '
             f'style="font-family: &quot;{font_family}&quot;, monospace;" '
             f'data-font-family="{font_family}" data-font-file="{font_file}">{diagram_text}</pre>'
             f"{caption_html}</div>"

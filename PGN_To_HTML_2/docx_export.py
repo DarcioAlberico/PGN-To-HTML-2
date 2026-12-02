@@ -12,7 +12,7 @@ import tempfile
 
 try:
     from . import chess_diagrams
-    from .html_export import footer_lines
+    from .html_export import footer_lines, toc_meta_parts
     from .models import BookInfo
     from .reproducible import freeze_zip_timestamps
     from .page import (
@@ -33,7 +33,7 @@ try:
     )
 except ImportError:
     import chess_diagrams
-    from html_export import footer_lines
+    from html_export import footer_lines, toc_meta_parts
     from models import BookInfo
     from reproducible import freeze_zip_timestamps
     from page import (
@@ -169,7 +169,7 @@ class DocxWriter:
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
-            self._picture(figure.png_path, chess_diagrams.diagram_label(figure.fen, figure.caption))
+            self._picture(figure.png_path, chess_diagrams.diagram_label(figure.fen, figure.caption, figure.move))
         elif figure.text:
             self._font_diagram(figure.text)
         else:
@@ -276,7 +276,7 @@ def _write_table_of_contents(document, summaries):
     title_run.font.size = Pt(14)
     for summary in summaries:
         parts = [f"{summary.index}. {summary.title}"]
-        meta = " - ".join(part for part in (summary.event, summary.site, summary.date, summary.result) if part)
+        meta = " • ".join(toc_meta_parts(summary))
         if meta:
             parts.append(meta)
         document.add_paragraph().add_run(" | ".join(parts))

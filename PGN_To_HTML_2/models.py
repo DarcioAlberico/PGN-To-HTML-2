@@ -52,7 +52,7 @@ class GameSummary:
 
     @property
     def title(self):
-        players = " - ".join(part for part in (self.white, self.black) if part)
+        players = " – ".join(part for part in (self.white, self.black) if part)
         title = players or f"Partida {self.index}"
         if self.eco:
             title += f" [{self.eco}]"
