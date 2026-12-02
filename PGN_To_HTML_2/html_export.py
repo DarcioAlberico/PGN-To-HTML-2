@@ -130,7 +130,7 @@ footer {
     text-align: center;
     margin: 100px 0 40px;
     font-size: 0.85em;
-    color: #777;
+    color: #666; /* AA sobre os fundos claros dos temas */
     font-style: italic;
 }
 
@@ -159,7 +159,7 @@ footer {
 }
 
 .lichess-btn { background-color: #363636; border-bottom: 2px solid #1b1b1b; }
-.chesscom-btn { background-color: #7fa650; border-bottom: 2px solid #5d7c38; }
+.chesscom-btn { background-color: #4e7a2c; border-bottom: 2px solid #3a5c21; } /* AA: 5,07:1 com texto branco */
 
 .engine-eval {
     display: inline-block;

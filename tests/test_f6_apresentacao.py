@@ -77,6 +77,15 @@ class DiagramCaptionTests(unittest.TestCase):
         block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
         self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><p class="diagram-caption">Pretas jogam</p></div>')
 
+    def test_screen_reader_gets_the_position_and_who_moves(self):
+        # RNF-09: o texto alternativo diz a FEN e quem joga, nos dois estilos.
+        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        label = f"Diagrama, posição FEN {fen}. Pretas jogam"
+        classic = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *').blocks[0]
+        self.assertIn(f'alt="{label}"', classic)
+        merida = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida").blocks[0]
+        self.assertRegex(merida, rf'<pre class="chess-merida-diagram" role="img" aria-label="{re.escape(label)}"')
+
     def test_caption_style_is_in_every_preset(self):
         import html_export
 
@@ -202,6 +211,31 @@ class PhoneWidthTests(unittest.TestCase):
     def test_merida_book_fits_a_phone_screen(self):
         width = self.page_width("merida")
         self.assertLessEqual(width["scroll"], width["inner"])
+
+
+@unittest.skipUnless(_has_web_engine(), "Qt WebEngine indisponivel")
+class ContrastTests(unittest.TestCase):
+    def test_every_preset_meets_wcag_aa_contrast(self):
+        # RNF-09: texto do livro, botoes de analise, exercicio e rodape, em todos os temas.
+        import json
+        import subprocess
+        import sys
+
+        import html_export
+
+        with tempfile.TemporaryDirectory() as directory:
+            text = "".join(
+                open(os.path.join(TESTS_DIR, "corpus", name + ".pgn"), encoding="utf-8").read() + "\n\n"
+                for name in ("11_exercicio", "19_opera_comentada", "12_invalida_e_valida", "03_variantes_aninhadas")
+            )
+            result = app.convert_pgn(text, output_dir=directory, exercise_mode="both")
+            for _label, preset in html_export.get_css_preset_options():
+                with open(os.path.join(directory, preset + ".html"), "w", encoding="utf-8") as out:
+                    out.write(app.gerar_html_final(result.blocks, css_preset=preset, summaries=result.summaries))
+            probe = subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "contraste",
+                                    directory, "-"], check=True, capture_output=True, text=True, timeout=300)
+        failing = {page: items for page, items in json.loads(probe.stdout.strip().splitlines()[-1]).items() if items}
+        self.assertEqual(failing, {})
 
 
 def _has_pymupdf():
