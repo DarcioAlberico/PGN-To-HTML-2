@@ -661,6 +661,55 @@ class EstruturaTests(unittest.TestCase):
         self.assertEqual(self.app._preview_context_line, 7)
         self.assertIn("contextmenu", pgn_qt_window._build_dom_click_bridge_script())
 
+    # ------------------------------------------------------------ 2.5 teclado e anuncios
+
+    def test_f6_percorre_as_regioes_e_lembra_o_ultimo_foco(self):
+        self.assertEqual(self.app.actions["next_region"].shortcuts()[0].toString(), "F6")
+        self.assertEqual(self.app.actions["prev_region"].shortcuts()[0].toString(), "Shift+F6")
+        names = [name for name, _container, _default in self.app.regions()]
+        self.assertEqual(names, ["livro", "fonte", "previa"])
+        with mock.patch.object(pgn_qt_window.QApplication, "focusWidget", return_value=self.app.book_title_edit):
+            self.assertEqual(self.app.region_target(+1), self.app.current_editor())
+            self.assertIs(self.app.region_target(-1), self.app.html_view)
+        self.app.remember_focus(None, self.app.book_author_edit)
+        with mock.patch.object(pgn_qt_window.QApplication, "focusWidget", return_value=self.app.html_view):
+            self.assertIs(self.app.region_target(+1), self.app.book_author_edit)
+        self.app.book_panel.hide()
+        self.assertEqual([n for n, _c, _d in self.app.regions()], ["fonte", "previa"])
+
+    def test_ordem_de_tab_segue_a_leitura(self):
+        chain = []
+        widget = self.app.window
+        for _ in range(400):
+            widget = widget.nextInFocusChain()
+            if widget is self.app.window:
+                break
+            chain.append(widget)
+        order = [self.app.book_title_edit, self.app.book_author_edit, self.app.engine_depth_spin,
+                 self.app.txt_pgn, self.app.game_nav_combo, self.app.viewer_mode_combo]
+        positions = [chain.index(widget) for widget in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_anuncios_ao_leitor_de_tela(self):
+        import a11y
+        messages = []
+        with mock.patch.object(a11y.QAccessible, "isActive", return_value=True),                 mock.patch.object(a11y.QAccessible, "updateAccessibility",
+                                  side_effect=lambda event: messages.append((event.message(), event.politeness()))):
+            self.app.txt_pgn.setPlainText(GAME)
+            self.app.iniciar_processamento()
+            self.finish()
+            self.app.engine_path_edit.setText("")
+            self.app.engine_enabled_checkbox.setChecked(True)
+            self.app.engine_enabled_checkbox.setChecked(False)
+        texts = [text for text, _p in messages]
+        self.assertIn("Gerando o livro…", texts)
+        self.assertIn("Livro gerado: 1 partida.", texts)
+        polite = a11y.QAccessible.AnnouncementPoliteness
+        self.assertIn(("Escolha o executável do Stockfish, por exemplo stockfish.exe.", polite.Assertive), messages)
+        with mock.patch.object(a11y.QAccessible, "updateAccessibility") as update:
+            a11y.announce(self.app.window, "sem leitor de tela")  # offscreen: isActive() e falso
+        update.assert_not_called()
+
     def test_chip_de_partidas(self):
         self.app.txt_pgn.setPlainText(GAME + "\n\n" + OTHER)
         self.app.iniciar_processamento()

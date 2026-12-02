@@ -49,7 +49,7 @@ class ActionTableTests(unittest.TestCase):
             "export_html": "Ctrl+Shift+H", "export_pdf": "Ctrl+Shift+P", "open_browser": "Ctrl+Shift+B",
             "quit": "Ctrl+Q", "generate": "F5", "cancel": "Esc", "validate": "F7",
             "insert_diagram": "Ctrl+D", "focus_book": "Ctrl+1", "focus_source": "Ctrl+2",
-            "focus_preview": "Ctrl+3", "shortcuts_help": "F1",
+            "focus_preview": "Ctrl+3", "shortcuts_help": "F1", "next_region": "F6", "prev_region": "Shift+F6",
         }
         for action_id, shortcut in expected.items():
             self.assertEqual(ui_actions.by_id(action_id).shortcuts[0], shortcut, action_id)

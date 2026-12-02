@@ -64,7 +64,7 @@ try:
     from .app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from .game_html import INLINE_COMMENT_MAX
     from .html_export import replace_cover_html
-    from . import preview_html, settings_schema, theme_presets, ui_actions, ui_theme
+    from . import a11y, preview_html, settings_schema, theme_presets, ui_actions, ui_theme
     from .models import BookInfo
     from .ui_messages import parse_progress, plural, result_message, status_text
     from .worker import BackgroundWorker
@@ -73,6 +73,7 @@ except ImportError:
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_settings_path, get_user_config_dir
     from game_html import INLINE_COMMENT_MAX
     from html_export import replace_cover_html
+    import a11y
     import preview_html
     import settings_schema
     import theme_presets
@@ -455,6 +456,8 @@ class App:
         self._generated_inputs = None
         self._banner_action = None
         self._preview_context_line = None
+        self._region_focus = {}
+        self._progress_quarter = -1
         self.user_settings = settings_schema.load(self.load_user_settings())
         self.recent_files = settings_schema.existing_recent(self.user_settings["recent_files"], os.path.isfile)
         self.last_dir = self.resolve_existing_dir(self.user_settings.get("last_dir", "."))
@@ -501,6 +504,8 @@ class App:
         "focus_source": "focus_source",
         "focus_preview": "focus_preview",
         "toggle_wrap": "toggle_wrap",
+        "next_region": "focus_next_region",
+        "prev_region": "focus_prev_region",
         "generate": "on_generate",
         "cancel": "on_cancel_action",
         "validate": "validar_pgn",
@@ -512,7 +517,7 @@ class App:
         "about": "show_about",
     }
     # separador antes destas acoes no menu
-    MENU_SEPARATORS = {"export_html", "open_browser", "quit", "toggle_wrap", "validate", "cover"}
+    MENU_SEPARATORS = {"export_html", "open_browser", "quit", "next_region", "toggle_wrap", "validate", "cover"}
 
     def _build_ui(self):
         self._build_actions()
@@ -2081,11 +2086,16 @@ class App:
                 if counts:
                     self.progress_bar.setRange(0, counts[1])
                     self.progress_bar.setValue(counts[0])
+                    quarter = counts[0] * 4 // counts[1]
+                    if quarter != self._progress_quarter:  # anuncia a cada 25%, nao a cada partida
+                        self._progress_quarter = quarter
+                        self.announce(f"{counts[0]} de {counts[1]}")
                 continue
             handler = self._job_handlers.pop(job_id, None)
             self.set_busy(self.worker.busy)
             if kind == "error":
                 self.status_lbl.setText("Falha na tarefa.")
+                self.announce("Falha na tarefa.", assertive=True)
                 QMessageBox.critical(self.window, "Erro", data)
             elif handler is not None:
                 handler(data)
@@ -2133,6 +2143,8 @@ class App:
         status = "Gerando o livro… A prévia mostra a versão anterior." if self.txt_html.toPlainText().strip() else "Gerando o livro…"
         inputs = self.generation_inputs()
         if self._start_job(status, convert, lambda result: self._on_processing_done(result, key, inputs)):
+            self.announce(status)
+            self._progress_quarter = -1
             self._generating = True
             self.update_preview_banner()
 
@@ -2141,6 +2153,7 @@ class App:
         if self._cancel_requested:
             self._cancel_requested = False
             self.status_lbl.setText("Geração cancelada. O livro anterior foi mantido.")
+            self.announce(self.status_lbl.text())
             self.update_preview_banner()
             return
         self._generated_inputs = inputs
@@ -2153,6 +2166,7 @@ class App:
         if engine_note:
             result.warnings.append(engine_note)  # nunca em silencio (A11)
         self.status_lbl.setText(status_text(result))
+        self.announce(self.status_lbl.text())
         css_text = self.get_current_css_text()
         self.set_html_text(
             self.backend.gerar_html_final(
@@ -2203,6 +2217,7 @@ class App:
     def mark_exported(self, path, status):
         self.last_export_path = path
         self.status_lbl.setText(status)
+        self.announce(status)
         self.open_folder_button.show()
 
     def _set_default_export(self, label):
@@ -2413,6 +2428,8 @@ class App:
 
     def validate_engine_path(self, *_args):
         problem = self.engine_problem()
+        if problem and problem != self.engine_error_lbl.text():
+            self.announce(problem, assertive=True)  # erro do campo interrompe (3.3.1)
         self.engine_error_lbl.setText(problem)
         self.engine_error_lbl.setVisible(bool(problem))
         self.engine_path_edit.setAccessibleDescription(problem)
@@ -2561,6 +2578,55 @@ class App:
         self.set_css_text(self.build_selected_preset_css())
         self.apply_css_changes()
 
+    # ------------------------------------------------------------ regioes e anuncios (2.5)
+
+    def announce(self, text, assertive=False):
+        a11y.announce(self.window, text, assertive)
+
+    def regions(self):
+        """Regioes da janela para F6, na ordem de leitura: (nome, conteiner, foco padrao)."""
+        found = []
+        if not self.book_panel.isHidden():
+            found.append(("livro", self.book_panel, self.book_title_edit))
+        found.append(("fonte", self.left_tabs, self.current_editor()))
+        if self.preview_placement == "side":
+            found.append(("previa", self.viewer_tab, self.html_view))
+        return found
+
+    def _region_of(self, widget):
+        for index, (name, container, _default) in enumerate(self.regions()):
+            if widget is not None and (widget is container or container.isAncestorOf(widget)):
+                return index, name
+        return -1, None
+
+    def remember_focus(self, _old, new):
+        _index, name = self._region_of(new)
+        if name is not None:
+            self._region_focus[name] = new
+
+    def region_target(self, step):
+        regions = self.regions()
+        index, _name = self._region_of(QApplication.focusWidget())
+        name, container, default = regions[(index + step) % len(regions)]
+        remembered = self._region_focus.get(name)
+        if remembered is not None and container.isAncestorOf(remembered):
+            return remembered
+        return default
+
+    def focus_next_region(self):
+        self._move_region(+1)
+
+    def focus_prev_region(self):
+        self._move_region(-1)
+
+    def _move_region(self, step):
+        # O foco de cada regiao e guardado ao sair dela pelo F6. Nao usa QApplication.focusChanged:
+        # ligado a janela, ele dispara no encerramento sobre widgets ja destruidos (falha de segmentacao).
+        current = QApplication.focusWidget()
+        target = self.region_target(step)
+        self.remember_focus(None, current)
+        target.setFocus()
+
     # ------------------------------------------------------------ estados da previa (2.3)
 
     def generation_inputs(self):
@@ -2580,6 +2646,8 @@ class App:
         }
 
     def _show_banner(self, text, button=None, action=None):
+        if text != self.preview_banner_label.text() or self.preview_banner.isHidden():
+            self.announce(text)
         self.preview_banner_label.setText(text)
         self.preview_banner_button.setVisible(button is not None)
         self.preview_banner_button.setText(button or "")
