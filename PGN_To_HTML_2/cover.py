@@ -957,7 +957,10 @@ def draw_foto_medalhao(c):
     c.image(left, top, size, size)
     radius, cx, cy = size / 2, WIDTH / 2, top + size / 2
     # Mascara: quadrado com furo redondo (evenodd), na cor do fundo, sobre a foto.
-    c.add(f'<path fill="{p.bg}" fill-rule="evenodd" d="M{left - 2},{top - 2} h{size + 4} v{size + 4} h-{size + 4} Z '
+    # A mascara passa 20 px da foto em cada lado: rente a borda, a foto vazava um fio no PDF.
+    pad = 20
+    c.add(f'<path fill="{p.bg}" fill-rule="evenodd" d="M{left - pad},{top - pad} h{size + 2 * pad} '
+          f'v{size + 2 * pad} h-{size + 2 * pad} Z '
           f'M{cx - radius},{cy} a{radius},{radius} 0 1,0 {2 * radius},0 a{radius},{radius} 0 1,0 -{2 * radius},0 Z"/>')
     c.add(f'<circle cx="{cx}" cy="{cy}" r="{radius + 14}" fill="none" stroke="{p.accent}" stroke-width="8"/>')
     if not c.show_text():
