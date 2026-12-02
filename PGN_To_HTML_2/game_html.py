@@ -280,16 +280,23 @@ class GameRenderer:
             needs_number = False
             if move.comment:
                 needs_number = self._add_comment(buffer, move.comment)
-            if move.wants_diagram or move.exercise_question is not None:
-                self._flush(buffer)
-                self._render_position_blocks(move, moves[position + 1] if position + 1 < len(moves) else None)
-                needs_number = True
-            if move.variations:
-                self._flush(buffer)
-                for line in move.variations:
-                    self._elements.append(Variation(tuple(variation_items(line))))
+            next_move = moves[position + 1] if position + 1 < len(moves) else None
+            if self._break_paragraph(buffer, move, next_move):
                 needs_number = True
         self._flush(buffer)
+
+    def _break_paragraph(self, buffer, move, next_move):
+        """Diagrama, exercicio e variantes saem do paragrafo de lances. Devolve True se sairam."""
+        broke = False
+        if move.wants_diagram or move.exercise_question is not None:
+            self._flush(buffer)
+            self._render_position_blocks(move, next_move)
+            broke = True
+        if move.variations:
+            self._flush(buffer)
+            self._elements.extend(Variation(tuple(variation_items(line))) for line in move.variations)
+            broke = True
+        return broke
 
     def _add_comment(self, buffer, text):
         """Comentario curto fica no paragrafo de lances; o longo ganha paragrafo proprio."""
