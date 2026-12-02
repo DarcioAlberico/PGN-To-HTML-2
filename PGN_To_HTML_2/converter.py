@@ -269,26 +269,74 @@ def iter_pgn_entries(pgn_text):
         yield game, text[start:pgn_io.tell()].strip()
 
 
-def read_pgn_file(path):
-    """Lê um arquivo PGN sem descartar caracteres.
+def _cp1252_chars(first, last):
+    """Caracteres que os bytes first..last viram quando lidos como Windows-1252."""
+    return "".join(bytes([value]).decode("cp1252", errors="ignore") for value in range(first, last + 1))
 
-    Tenta UTF-8 (com ou sem BOM). Se falhar, lê como Windows-1252, a
-    codificação comum de exportações antigas (ChessBase, Fritz), e devolve
-    um aviso para o usuário conferir os acentos. Quebras de linha CRLF/CR
-    viram "\\n", como em modo texto: o texto original de uma partida inválida
-    é preservado sem linhas em branco duplicadas. Retorna (texto, aviso|None).
+
+# Dupla codificação: UTF-8 lido como Windows-1252 e gravado de novo. "á" (C3 A1)
+# vira "Ã¡". O padrão casa exatamente um byte inicial de UTF-8 seguido do número
+# de bytes de continuação que ele exige (1, 2 ou 3), escritos como Windows-1252.
+_CONT = re.escape(_cp1252_chars(0x80, 0xBF))
+_DOUBLE_ENCODED = re.compile(
+    f"[{re.escape(_cp1252_chars(0xC2, 0xDF))}][{_CONT}]"
+    f"|[{re.escape(_cp1252_chars(0xE0, 0xEF))}][{_CONT}]{{2}}"
+    f"|[{re.escape(_cp1252_chars(0xF0, 0xF4))}][{_CONT}]{{3}}"
+)
+
+
+def _undo_double_encoding(match):
+    try:
+        return match.group(0).encode("cp1252").decode("utf-8")
+    except UnicodeError:
+        return match.group(0)  # não forma UTF-8 válido: é texto de verdade
+
+
+def _decode_lines(data):
+    """UTF-8 linha a linha; só as linhas que não forem UTF-8 passam por Windows-1252.
+
+    Coleções de PGN montadas de várias fontes misturam as duas codificações. Ler o
+    arquivo inteiro como Windows-1252 por causa de uma linha estragava todas as
+    outras ("Prefácio" virava "PrefÃ¡cio"). Retorna (texto, linhas em Windows-1252).
+    """
+    lines, legacy = [], 0
+    for raw in data.split(b"\n"):
+        try:
+            lines.append(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            lines.append(raw.decode("cp1252", errors="replace"))
+            legacy += 1
+    return "\n".join(lines).removeprefix("﻿"), legacy
+
+
+def _count(number, singular, plural):
+    return f"{number} {singular if number == 1 else plural}"
+
+
+def read_pgn_file(path):
+    """Lê um arquivo PGN sem descartar nem estragar acentos.
+
+    UTF-8 (com ou sem BOM). Linhas que não forem UTF-8 são lidas como
+    Windows-1252, a codificação de exportações antigas (ChessBase, Fritz); o resto
+    do arquivo continua em UTF-8. Acentos com dupla codificação ("Ã§" por "ç")
+    são desfeitos. Cada correção vira aviso. Quebras de linha CRLF/CR viram "\\n",
+    como em modo texto: o texto original de uma partida inválida é preservado sem
+    linhas em branco duplicadas. Retorna (texto, aviso|None).
     """
     with open(path, "rb") as file_obj:
-        data = file_obj.read()
-    try:
-        text, warning = data.decode("utf-8-sig"), None
-    except UnicodeDecodeError:
-        warning = (
-            f"{os.path.basename(path)} não está em UTF-8; foi lido como Windows-1252. "
-            "Confira os acentos dos nomes e comentários."
-        )
-        text = data.decode("cp1252", errors="replace")
-    return text.replace("\r\n", "\n").replace("\r", "\n"), warning
+        text, legacy_lines = _decode_lines(file_obj.read())
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    repaired = _DOUBLE_ENCODED.sub(_undo_double_encoding, text)
+    changed_words = sum(1 for before, after in zip(text.split(), repaired.split()) if before != after)
+    notes = []
+    if legacy_lines:
+        notes.append(f"{_count(legacy_lines, 'linha não estava', 'linhas não estavam')} em UTF-8 e "
+                     f"{'foi lida' if legacy_lines == 1 else 'foram lidas'} como Windows-1252.")
+    if changed_words:
+        notes.append(f"{_count(changed_words, 'palavra', 'palavras')} com acentos em dupla codificação "
+                     f"({'corrigida' if changed_words == 1 else 'corrigidas'}).")
+    warning = f"{os.path.basename(path)}: " + " ".join(notes) + " Confira os acentos." if notes else None
+    return repaired, warning
 
 
 def scan_pgn_headers(pgn_text):
