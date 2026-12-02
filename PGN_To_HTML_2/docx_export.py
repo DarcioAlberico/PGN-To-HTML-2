@@ -288,6 +288,9 @@ def _new_document(info):
     document.core_properties.title = info.title
     document.core_properties.author = info.author
     document.core_properties.subject = info.subtitle
+    # A4, como o PDF (o modelo do python-docx vem em Carta); as margens ficam as do modelo.
+    section = document.sections[0]
+    section.page_width, section.page_height = Mm(210), Mm(297)
     style = document.styles["Normal"]
     style.font.name = "Georgia"
     style.font.size = Pt(11)

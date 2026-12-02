@@ -46,3 +46,23 @@ class DocxLinksTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
+class DocxPageTests(unittest.TestCase):
+    def test_every_page_is_a4_with_room_for_the_diagrams(self):
+        # O python-docx comeca em Carta (216 x 279 mm); o livro e impresso em A4, como o PDF.
+        from docx.shared import Length
+
+        import docx_export
+
+        pgn = '[Event "D"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *'
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(pgn, output_dir=directory)
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            document = app.Document(path)
+        for section in document.sections:
+            self.assertEqual((round(Length(section.page_width).mm), round(Length(section.page_height).mm)), (210, 297))
+            usable = Length(section.page_width - section.left_margin - section.right_margin)
+            self.assertGreater(usable.inches, docx_export.PICTURE_WIDTH_INCHES)
