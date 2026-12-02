@@ -63,6 +63,7 @@ def validate_pgn(pgn_text):
     starts_with_tag = text.lstrip().startswith("[")
 
     while True:
+        start = pgn_io.tell()
         try:
             pgn_logger = logging.getLogger("chess.pgn")
             was_disabled = pgn_logger.disabled
@@ -88,6 +89,9 @@ def validate_pgn(pgn_text):
 
         game_index += 1
         context = _game_context(game)
+        raw = text[start:pgn_io.tell()]
+        line = text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1
+        first_issue = len(issues)
 
         for error in getattr(game, "errors", None) or []:
             issues.append(
@@ -119,6 +123,8 @@ def validate_pgn(pgn_text):
                     context=context,
                 )
             )
+        for issue in issues[first_issue:]:
+            issue.line = line
 
     if game_index == 0:
         issues.append(

@@ -309,10 +309,12 @@ def parse_book(pgn_text):
         visitor = chess.pgn.read_game(handle, Visitor=_BookVisitor)
         if visitor is None:
             break
-        source = text[start:handle.tell()].strip()
+        raw = text[start:handle.tell()]
+        source = raw.strip()
         if visitor.is_empty_default_game():
             if _HAS_WORD.search(source):
                 stray_texts.append(source)
             continue
-        entries.append(BookEntry(index=len(entries) + 1, game=_freeze_game(visitor, source), source=source))
+        line = text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1
+        entries.append(BookEntry(index=len(entries) + 1, game=_freeze_game(visitor, source), source=source, line=line))
     return Book(entries=tuple(entries), stray_texts=tuple(stray_texts))

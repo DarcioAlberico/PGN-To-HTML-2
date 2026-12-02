@@ -415,6 +415,7 @@ def convert_pgn(
     )
     result = ConversionResult(diagram_style=options.diagram_style)
     book = parse_book(pgn_text)
+    result.game_lines = {entry.index: entry.line for entry in book.entries}
     entries = _select_entries(book.entries, selected_game_indexes)
     if not entries:
         return _convert_without_games(result, pgn_text, selected_game_indexes is not None, options)

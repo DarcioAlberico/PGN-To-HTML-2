@@ -77,6 +77,7 @@ class BookEntry:
     index: int
     game: object  # ParsedGame | InvalidGame
     source: str
+    line: int = 1  # linha do texto em que a partida comeca (painel Problemas, Interface Grafica 3.1)
 
 
 @dataclass(frozen=True)
