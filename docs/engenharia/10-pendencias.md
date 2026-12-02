@@ -1,0 +1,52 @@
+# Pendências depois de F8. Resultado e portão
+
+Data: 2026-12-02. Ramo: `melhorias/pendencias`. Itens que ficaram abertos nos registros de F5, F6 e F8.
+
+## Decisões do usuário
+
+| Pergunta | Decisão |
+|---|---|
+| `[%diag]` (decisão 3 da spec) | **Sinônimo de `#diagram`**; `flip` é aceito e ignorado ([ADR 0007](../adr/0007-marcadores-de-diagrama.md)) |
+| Botões Lichess/Chess.com na impressão | **Escondidos** na impressão (PDF e navegador); continuam no HTML, EPUB e DOCX |
+| Licença | **MIT** para o código ([LICENSE](../../LICENSE)) |
+
+## Entregas
+
+| Item | O que mudou |
+|---|---|
+| `[%diag]` | Antes aparecia como texto no livro. Agora desenha o diagrama, como `#diagram`, `[%diagram]` e `[#]` |
+| Botões fora da impressão | `@media print` nas regras de layout que todo tema recebe |
+| Licença e avisos de terceiros | `LICENSE` (MIT), `license = "MIT"` no `pyproject`, e [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) com a licença de cada biblioteca (lida dos metadados) e o que cada fonte diz de si. Os dois arquivos vão no wheel e no executável |
+| DOCX com texto alternativo (RNF-09) | A figura do diagrama tem `descr` igual ao `alt` do HTML (`chess_diagrams.diagram_label`, um lugar só) |
+| `convert_pgn` exige a pasta | Sem o padrão `"."`, que deixava `Diagrams/` na pasta corrente. Todos os chamadores do programa já passavam a pasta; 54 chamadas dos testes não, e enchiam a raiz do repositório |
+| Opções do livro (6.6, M39) | `models.BookInfo` (título, autor, rodapé) vai inteiro para os quatro formatos; antes o título ia solto, e o DOCX não o recebia. Limite do comentário em linha na conversão. Janela: linha com Autor, Rodapé e "Comentário em linha até N caracteres", nas preferências. Linha de comando: `--author`, `--footer`, `--inline-limit`, e o PDF passou a receber título e `--no-timestamp` |
+| Editor com 10 mil partidas (M25) | Medido por etapa: 1,4 s dos 1,5 s eram o realce de sintaxe. Acima de 1 milhão de caracteres (umas 2.500 partidas) o HTML vai para o editor sem cores: **1,64 s → 0,23 s** |
+| Realce do editor (achado) | Os padrões do realce eram strings cruas com barra dupla: só o primeiro caractere da tag era colorido, nenhum atributo, e o CSS nunca. Corrigido, com teste |
+
+## O que precisa da sua atenção
+
+- **O executável contém código GPL e AGPL.** python-chess é GPL-3.0+ e EbookLib (EPUB) é AGPL-3.0+. O código do repositório pode ser MIT, mas quem distribuir o executável precisa cumprir essas licenças (oferecer o código-fonte e incluir os textos). Está explicado em `THIRD_PARTY_NOTICES.md`.
+- **As fontes de xadrez não são do projeto.** `ChessAdventurer.ttf` diz "© 2000 by M@rroquin Design - Mexico. All rights reserved."; Merida e Leipzig não trazem licença no arquivo. A licença MIT não as cobre, e os termos de redistribuição não foram confirmados.
+
+## Medições do portão
+
+| Critério | Resultado |
+|---|---|
+| CRAP ≥ 10 no núcleo | **2** (`analyze_game`, `validate_pgn`, os mesmos de F8). `write_docx_file` chegou a 10,0 com as opções do livro e foi dividida |
+| Duplicação (dryer) | **0 pares** |
+| Mutação nos módulos mudados | `html_export`, `docx_export`, `epub_export`, `cli` **100%**; `converter` **98,4%**; `pgn_parsing` **98%**; `models` e `pdf_export` com 1 sobrevivente cada, mortos por testes novos (veja abaixo) |
+| ruff F/E9 | **0** |
+| Testes | **268 passed** com os lentos e o executável refeito (que agora leva `LICENSE` e `THIRD_PARTY_NOTICES.md`); **261 passed, 7 skipped** sem eles, também num checkout limpo, que termina sem `Diagrams/` na raiz |
+
+### Sobreviventes
+
+- `models.MoveAnalysis.display_score`: `value > 0` trocado por `>= 0` sobrevivia; nenhum teste tinha avaliação exatamente zero (sairia "+0.00"). Teste novo, visto falhando com o mutante aplicado à mão.
+- `pdf_export.write_pdf_file`: o padrão `timestamp=True` sobrevivia; nenhum teste olhava a data no PDF. Teste novo, idem.
+- `pgn_parsing` (`in_variation = False` em `begin_game`) e `converter.infer_fen_from_html_cursor` (`cursor_offset or 0` por `or 1`, mesmo diagrama no cursor 0 ou 1): anteriores a esta rodada e sem efeito observável.
+
+## Pendências
+
+- **Fontes de xadrez:** confirmar a licença ou trocar por fontes com licença conhecida.
+- **Executável sem assinatura** (SmartScreen).
+- **DOCX em estilo Merida:** o diagrama é texto na fonte de xadrez, sem texto alternativo possível.
+- **Máquina sem Python:** o executável continua testado só com o Python tirado do ambiente.
