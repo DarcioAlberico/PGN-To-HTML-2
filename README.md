@@ -69,8 +69,10 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Comentários** de até 120 caracteres (ajustável) ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
 - **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
+- **Folha de rosto** com título, subtítulo, autor, número de partidas e editora (linhas vazias saem): no HTML e no EPUB, numa página própria no PDF e antes do sumário no DOCX.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
-- **Acessibilidade:** o diagrama tem texto alternativo com a FEN e quem joga (no HTML, EPUB e PDF, e na imagem do DOCX), e os temas têm contraste AA (WCAG). No DOCX em estilo Merida, o diagrama é texto na fonte de xadrez, e o Word não tem texto alternativo para texto.
+- **Títulos de verdade:** o livro é `h1`, cada partida um `h2` (o leitor de tela navega por elas) e cada exercício um `h3`.
+- **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX em estilo Merida, o diagrama é texto na fonte de xadrez, e o Word não tem texto alternativo para texto.
 
 ### Marcadores de diagrama
 
@@ -122,7 +124,9 @@ O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, ma
 
 ## Temas CSS
 
-O seletor "Tema" da janela tem 20 temas: Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde e Minimalista amplo, com variantes "comentários limpos" e "sem fundo". Eles ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
+A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde e Minimalista amplo) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 30 combinações. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
+
+O CSS do livro é feito sobre variáveis `--book-*` declaradas em `:root` (fundo, texto, filetes, comentários, variantes, exercícios, avisos, fontes, largura e espaçamentos). Um tema só redefine as que muda, por exemplo `:root { --book-bg: #ffffff; --book-ink: #1f2933; }`. O EPUB recebe o CSS com as variáveis já resolvidas, porque nem todo leitor de e-book as entende. CSS salvo antes continua funcionando.
 
 ## Outros recursos da janela
 
