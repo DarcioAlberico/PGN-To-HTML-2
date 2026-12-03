@@ -167,21 +167,13 @@ def _render_move_analysis_badge(analysis):
     return f' <span class="engine-eval" title="{title}"{best_attr}>{_escape_html(label)}</span>'
 
 
-_NOTICE_COLORS = {
-    "warning": ("#8a6d3b", "#fcf8e3", "#d6b656"),
-    "error": ("#a94442", "#f2dede", "#d9534f"),
-    "info": ("#31708f", "#d9edf7", "#5bc0de"),
-}
+NOTICE_TONES = ("warning", "error", "info")
 
 
 def _render_notice(message, tone="warning"):
-    text_color, background, border = _NOTICE_COLORS.get(tone, _NOTICE_COLORS["warning"])
-    return (
-        '<div class="notice" style="margin:14px 0 22px; padding:10px 14px; '
-        f'background:{background}; color:{text_color}; border-left:4px solid {border};'
-        ' font-size:0.92em;">'
-        f'{_escape_html(message)}</div>'
-    )
+    """Aviso do livro em classes (UI-RF-22, B12): as cores vem de --book-notice-*, contraste >= 5:1."""
+    tone = tone if tone in NOTICE_TONES else "warning"
+    return f'<div class="notice notice--{tone}">{_escape_html(message)}</div>'
 
 
 def _variation_items_html(items):

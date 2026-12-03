@@ -526,7 +526,9 @@ class PartialPreviewTests(WindowCase):
         w = self.window
         self.load_book(LARGE_PGN)
         self.assertTrue(w.is_large_html_document())
-        self.assertLess(len(w.txt_html.toPlainText()), 45000)  # grande pelas linhas (> 900)
+        # Grande pelas linhas (> 900). O G5 (5.8) somou ~2 KB de variaveis ao CSS e o texto passou dos
+        # 45 mil caracteres; o limite por caracteres tem teste proprio em test_preview_html.
+        self.assertGreater(w.txt_html.document().blockCount(), 900)
         self.put_cursor_at_end_of_line(self.line_of('id="game-45"'))
         self.set_html.reset_mock()
         w.refresh_html_viewer()

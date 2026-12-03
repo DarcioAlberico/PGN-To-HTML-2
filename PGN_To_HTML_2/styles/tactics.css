@@ -1,36 +1,20 @@
-body {
-    max-width: 780px;
-    background: #f7fafc;
-    color: #17202a;
-    font-family: "Georgia", "Palatino Linotype", serif;
-}
-
-.headers {
-    border-bottom-color: #2f4858;
-}
-
-p.mainline {
-    font-weight: bold;
+:root {
+    --book-measure: 780px;
+    --book-bg: #f7fafc;
+    --book-ink: #17202a;
+    --book-font-body: "Georgia", "Palatino Linotype", serif;
+    --book-rule: #2f4858;
+    --book-toc-rule: #2f4858;
+    --book-comment-bg: #fff7db;
+    --book-comment-border: #d99000;
+    --book-comment-style: normal;
+    --book-variant-bg: #eef7ff;
+    --book-variant-border: #2b6cb0;
+    --book-variant-style: italic;
 }
 
 .diagram img,
 .diagram--merida .chess-merida-diagram {
     border: 2px solid #2f4858;
     box-shadow: 0 2px 8px rgba(47, 72, 88, 0.22);
-}
-
-p.comment {
-    background: #fff7db;
-    border-left-color: #d99000;
-    font-style: normal;
-}
-
-p.variant {
-    background: #eef7ff;
-    border-left-color: #2b6cb0;
-    font-style: italic;
-}
-
-.toc {
-    border-bottom-color: #2f4858;
 }

@@ -1,32 +1,28 @@
-body {
-    max-width: 820px;
-    background: #ffffff;
-    color: #050505;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 112.5%;
-    line-height: 1.7;
+:root {
+    --book-measure: 820px;
+    --book-bg: #ffffff;
+    --book-ink: #050505;
+    --book-font-body: Arial, Helvetica, sans-serif;
+    --book-size: 112.5%;
+    --book-leading: 1.7;
+    --book-rule: #000000;
+    --book-rule-width: 3px;
+    --book-comment-bg: #ffffff;
+    --book-comment-border: #000000;
+    --book-comment-border-width: 5px;
+    --book-comment-style: normal;
+    --book-variant-bg: #f2f2f2;
+    --book-variant-border: #444444;
+    --book-variant-border-width: 5px;
 }
 
 .headers {
-    border-bottom: 3px solid #000000;
     font-variant: normal;
 }
 
-p.mainline {
-    font-weight: bold;
-}
-
-p.comment {
-    background: #ffffff;
-    color: #000000;
-    border-left: 5px solid #000000;
-    font-style: normal;
-}
-
+p.comment,
 p.variant {
-    background: #f2f2f2;
     color: #000000;
-    border-left: 5px solid #444444;
 }
 
 .analysis-links a {

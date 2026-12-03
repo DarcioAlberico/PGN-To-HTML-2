@@ -43,6 +43,51 @@ STYLE_PRESETS = {
 
 
 CSS = """
+/* Variaveis do livro (UI-RF-22): os temas so redefinem estas. */
+:root {
+    --book-bg: #fbf7ef;
+    --book-ink: #222;
+    --book-muted: #555;
+    --book-caption: #555;
+    --book-rule: #444;
+    --book-rule-width: 2px;
+    --book-toc-rule: #444;
+    --book-accent: #222;
+    --book-comment-bg: #f3efe3;
+    --book-comment-border: #8c8c8c;
+    --book-comment-border-width: 4px;
+    --book-comment-indent: 20px;
+    --book-comment-pad: 12px 18px;
+    --book-comment-space: 22px;
+    --book-comment-style: italic;
+    --book-variant-bg: #f8f6ee;
+    --book-variant-border: #d4c59a;
+    --book-variant-border-width: 4px;
+    --book-variant-indent: 35px;
+    --book-variant-pad: 12px 16px;
+    --book-variant-space: 18px;
+    --book-variant-style: italic;
+    --book-exercise-bg: #fffaf0;
+    --book-exercise-border: #d6b656;
+    --book-diagram-border: #444;
+    --book-notice-warning-fg: #7f6436;
+    --book-notice-warning-bg: #fcf8e3;
+    --book-notice-warning-border: #d6b656;
+    --book-notice-error-fg: #9a3e3c;
+    --book-notice-error-bg: #f2dede;
+    --book-notice-error-border: #d9534f;
+    --book-notice-info-fg: #2d6682;
+    --book-notice-info-bg: #d9edf7;
+    --book-notice-info-border: #5bc0de;
+    --book-font-body: "Georgia", "Palatino Linotype", serif;
+    --book-font-ui: sans-serif;
+    --book-measure: 720px;
+    --book-space: 70px;
+    --book-gutter: 30px;
+    --book-size: 112.5%; /* 18px com o tamanho padrao; segue o tamanho escolhido pelo leitor */
+    --book-leading: 1.75;
+}
+
 .diagram {
     margin: 25px 0 35px;
     text-align: center;
@@ -52,7 +97,7 @@ CSS = """
     margin: 6px 0 0;
     font-style: italic;
     font-size: 0.9em;
-    color: #555;
+    color: var(--book-caption);
 }
 
 .diagram-text {
@@ -60,7 +105,7 @@ CSS = """
     margin: 8px auto 0;
     font-size: 0.85em;
     text-align: left;
-    color: #555;
+    color: var(--book-muted);
 }
 
 .diagram-text summary {
@@ -73,20 +118,20 @@ CSS = """
 
 .diagram img {
     max-width: 100%;
-    border: 1px solid #444;
+    border: 1px solid var(--book-diagram-border);
     box-shadow: 1px 1px 6px rgba(0,0,0,0.25);
     margin-top: 10px;
 }
 
 body {
-    font-family: "Georgia", "Palatino Linotype", serif;
-    max-width: 720px;
-    margin: 70px auto;
-    padding: 0 30px;
-    background: #fbf7ef;
-    color: #222;
-    line-height: 1.75;
-    font-size: 112.5%; /* 18px com o tamanho padrao; segue o tamanho escolhido pelo leitor */
+    font-family: var(--book-font-body);
+    max-width: var(--book-measure);
+    margin: var(--book-space) auto;
+    padding: 0 var(--book-gutter);
+    background: var(--book-bg);
+    color: var(--book-ink);
+    line-height: var(--book-leading);
+    font-size: var(--book-size);
     hyphens: auto;
 }
 
@@ -121,7 +166,7 @@ body {
 
 .book-title .book-meta,
 .book-title .book-publisher {
-    color: #555;
+    color: var(--book-muted);
     font-size: 0.95em;
 }
 
@@ -139,7 +184,7 @@ body {
 .headers {
     margin: 60px 0 30px;
     padding-bottom: 12px;
-    border-bottom: 2px solid #444;
+    border-bottom: var(--book-rule-width) solid var(--book-rule);
     font-variant: small-caps;
     letter-spacing: 0.5px;
     font-size: 1.3em;
@@ -147,7 +192,7 @@ body {
 
 .headers .info {
     font-size: 0.85em;
-    color: #555;
+    color: var(--book-muted);
     font-variant: normal;
     margin-top: 5px;
 }
@@ -161,27 +206,27 @@ p.mainline {
 
 /* Comentários (parágrafo fora de variantes) */
 p.comment {
-    margin: 22px 0 22px 20px;
-    padding: 12px 18px;
-    background: #f3efe3;
-    border-left: 4px solid #8c8c8c;
-    font-style: italic;
+    margin: var(--book-comment-space) 0 var(--book-comment-space) var(--book-comment-indent);
+    padding: var(--book-comment-pad);
+    background: var(--book-comment-bg);
+    border-left: var(--book-comment-border-width) solid var(--book-comment-border);
+    font-style: var(--book-comment-style);
     text-align: justify;
 }
 
 /* Comentários inline dentro de variantes */
 .cmt {
     font-style: italic;
-    color: #555;
+    color: var(--book-muted);
 }
 
 /* Variantes */
 p.variant {
-    margin: 18px 0 18px 35px;
-    padding: 12px 16px;
-    background: #f8f6ee;
-    border-left: 4px solid #d4c59a;
-    font-style: italic;
+    margin: var(--book-variant-space) 0 var(--book-variant-space) var(--book-variant-indent);
+    padding: var(--book-variant-pad);
+    background: var(--book-variant-bg);
+    border-left: var(--book-variant-border-width) solid var(--book-variant-border);
+    font-style: var(--book-variant-style);
     text-align: justify;
 }
 
@@ -222,7 +267,7 @@ footer p {
     border-radius: 4px;
     font-size: 0.875rem;
     font-weight: bold;
-    font-family: sans-serif;
+    font-family: var(--book-font-ui);
     box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
 }
 .analysis-links a:hover {
@@ -249,7 +294,7 @@ footer p {
 .toc {
     margin: 20px 0 60px;
     padding-bottom: 28px;
-    border-bottom: 2px solid #444;
+    border-bottom: 2px solid var(--book-toc-rule);
 }
 
 .toc h1, .toc h2 {
@@ -281,8 +326,8 @@ footer p {
 .exercise {
     margin: 42px 0;
     padding: 18px 20px;
-    background: #fffaf0;
-    border: 1px solid #d6b656;
+    background: var(--book-exercise-bg);
+    border: 1px solid var(--book-exercise-border);
 }
 
 .exercise h2, .exercise h3 {
@@ -450,13 +495,17 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # Na impressao, os botoes Lichess/Chess.com nao servem (decisao do usuario).
 # v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v4 */"
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v5 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chess-merida-diagram { white-space: pre; overflow-wrap: normal; overflow-x: auto; max-width: 100%; }
-a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--book-accent, currentColor); outline-offset: 2px; }
+.notice { margin: 14px 0 22px; padding: 10px 14px; border-left: 4px solid; font-size: 0.92em; }
+.notice--warning { color: var(--book-notice-warning-fg, #7f6436); background: var(--book-notice-warning-bg, #fcf8e3); border-left-color: var(--book-notice-warning-border, #d6b656); }
+.notice--error { color: var(--book-notice-error-fg, #9a3e3c); background: var(--book-notice-error-bg, #f2dede); border-left-color: var(--book-notice-error-border, #d9534f); }
+.notice--info { color: var(--book-notice-info-fg, #2d6682); background: var(--book-notice-info-bg, #d9edf7); border-left-color: var(--book-notice-info-border, #5bc0de); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }

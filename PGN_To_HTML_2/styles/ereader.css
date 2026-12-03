@@ -1,11 +1,15 @@
-body {
-    max-width: 640px;
-    margin: 34px auto;
-    padding: 0 18px;
-    background: #fffdf8;
-    color: #222222;
-    font-size: 125%;
-    line-height: 1.9;
+:root {
+    --book-measure: 640px;
+    --book-space: 34px;
+    --book-gutter: 18px;
+    --book-bg: #fffdf8;
+    --book-ink: #222222;
+    --book-size: 125%;
+    --book-leading: 1.9;
+    --book-comment-indent: 0;
+    --book-comment-pad: 10px 14px;
+    --book-variant-indent: 0;
+    --book-variant-pad: 10px 14px;
 }
 
 .headers {
@@ -15,13 +19,6 @@ body {
 
 p.mainline {
     text-align: left;
-    font-weight: bold;
-}
-
-p.comment,
-p.variant {
-    margin-left: 0;
-    padding: 10px 14px;
 }
 
 .analysis-links a {

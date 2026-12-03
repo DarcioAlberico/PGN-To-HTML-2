@@ -379,15 +379,26 @@ _BACKGROUND = re.compile(r"background(?:-color)?\s*:\s*(#[0-9A-Fa-f]{6}\b|#[0-9A
 _COLOR = re.compile(r"(?<![-\w])color\s*:\s*(#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b)")
 
 
+def _resolve_variables(css_text):
+    try:
+        from . import css_vars
+    except ImportError:
+        import css_vars
+    return css_vars.resolve(css_text)
+
+
 def _full_hex(color):
     color = color.lower()
     return "#" + "".join(c * 2 for c in color[1:]) if len(color) == 4 else color
 
 
 def swatch_colors(css_text):
-    """(fundo, texto) da pagina num CSS de tema: o ultimo body que declara cada um vence."""
+    """(fundo, texto) da pagina num CSS de tema: o ultimo body que declara cada um vence.
+
+    Desde o G5 (5.8) os temas usam variaveis (body { background: var(--book-bg) }): o CSS e
+    resolvido antes da leitura."""
     background, text = "#ffffff", "#000000"
-    for rule in _BODY_RULE.finditer(css_text):
+    for rule in _BODY_RULE.finditer(_resolve_variables(css_text)):
         found = _BACKGROUND.search(rule.group(1))
         if found:
             background = _full_hex(found.group(1))

@@ -63,7 +63,9 @@ class CssLeituraTests(unittest.TestCase):
                 css = self.css(preset)
                 self.assertNotRegex(css, r"body\s*\{[^}]*font-size:\s*\d+px")
                 self.assertNotRegex(css, r"\.analysis-links a\s*\{[^}]*font-size:\s*\d+px")
-        self.assertIn("font-size: 112.5%", self.css())
+        import css_vars
+
+        self.assertIn("font-size: 112.5%", css_vars.resolve(self.css()))  # desde a 5.8, via --book-size
 
     def test_tela_estreita_sem_justificar(self):
         css = self.css()
