@@ -378,7 +378,7 @@ class EstruturaTests(unittest.TestCase):
         self.app.engine_path_edit.setText("")
         self.app.engine_enabled_checkbox.setChecked(True)
         self.addCleanup(self.app.engine_enabled_checkbox.setChecked, False)
-        self.assertIn("Escolha o executável do Stockfish", self.app.engine_error_lbl.text())
+        self.assertIn("Escolha o executável do motor", self.app.engine_error_lbl.text())
         self.assertFalse(self.app.engine_error_lbl.isHidden())
         self.assertEqual(self.app.engine_path_edit.accessibleDescription(), self.app.engine_error_lbl.text())
         self.app.txt_pgn.setPlainText(GAME)
@@ -715,7 +715,7 @@ class EstruturaTests(unittest.TestCase):
         self.assertIn("Gerando o livro…", texts)
         self.assertIn("Livro gerado: 1 partida.", texts)
         polite = a11y.QAccessible.AnnouncementPoliteness
-        self.assertIn(("Escolha o executável do Stockfish, por exemplo stockfish.exe.", polite.Assertive), messages)
+        self.assertIn(("Escolha o executável do motor, por exemplo stockfish.exe.", polite.Assertive), messages)
         with mock.patch.object(a11y.QAccessible, "updateAccessibility") as update:
             a11y.announce(self.app.window, "sem leitor de tela")  # offscreen: isActive() e falso
         update.assert_not_called()

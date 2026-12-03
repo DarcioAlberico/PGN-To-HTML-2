@@ -560,11 +560,11 @@ class LayoutMixin:
         viewer_layout.addLayout(second_row)
 
         status_row = QHBoxLayout()
-        self.viewer_status = QLabel("Preview aguardando HTML...")
+        self.viewer_status = QLabel("Prévia vazia: gere o livro (F5).")
         self.viewer_status.setForegroundRole(QPalette.ColorRole.PlaceholderText)
         self.viewer_status.setWordWrap(True)
         status_row.addWidget(self.viewer_status, 1)
-        self.full_viewer_button = QPushButton("Carregar o documento inteiro")
+        self.full_viewer_button = QPushButton("Mostrar o documento inteiro")
         self.full_viewer_button.clicked.connect(self.refresh_full_html_viewer)
         self.full_viewer_button.hide()  # so com a previa parcial (UI-RF-12)
         status_row.addWidget(self.full_viewer_button)

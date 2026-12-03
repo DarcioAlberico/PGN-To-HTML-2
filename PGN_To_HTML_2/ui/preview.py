@@ -110,13 +110,13 @@ class PreviewMixin:
     def update_viewer_pending_status(self):
         if self.is_large_html_document():
             self.viewer_status.setText(
-                "Preview pendente. Documento grande: 'Atualizar' carrega a seção atual; "
-                "'Carregar o documento inteiro', tudo."
+                "Prévia pendente. Documento grande: Atualizar mostra a seção atual; "
+                "Mostrar o documento inteiro mostra tudo."
             )
         elif not self.auto_viewer_checkbox.isChecked():
-            self.viewer_status.setText("Preview pendente. Automático desligado; use 'Atualizar'.")
+            self.viewer_status.setText("Prévia pendente. A atualização automática está desligada: use Atualizar.")
         else:
-            self.viewer_status.setText("Preview pendente...")
+            self.viewer_status.setText("Prévia pendente…")
 
     def get_html_insert_offset(self):
         return self.txt_html.textCursor().position()
@@ -164,13 +164,13 @@ class PreviewMixin:
         if not html_text:
             self.html_view.setHtml("<!DOCTYPE html><html><body></body></html>", QUrl())
             self.html_viewer_dirty = False
-            self.viewer_status.setText("Preview aguardando HTML...")
+            self.viewer_status.setText("Prévia vazia: gere o livro (F5).")
             return
 
         if self.force_full_viewer_load:
-            self.viewer_status.setText("Carregando documento completo...")
+            self.viewer_status.setText("Mostrando o documento inteiro…")
         else:
-            self.viewer_status.setText("Atualizando preview...")
+            self.viewer_status.setText("Atualizando a prévia…")
         try:
             viewer_html, viewer_mode = self.build_viewer_html(
                 html_text,
@@ -181,7 +181,7 @@ class PreviewMixin:
             self.on_viewer_zoom_changed(self.viewer_zoom_combo.currentIndex())
             self.html_view.setHtml(viewer_html, base_url)
         except Exception as exc:
-            self.viewer_status.setText(f"Falha no preview: {exc}")
+            self.viewer_status.setText(f"Não foi possível mostrar a prévia: {exc}")
         finally:
             self.force_full_viewer_load = False
 
@@ -192,14 +192,13 @@ class PreviewMixin:
         self._preview_failed = not ok
         self.update_preview_banner()
         if not ok:
-            self.viewer_status.setText("Falha ao carregar o HTML no viewer.")
+            self.viewer_status.setText("Não foi possível mostrar a prévia.")
             return
         self.html_view.install_click_bridge()
         self.html_viewer_dirty = False
-        mode_label = "parcial" if self.viewer_last_mode == "parcial" else "completo"
-        status = f"Preview {mode_label} atualizado em {datetime.now().strftime('%H:%M:%S')}"
+        status = f"Prévia atualizada às {datetime.now().strftime('%H:%M:%S')}"
         if self.viewer_last_mode == "parcial":
-            status += " | só a seção atual (documento grande)"
+            status += " · só a seção atual (documento grande)"
         self.viewer_status.setText(status)
         self.full_viewer_button.setVisible(self.viewer_last_mode == "parcial")
         if self.pending_scroll_line is not None:
@@ -315,7 +314,7 @@ class PreviewMixin:
         self.txt_html.centerCursor()
         self.pending_scroll_line = line_number
         self.viewer_status.setText(
-            f"Preview atualizado em {datetime.now().strftime('%H:%M:%S')} | linha {line_number}"
+            f"Prévia atualizada às {datetime.now().strftime('%H:%M:%S')} · linha {line_number} do HTML"
         )
 
     # ------------------------------------------------------------ estados da previa (2.3)

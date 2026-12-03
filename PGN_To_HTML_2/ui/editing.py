@@ -188,7 +188,7 @@ class EditingMixin:
         self.html_viewer_dirty = True
         if not formatted_html.strip():
             self.html_view.setHtml("<!DOCTYPE html><html><body></body></html>", QUrl())
-            self.viewer_status.setText("Preview aguardando HTML...")
+            self.viewer_status.setText("Prévia vazia: gere o livro (F5).")
             self.populate_game_navigation([])
             return
 
@@ -290,7 +290,7 @@ class EditingMixin:
     def load_css_file(self):
         arq, _ = QFileDialog.getOpenFileName(
             self.window,
-            "Carregar CSS",
+            "Abrir CSS",
             self.last_dir,
             "CSS (*.css);;Todos (*.*)",
         )

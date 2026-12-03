@@ -70,8 +70,8 @@ class JobsMixin:
             handler = self._job_handlers.pop(job_id, None)
             self.set_busy(self.worker.busy)
             if kind == "error":
-                self.status_lbl.setText("Falha na tarefa.")
-                self.announce("Falha na tarefa.", assertive=True)
+                self.status_lbl.setText("A tarefa parou por um erro.")
+                self.announce("A tarefa parou por um erro.", assertive=True)
                 self.show_error(error_message("task", "", data))
             elif handler is not None:
                 handler(data)
@@ -183,7 +183,7 @@ class JobsMixin:
         self.worker.cancel()
         self._cancel_requested = True
         self.cancel_button.setEnabled(False)
-        self.status_lbl.setText("Cancelando ao fim da etapa atual...")
+        self.status_lbl.setText("Cancelando ao fim da etapa atual…")
 
     def _export(self, texto, path, writer, label):
         """Grava path no worker; reaproveita a conversao se as entradas nao mudaram."""

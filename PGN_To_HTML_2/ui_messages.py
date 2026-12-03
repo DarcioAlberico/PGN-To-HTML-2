@@ -18,9 +18,14 @@ class ResultMessage:
     details: str = ""
 
 
+def number(count):
+    """Numero com o milhar do portugues: 2170 -> '2.170'."""
+    return f"{count:,}".replace(",", ".")
+
+
 def plural(count, singular, plural_form):
-    """'1 aviso', '2 avisos': nunca 'aviso(s)' (guia de texto da Interface Grafica, §8)."""
-    return f"{count} {singular if count == 1 else plural_form}"
+    """'1 aviso', '2 avisos', '2.170 modelos': nunca 'aviso(s)' (guia de texto da Interface Grafica, §8)."""
+    return f"{number(count)} {singular if count == 1 else plural_form}"
 
 
 _PROGRESS = re.compile(r"(\d+)/(\d+)")

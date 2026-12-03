@@ -273,7 +273,7 @@ class SettingsMixin:
         start_dir = os.path.dirname(current) if current else ""
         path, _ = QFileDialog.getOpenFileName(
             self.window,
-            "Selecionar Stockfish",
+            "Escolher o executável do motor",
             start_dir,
             "Executáveis (*.exe);;Todos (*.*)",
         )
@@ -326,7 +326,7 @@ class SettingsMixin:
             return ""
         path = self.engine_path_edit.text().strip()
         if not path or not os.path.isfile(path):
-            return "Escolha o executável do Stockfish, por exemplo stockfish.exe."
+            return "Escolha o executável do motor, por exemplo stockfish.exe."
         return ""
 
     def validate_engine_path(self, *_args):
