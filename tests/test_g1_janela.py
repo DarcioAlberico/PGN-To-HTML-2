@@ -229,7 +229,7 @@ class PreferenciasTests(unittest.TestCase):
         combo.setCurrentIndex(index)
 
     def test_tema_e_comentarios_sao_dois_controles(self):
-        self.assertEqual(self.app.css_preset_combo.count(), 10)
+        self.assertEqual(self.app.css_preset_combo.count(), 11)  # 10 temas e o Noturno (5.9)
         self.assertEqual(self.app.comments_combo.count(), 3)
         self.select(self.app.css_preset_combo, "magazine")
         self.select(self.app.comments_combo, "flat")

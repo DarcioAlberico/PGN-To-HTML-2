@@ -149,6 +149,7 @@ class SettingsMixin:
             "cover": self.cover_settings.to_dict() if self.cover_settings else None,
             "theme": self.css_preset_combo.currentData(),
             "comments": self.comments_combo.currentData(),
+            "book_dark_adapt": self.dark_adapt_checkbox.isChecked(),
             "diagram_style": self.get_selected_diagram_style(),
             "content": self.get_selected_exercise_mode(),
             "preview_mode": self.viewer_mode_combo.currentData(),
@@ -180,6 +181,9 @@ class SettingsMixin:
                 combo.blockSignals(False)
         self._css_preset_index = self.css_preset_combo.currentIndex()
         self._comments_index = self.comments_combo.currentIndex()
+        self.dark_adapt_checkbox.blockSignals(True)
+        self.dark_adapt_checkbox.setChecked(settings["book_dark_adapt"])
+        self.dark_adapt_checkbox.blockSignals(False)
         self.auto_viewer_checkbox.setChecked(settings["preview_auto"])
         self.on_viewer_zoom_changed(self.viewer_zoom_combo.currentIndex())
         geometry = settings_schema.decode_bytes(settings["window_geometry"])

@@ -22,7 +22,7 @@ Capturas de `tools/ui_snapshot.py livro` (recortadas): folha de rosto, sumário 
 | 5.6 Texto alternativo | Feita no MVP | #17 | — |
 | 5.7 Posição em texto | Feita | #30 | Diagrama como `figure` com `figcaption` e `details.diagram-text` "Posição em texto" (peças por cor, na ordem rei, dama, torres, bispos, cavalos, peões). Escondido na impressão. No DOCX, a descrição da figura é o texto alternativo seguido da posição |
 | 5.8 Variáveis `--book-*` | Feita | #31 | `:root` com as variáveis no CSS base; os 10 temas e os 2 estilos de comentário só redefinem variáveis; as 30 combinações saem do mesmo mecanismo. Avisos em `notice notice--warning\|error\|info` (contraste 5,2:1). `css_vars.py` resolve as variáveis para o EPUB e para a amostra de cor do combo de temas (G4 4.7) |
-| 5.9 Tema "Noturno" | Não feita (opcional, D4) | — | Fica para decisão do usuário |
+| 5.9 Tema "Noturno" | Feita (a pedido do usuário) | #34 | Tema `night` (Noturno): todo texto com contraste de 8,5:1 a 14,4:1; tabuleiro com as cores de sempre e borda clara de 1 px; impressão sempre clara (um `@media print` com as variáveis do CSS base, geradas dele). Opção "Adaptar ao modo escuro do leitor" nos outros temas: as cores do Noturno dentro de `@media screen and (prefers-color-scheme: dark)`; fora do EPUB, que recebe o CSS resolvido. Caixa no painel Livro ▸ Aparência, preferência `book_dark_adapt` |
 
 Variáveis acrescentadas à lista da spec, necessárias para o visual sair idêntico: `--book-rule-width`, `--book-toc-rule`, `--book-comment-space`, `--book-comment-style`, `--book-comment-border-width` (e as mesmas de `variant`), `--book-gutter`, `--book-size` e `--book-leading`.
 
@@ -52,5 +52,4 @@ Variáveis acrescentadas à lista da spec, necessárias para o visual sair idên
 
 ## Pendente
 
-- 5.9 (tema Noturno, opcional).
 - `epubcheck`, quando houver o `.jar`.

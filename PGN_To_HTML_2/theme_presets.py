@@ -21,6 +21,7 @@ THEMES = (
     ("magazine", "Revista enxadrista"),
     ("green-board", "Tabuleiro verde"),
     ("minimal", "Minimalista amplo"),
+    ("night", "Noturno"),
 )
 
 # boxed: o CSS base (recuo, fundo e filete). flat: sem recuo nem filete, com

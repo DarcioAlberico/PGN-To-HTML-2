@@ -1,0 +1,48 @@
+/* Noturno (UI-RF-25): fundo escuro, texto com contraste de 7:1 ou mais. A impressao
+   sai sempre clara (html_export acrescenta um @media print com as cores do CSS base). */
+:root {
+    --book-bg: #15171c;
+    --book-ink: #e9e6e1;
+    --book-muted: #c4beb3;
+    --book-caption: #c4beb3;
+    --book-rule: #8a8f98;
+    --book-toc-rule: #8a8f98;
+    --book-accent: #f0c674;
+    --book-comment-bg: #1f232b;
+    --book-comment-border: #6b7a90;
+    --book-comment-style: normal;
+    --book-variant-bg: #1b1f26;
+    --book-variant-border: #8c7a52;
+    --book-exercise-bg: #201e17;
+    --book-exercise-border: #b39545;
+    --book-diagram-border: #e9e6e1;
+    --book-notice-warning-fg: #f3d58a;
+    --book-notice-warning-bg: #2a2416;
+    --book-notice-warning-border: #b39545;
+    --book-notice-error-fg: #f6bcb8;
+    --book-notice-error-bg: #2e1b1b;
+    --book-notice-error-border: #c0504d;
+    --book-notice-info-fg: #acd6f0;
+    --book-notice-info-bg: #16252f;
+    --book-notice-info-border: #4a90b8;
+}
+
+.toc a {
+    color: var(--book-ink);
+    border-bottom-color: var(--book-rule);
+}
+
+.toc .toc-meta,
+footer {
+    color: var(--book-muted);
+}
+
+/* O tabuleiro mantem as cores; a borda clara de 1 px (--book-diagram-border) o separa do fundo. */
+.diagram img {
+    box-shadow: none;
+}
+
+.chess-merida-diagram {
+    color: #000000;
+    background: #ffffff;
+}
