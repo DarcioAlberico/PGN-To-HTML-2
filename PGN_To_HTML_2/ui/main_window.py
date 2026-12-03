@@ -105,6 +105,7 @@ class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin,
         self.queue_timer.timeout.connect(self.check_queue)
 
         self._build_ui()
+        self.init_book_info_suggestion()  # titulo e autor sugeridos ao abrir um PGN
         self._build_appearance()  # depois da janela montada: modo de cor, icones, tamanho do texto (G4)
         for document in (self.txt_pgn.document(), self.txt_html.document()):
             document.modificationChanged.connect(self.update_title)

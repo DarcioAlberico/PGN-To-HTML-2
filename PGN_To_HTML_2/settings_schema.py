@@ -47,6 +47,9 @@ FIELDS = {
     "last_dir": (".", _is_str),
     "book_title": ("Livro de Xadrez", _is_str),
     "book_author": ("", _is_str),
+    # Titulo e autor que o programa pode trocar ao abrir um PGN (None: preferencia antiga, a janela deduz).
+    "book_title_auto": (None, lambda value: value is None or isinstance(value, bool)),
+    "book_author_auto": (None, lambda value: value is None or isinstance(value, bool)),
     "book_footer": ("", _is_str),
     "book_subtitle": ("", _is_str),
     "book_publisher": ("", _is_str),

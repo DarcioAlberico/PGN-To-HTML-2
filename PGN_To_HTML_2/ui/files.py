@@ -12,9 +12,10 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
-    from .. import settings_schema
+    from .. import book_suggest, settings_schema
     from ..ui_messages import Problem, error_message, unavailable_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    import book_suggest
     import settings_schema
     from ui_messages import Problem, error_message, unavailable_message
 
@@ -119,9 +120,11 @@ class FilesMixin:
             self.selected_game_indexes = None  # selecao era do arquivo anterior (R1-12)
             self.update_games_chip()
             self.recent_files = settings_schema.add_recent(self.recent_files, arq)
-            self.save_user_settings()
+            title, author = book_suggest.from_filename(arq)
+            note = self.suggest_book_info((title, author or book_suggest.common_annotator(text)), bool(author))
+            self.save_user_settings()  # depois da sugestao: o titulo sugerido tambem fica salvo
             self.update_title()
-            self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}")
+            self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}" + (f". {note}" if note else ""))
             if warning:  # acentos consertados: aviso no painel Problemas, sem caixa (G3)
                 self.set_problems([Problem("warning", None, None, warning)], self.pgn_line_offset())
                 self.notice(f"PGN aberto: {os.path.basename(arq)}. Os acentos foram consertados; veja os problemas.")
@@ -219,6 +222,7 @@ class FilesMixin:
         self.selected_game_indexes = None
         self.update_games_chip()
         self.update_title()
+        self.suggest_book_info(("A Partida da Ópera", None))
         self.status_lbl.setText("Exemplo aberto: a Partida da Ópera (Morphy, 1858).")
 
     def salvar_docx(self):
