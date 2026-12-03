@@ -71,15 +71,15 @@ class DiagramCaptionTests(unittest.TestCase):
             with self.subTest(lado=side):
                 pgn = f'[Event "D"]\n[SetUp "1"]\n[FEN "{END.format(side=side)}"]\n\n*'
                 block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
-                self.assertRegex(block, rf'(?s)<div class="diagram[^"]*">.*<p class="diagram-caption">{caption}</p></div>')
+                self.assertRegex(block, rf'(?s)<figure class="diagram[^"]*">.*<figcaption class="diagram-caption">{caption}</figcaption>')
 
     def test_marker_diagram_after_white_move_says_black_to_move(self):
         block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=SCRATCH_DIR).blocks[0]
-        self.assertIn('<p class="diagram-caption">Pretas jogam</p>', block)
+        self.assertIn('<figcaption class="diagram-caption">Pretas jogam</figcaption>', block)
 
     def test_merida_diagram_has_caption_too(self):
         block = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', diagram_style="merida", output_dir=SCRATCH_DIR).blocks[0]
-        self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><p class="diagram-caption">Pretas jogam</p></div>')
+        self.assertRegex(block, r'(?s)chess-merida-diagram.*</pre><figcaption class="diagram-caption">Pretas jogam</figcaption>')
 
     def test_caption_of_a_fen_without_side_to_move_is_white(self):
         from game_html import side_to_move_caption
@@ -132,14 +132,16 @@ class DiagramCaptionTests(unittest.TestCase):
 
     @unittest.skipUnless(app.HAS_DOCX, "python-docx indisponivel")
     def test_docx_picture_has_the_same_alt_text_as_the_html(self):
-        # RNF-09 no DOCX: o texto alternativo (wp:docPr/@descr) e o mesmo do alt do HTML.
+        # RNF-09 no DOCX: o texto alternativo (wp:docPr/@descr) comeca pelo alt do HTML e, desde
+        # o G5 (5.7), segue com a posicao em texto (descricao longa).
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "livro.docx")
             result = app.convert_pgn('[Event "D"]\n\n1. e4 {#diagram} e5 *', output_dir=directory)
             app.write_docx_file(path, result)
             shapes = app.Document(path).inline_shapes
             descriptions = [shape._inline.docPr.get("descr") for shape in shapes]
-        self.assertEqual(descriptions, ["Diagrama após 1. e4. Pretas jogam."])
+        self.assertEqual(len(descriptions), 1)
+        self.assertTrue(descriptions[0].startswith("Diagrama após 1. e4. Pretas jogam. Brancas: rei e1;"))
         self.assertIn('alt="Diagrama após 1. e4. Pretas jogam."', result.blocks[0])
 
 

@@ -11,6 +11,22 @@
     color: #555;
 }
 
+.diagram-text {
+    max-width: 30em;
+    margin: 8px auto 0;
+    font-size: 0.85em;
+    text-align: left;
+    color: #555;
+}
+
+.diagram-text summary {
+    cursor: pointer;
+}
+
+.diagram-text p {
+    margin: 4px 0 0;
+}
+
 .diagram img {
     max-width: 100%;
     border: 1px solid #444;
@@ -254,7 +270,7 @@ footer p {
     line-height: 1;
 }
 
-/* pgn-to-html: robustez de layout v3 */
+/* pgn-to-html: robustez de layout v4 */
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -263,7 +279,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
-@media print { .analysis-links { display: none; } }
+@media print { .analysis-links, .diagram-text { display: none; } }
 @media (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
     p.mainline, p.comment, p.variant { text-align: left; }
@@ -275,7 +291,7 @@ img, svg { max-width: 100%; height: auto; }
 <p class="mainline">1. e4 e5 2. <span class="fig">N</span>f3 d6 3. d4 <span class="fig">B</span>g4?! <span class="cmt">Prende o cavalo cedo demais.</span></p>
 <p class="variant">(3... exd4 4. <span class="fig">N</span>xd4 <span class="cmt">e as pretas ficam solidas.</span>)</p>
 <p class="mainline">4. dxe5 <span class="fig">B</span>xf3 5. <span class="fig">Q</span>xf3 dxe5 6. <span class="fig">B</span>c4 <span class="fig">N</span>f6 7. <span class="fig">Q</span>b3 <span class="fig">Q</span>e7 8. <span class="fig">N</span>c3 c6 9. <span class="fig">B</span>g5 b5 10. <span class="fig">N</span>xb5! <span class="cmt">Sacrificio para abrir linhas.</span> 10... cxb5 11. <span class="fig">B</span>xb5+ <span class="fig">N</span>bd7 12. O-O-O <span class="fig">R</span>d8 13. <span class="fig">R</span>xd7! <span class="fig">R</span>xd7 14. <span class="fig">R</span>d1 <span class="fig">Q</span>e6 15. <span class="fig">B</span>xd7+ <span class="fig">N</span>xd7 16. <span class="fig">Q</span>b8+‼ <span class="cmt">Sacrificio da dama.</span> 16... <span class="fig">N</span>xb8 17. <span class="fig">R</span>d8# <span class="cmt">Mate.</span></p>
-<div class="diagram"><img src="Diagrams/diagram_59eebb528e60.svg" alt="Diagrama após 17. Rd8#. Xeque-mate." data-fen="1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17"><p class="diagram-caption">Xeque-mate</p></div>
+<figure class="diagram"><img src="Diagrams/diagram_59eebb528e60.svg" alt="Diagrama após 17. Rd8#. Xeque-mate." data-fen="1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17"><figcaption class="diagram-caption">Xeque-mate</figcaption><details class="diagram-text"><summary>Posição em texto</summary><p>Brancas: rei c1; torre d8; bispo g5; peões a2, b2, c2, e4, f2, g2 e h2. Pretas: rei e8; dama e6; torre h8; bispo f8; cavalo b8; peões a7, e5, f7, g7 e h7.</p></details></figure>
 
     <div class="analysis-links">
         <a href="https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17" target="_blank" rel="noopener noreferrer" class="lichess-btn">Lichess<span class="sr-only"> (analisar esta posição, abre em nova aba)</span></a>

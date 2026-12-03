@@ -55,6 +55,22 @@ CSS = """
     color: #555;
 }
 
+.diagram-text {
+    max-width: 30em;
+    margin: 8px auto 0;
+    font-size: 0.85em;
+    text-align: left;
+    color: #555;
+}
+
+.diagram-text summary {
+    cursor: pointer;
+}
+
+.diagram-text p {
+    margin: 4px 0 0;
+}
+
 .diagram img {
     max-width: 100%;
     border: 1px solid #444;
@@ -434,7 +450,7 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # Na impressao, os botoes Lichess/Chess.com nao servem (decisao do usuario).
 # v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v3 */"
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v4 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
@@ -444,7 +460,7 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
-@media print { .analysis-links { display: none; } }
+@media print { .analysis-links, .diagram-text { display: none; } }
 @media (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
     p.mainline, p.comment, p.variant { text-align: left; }
