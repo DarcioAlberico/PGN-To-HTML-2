@@ -8,12 +8,13 @@ import os
 from PySide6.QtWidgets import QFileDialog
 
 try:
-    from .. import cover, settings_schema, theme_presets
+    from .. import book_suggest, cover, settings_schema, theme_presets
     from ..app_settings import ensure_settings_dir, get_settings_load_candidates, get_user_config_dir
     from ..game_html import INLINE_COMMENT_MAX
     from ..html_export import replace_cover_html
     from ..models import BookInfo
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    import book_suggest
     import cover
     import settings_schema
     import theme_presets
@@ -97,10 +98,43 @@ class SettingsMixin:
         self.last_dir = self.resolve_existing_dir(dialog.last_dir)
         return True
 
+    # ------------------------------------------------------------ titulo e autor sugeridos
+
+    def init_book_info_suggestion(self):
+        """O programa so troca o titulo e o autor que o usuario nao digitou. Preferencia antiga,
+        sem a marca: titulo proprio (nem vazio nem o padrao) e autor preenchido contam como digitados."""
+        settings = self.user_settings
+        title_auto, author_auto = settings.get("book_title_auto"), settings.get("book_author_auto")
+        self.info_auto = {
+            "title": book_suggest.is_auto_title(settings.get("book_title") or "", DEFAULT_BOOK_TITLE)
+            if title_auto is None else title_auto,
+            "author": not (settings.get("book_author") or "").strip() if author_auto is None else author_auto,
+        }
+        if not getattr(self, "_info_edit_connected", False):
+            self._info_edit_connected = True
+            # textEdited so vem do teclado (setText do programa nao dispara): apagar devolve ao automatico.
+            self.book_title_edit.textEdited.connect(
+                lambda text: self.info_auto.update(title=book_suggest.is_auto_title(text, DEFAULT_BOOK_TITLE)))
+            self.book_author_edit.textEdited.connect(lambda text: self.info_auto.update(author=not text.strip()))
+
+    def suggest_book_info(self, suggestion, author_from_name=True):
+        """Poe a sugestao nos campos automaticos; devolve a frase do status ("" se nada mudou)."""
+        title, author = book_suggest.apply(suggestion, self.info_auto["title"], self.info_auto["author"])
+        if title is not None:
+            self.book_title_edit.setText(title)
+        if author is not None:
+            self.book_author_edit.setText(author)
+        if title is not None or author is not None:
+            self.update_preview_banner()
+        return book_suggest.status_note(title is not None, bool(author), author_from_name)
+
     def apply_cover_choice(self, text, settings):
         """Resultado do editor: textos do livro, capa (None = sem capa) e a capa no HTML ja gerado."""
         self.book_title_edit.setText(text.title)
         self.book_author_edit.setText(text.author)
+        # Escrito no editor da capa conta como digitado (vazio volta a ser automatico).
+        self.info_auto = {"title": book_suggest.is_auto_title(text.title, DEFAULT_BOOK_TITLE),
+                          "author": not text.author.strip()}
         self.book_subtitle = text.subtitle
         self.book_publisher = text.publisher
         self.cover_settings = settings
@@ -142,6 +176,8 @@ class SettingsMixin:
             "last_dir": self.last_dir,
             "book_title": info.title,
             "book_author": info.author,
+            "book_title_auto": self.info_auto["title"],
+            "book_author_auto": self.info_auto["author"],
             "book_footer": info.footer,
             "inline_comment_max": self.inline_limit_spin.value(),
             "book_subtitle": self.book_subtitle,

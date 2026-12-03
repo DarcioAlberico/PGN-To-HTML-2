@@ -267,7 +267,7 @@ def _button_rule(selector, look, extra=""):
 
 
 _PSEUDO = {"normal": "", "hover": ":hover", "pressed": ":pressed", "disabled": ":disabled"}
-_SHAPE = " border-radius: 6px; padding: 4px 12px;"
+_SHAPE = " border-radius: 6px; padding: 4px 10px;"
 ARROW_NAMES = ("down", "up", "down_disabled", "up_disabled", "check")
 
 
@@ -295,7 +295,7 @@ def _buttons_sheet(colors):
 def _fields_sheet(colors, arrows):
     sheet = (
         f"QLineEdit, QSpinBox, QComboBox {{ background: {colors['bg.surface']}; color: {colors['text.primary']};"
-        f" border: 1px solid {colors['border.control']}; border-radius: 6px; padding: 3px 6px;"
+        f" border: 1px solid {colors['border.control']}; border-radius: 6px; padding: 3px 5px;"
         f" selection-background-color: {colors['selection.bg']}; selection-color: {colors['text.primary']}; }}\n"
         f"QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {colors['text.disabled']};"
         f" background: {colors['bg.window']}; border-color: {colors['border.default']}; }}\n"
@@ -315,8 +315,8 @@ def _fields_sheet(colors, arrows):
     if not arrows:
         return sheet
     return sheet + (
-        "QComboBox { padding-right: 22px; }\n"
-        "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 20px; border: none; }\n"
+        "QComboBox { padding-right: 18px; }\n"
+        "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 16px; border: none; }\n"
         f"QComboBox::down-arrow {{ image: url({arrows['down']}); width: 12px; height: 12px; }}\n"
         f"QComboBox::down-arrow:disabled {{ image: url({arrows['down_disabled']}); }}\n"
         "QSpinBox { padding-right: 20px; }\n"
