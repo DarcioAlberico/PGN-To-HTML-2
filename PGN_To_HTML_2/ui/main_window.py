@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 
 try:
@@ -29,11 +29,47 @@ from .games import GamesMixin
 from .jobs import JobsMixin
 
 
+_QT_TRANSLATORS = []  # vivos enquanto a aplicacao existir
+
+
+class PlainTranslator(QTranslator):
+    """Por cima da traducao do Qt: os botoes do titulo dos paineis diziam "Fecha o widget de
+    acoplável". O Qt refaz nome e descricao desses botoes sozinho, entao a troca e na traducao."""
+
+    TEXTS = {
+        ("QDockWidget", "Close"): "Fechar o painel",
+        ("QDockWidget", "Closes the dock widget"): "Fecha o painel; Ctrl+1 ou Ctrl+4 o abrem de novo",
+        ("QDockWidget", "Float"): "Soltar o painel",
+        ("QDockWidget", "Undocks and re-attaches the dock widget"): "Solta o painel da janela",
+    }
+
+    def translate(self, context, source, disambiguation=None, count=-1):
+        return self.TEXTS.get((context, source))  # None: o Qt segue para a traducao dele ("" pararia ali)
+
+
+def install_qt_translation(qt_app):
+    """Textos do proprio Qt em portugues (6.1): botoes dos paineis, menu de contexto dos editores
+    (Desfazer, Copiar, Colar), "Mostrar detalhes" das caixas. O executavel ja leva o pt_BR."""
+    if _QT_TRANSLATORS:
+        return True
+    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    for name in ("qtbase", "qtwebengine"):
+        translator = QTranslator(qt_app)
+        if translator.load(QLocale(QLocale.Language.Portuguese, QLocale.Country.Brazil), name, "_", folder):
+            qt_app.installTranslator(translator)
+            _QT_TRANSLATORS.append(translator)
+    plain = PlainTranslator(qt_app)
+    qt_app.installTranslator(plain)  # o ultimo instalado e consultado primeiro
+    _QT_TRANSLATORS.append(plain)
+    return True
+
+
 class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
           JobsMixin, AppearanceMixin):
     def __init__(self, backend):
         self.backend = backend
         self.qt_app = QApplication.instance() or QApplication(sys.argv)
+        install_qt_translation(self.qt_app)  # antes de montar a janela: os widgets do Qt nascem traduzidos
         self.window = MainWindow()
         self.window.close_guard = lambda: self.confirm_close()
         self.window.setWindowTitle(APP_TITLE)

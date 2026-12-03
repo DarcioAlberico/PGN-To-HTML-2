@@ -230,7 +230,7 @@ class PreviewEditorSyncTests(WindowCase):
         extra = self.window.txt_html.extraSelections()
         self.assertEqual(len(extra), 1)
         self.assertEqual(extra[0].format.background().color().name(), "#fff1b8")  # G4: token editor.line.sync
-        self.assertRegex(self.window.viewer_status.text(), rf"^Preview atualizado em {TIME_RE} \| linha {target}$")
+        self.assertRegex(self.window.viewer_status.text(), rf"^Prévia atualizada às {TIME_RE} · linha {target} do HTML$")
 
     def test_highlight_clamps_the_line_to_the_document(self):
         self.window.set_html_text("<p>a</p>\n<p>b</p>\n<p>c</p>")
@@ -291,7 +291,7 @@ class PreviewEditorSyncTests(WindowCase):
         self.assertEqual(w.txt_html.extraSelections(), [])
         self.assertEqual(w.pending_scroll_line, 3)
         self.assertTrue(w.html_viewer_dirty)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente...")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente…")
         self.set_html.assert_not_called()
 
     def test_editor_click_refreshes_the_viewer_when_it_is_visible(self):
@@ -319,14 +319,14 @@ class PreviewEditorSyncTests(WindowCase):
         self.assertFalse(w.html_viewer_dirty)
         self.assertRegex(
             w.viewer_status.text(),
-            rf"^Preview parcial atualizado em {TIME_RE} \| só a seção atual \(documento grande\)$",
+            rf"^Prévia atualizada às {TIME_RE} · só a seção atual \(documento grande\)$",
         )
         w.viewer_last_mode = "completo"
         w.pending_scroll_line = None
         w.on_html_viewer_load_finished(True)
-        self.assertRegex(w.viewer_status.text(), rf"^Preview completo atualizado em {TIME_RE}$")
+        self.assertRegex(w.viewer_status.text(), rf"^Prévia atualizada às {TIME_RE}$")
         w.on_html_viewer_load_finished(False)
-        self.assertEqual(w.viewer_status.text(), "Falha ao carregar o HTML no viewer.")
+        self.assertEqual(w.viewer_status.text(), "Não foi possível mostrar a prévia.")
 
     def test_load_finished_scrolls_to_the_pending_anchor(self):
         w = self.window
@@ -334,7 +334,7 @@ class PreviewEditorSyncTests(WindowCase):
         w.on_html_viewer_load_finished(True)
         scripts = [c[0][0] for c in self.page.runJavaScript.call_args_list]
         self.assertTrue(any('document.getElementById("game-2")' in script for script in scripts))
-        self.assertRegex(w.viewer_status.text(), rf"^Preview completo atualizado em {TIME_RE}$")
+        self.assertRegex(w.viewer_status.text(), rf"^Prévia atualizada às {TIME_RE}$")
     def test_console_message_with_prefix_calls_the_line_callback(self):
         # A ponte JS -> Python: a pagina repassa "CODEx_VIEWER_LINE:<n>" para on_html_viewer_line_click.
         page = self.window.html_view._click_page
@@ -503,7 +503,7 @@ class PartialPreviewTests(WindowCase):
         self.assertEqual(html, "<!DOCTYPE html><html><body></body></html>")
         self.assertEqual(base, QUrl())
         self.assertFalse(w.html_viewer_dirty)
-        self.assertEqual(w.viewer_status.text(), "Preview aguardando HTML...")
+        self.assertEqual(w.viewer_status.text(), "Prévia vazia: gere o livro (F5).")
 
     def test_small_document_loads_whole_with_the_session_folder_as_base(self):
         w = self.window
@@ -518,7 +518,7 @@ class PartialPreviewTests(WindowCase):
         for game in range(1, 5):
             self.assertIn(f'id="game-{game}"', html)
         self.assertEqual(w.viewer_last_mode, "completo")
-        self.assertEqual(w.viewer_status.text(), "Atualizando preview...")
+        self.assertEqual(w.viewer_status.text(), "Atualizando a prévia…")
         self.assertEqual(w.html_view.zoomFactor(), 1.5)
         self.assertFalse(w.force_full_viewer_load)
 
@@ -565,7 +565,7 @@ class PartialPreviewTests(WindowCase):
         self.assertIn('id="game-1"', html)
         self.assertIn('id="game-90"', html)
         self.assertEqual(w.viewer_last_mode, "completo")
-        self.assertEqual(w.viewer_status.text(), "Carregando documento completo...")
+        self.assertEqual(w.viewer_status.text(), "Mostrando o documento inteiro…")
         self.assertFalse(w.force_full_viewer_load)
         w.refresh_html_viewer()
         self.assertEqual(w.viewer_last_mode, "parcial")
@@ -593,7 +593,7 @@ class PartialPreviewTests(WindowCase):
         w.force_full_viewer_load = True
         with mock.patch.object(w, "build_viewer_html", side_effect=RuntimeError("quebrou")):
             w.refresh_html_viewer()
-        self.assertEqual(w.viewer_status.text(), "Falha no preview: quebrou")
+        self.assertEqual(w.viewer_status.text(), "Não foi possível mostrar a prévia: quebrou")
         self.assertFalse(w.force_full_viewer_load)
         self.set_html.assert_not_called()
 
@@ -630,20 +630,20 @@ class PartialPreviewTests(WindowCase):
         w.set_html_text("<p>x</p>")
         self.assertTrue(w.html_viewer_timer.isActive())
         self.assertEqual(w.html_viewer_timer.interval(), 350)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente...")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente…")
 
     def test_pending_status_texts(self):
         w = self.window
         w.set_html_text("<p>x</p>")
         w.update_viewer_pending_status()
-        self.assertEqual(w.viewer_status.text(), "Preview pendente...")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente…")
         w.auto_viewer_checkbox.setChecked(False)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente. A atualização automática está desligada: use Atualizar.")
         self.load_book(LARGE_PGN)
         w.update_viewer_pending_status()
         self.assertEqual(
             w.viewer_status.text(),
-            "Preview pendente. Documento grande: 'Atualizar' carrega a seção atual; 'Carregar o documento inteiro', tudo.",
+            "Prévia pendente. Documento grande: Atualizar mostra a seção atual; Mostrar o documento inteiro mostra tudo.",
         )
 
     def test_auto_toggle_stops_or_reschedules_the_viewer(self):
@@ -653,7 +653,7 @@ class PartialPreviewTests(WindowCase):
         w.html_viewer_timer.start(10_000)
         w.auto_viewer_checkbox.setChecked(False)
         self.assertFalse(w.html_viewer_timer.isActive())
-        self.assertEqual(w.viewer_status.text(), "Preview pendente. Automático desligado; use 'Atualizar'.")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente. A atualização automática está desligada: use Atualizar.")
         w.html_viewer_dirty = True
         w.auto_viewer_checkbox.setChecked(True)
         self.assertTrue(w.html_viewer_timer.isActive())
@@ -668,7 +668,7 @@ class PartialPreviewTests(WindowCase):
         w.html_viewer_dirty = False
         w.viewer_mode_combo.setCurrentIndex(w.viewer_mode_combo.findData("a4"))
         self.assertTrue(w.html_viewer_dirty)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente...")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente…")
         self.set_html.assert_not_called()
         self.activate_viewer_tab()
         w.viewer_mode_combo.setCurrentIndex(w.viewer_mode_combo.findData("ereader"))
@@ -751,7 +751,7 @@ class PartialPreviewTests(WindowCase):
         w.set_html_text("")
         self.assertEqual(w.game_nav_combo.count(), 1)
         self.assertEqual(self.loaded_html()[0], "<!DOCTYPE html><html><body></body></html>")
-        self.assertEqual(w.viewer_status.text(), "Preview aguardando HTML...")
+        self.assertEqual(w.viewer_status.text(), "Prévia vazia: gere o livro (F5).")
 
 
 # ======================================================================= 4
@@ -814,7 +814,7 @@ class ThemeAndCssTests(WindowCase):
         self.assertEqual(w.txt_html.toPlainText(), "<html><head><style>b{}</style></head><body><p>x</p></body></html>")
         self.assertEqual(w.txt_html.textCursor().position(), end)
         self.assertTrue(w.html_viewer_dirty)
-        self.assertEqual(w.viewer_status.text(), "Preview pendente...")
+        self.assertEqual(w.viewer_status.text(), "Prévia pendente…")
 
     def test_apply_css_with_empty_editor_does_nothing(self):
         w = self.window
@@ -853,7 +853,7 @@ class ThemeAndCssTests(WindowCase):
             file_obj.write("p { color: red; }")
         with mock.patch.object(pgn_qt_window.QFileDialog, "getOpenFileName", return_value=(path, "")) as dialog:
             w.load_css_file()
-        self.assertEqual(dialog.call_args[0][1:], ("Carregar CSS", self.saved_last_dir, "CSS (*.css);;Todos (*.*)"))
+        self.assertEqual(dialog.call_args[0][1:], ("Abrir CSS", self.saved_last_dir, "CSS (*.css);;Todos (*.*)"))
         self.assertEqual(w.txt_css.toPlainText(), "p { color: red; }")
         self.assertTrue(w.css_edited())
         self.assertIn("<style>p { color: red; }</style>", w.txt_html.toPlainText())

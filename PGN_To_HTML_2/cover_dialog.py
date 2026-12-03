@@ -39,9 +39,11 @@ from PySide6.QtWidgets import (
 
 try:
     from . import cover, cover_print
+    from .ui_messages import number, plural
     from .cover_raster import svg_to_image, write_cover_file
 except ImportError:
     import cover
+    from ui_messages import number, plural
     import cover_print
     from cover_raster import svg_to_image, write_cover_file
 
@@ -149,7 +151,7 @@ class CoverEditorDialog(QDialog):
         panel = QWidget()
         box = QVBoxLayout(panel)
         box.setContentsMargins(0, 0, 0, 0)
-        title = QLabel(f"Modelos sugeridos ({len(cover.list_templates())})")
+        title = QLabel(f"Modelos sugeridos ({number(len(cover.list_templates()))})")
         font = title.font()
         font.setPointSizeF(font.pointSizeF() * 12 / 9)  # font.title (§5.2), proporcional ao tamanho do texto
         font.setWeight(QFont.Weight.DemiBold)
@@ -450,7 +452,7 @@ class CoverEditorDialog(QDialog):
     def apply_filters(self, *_args):
         templates = self.filtered_templates()
         self.model.set_templates(templates)
-        self.count_label.setText(f"{len(templates)} modelo(s)" if templates else "Nenhum modelo com esses filtros.")
+        self.count_label.setText(plural(len(templates), "modelo", "modelos") if templates else "Nenhum modelo com esses filtros.")
         self.select_in_gallery(self.settings.template_id)
 
     def select_in_gallery(self, template_id):
@@ -601,7 +603,7 @@ class CoverEditorDialog(QDialog):
         svg = cover.render_cover_svg(self.settings, text)
         try:
             if chosen == PRINT_FILTER:
-                self.status_label.setText("Gerando o PDF para gráfica no DesignCraft...")
+                self.status_label.setText("Gerando o PDF para gráfica no DesignCraft…")
                 self.repaint()
                 cover_print.write_print_pdf(svg, path, text.title, text.author, cli=designcraft)
             else:
