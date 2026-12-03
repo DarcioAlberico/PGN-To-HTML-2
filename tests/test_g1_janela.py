@@ -318,6 +318,15 @@ class EstruturaTests(unittest.TestCase):
         self.app.check_queue()
 
     def test_cabe_na_tela(self):
+        # Janela mostrada: escondida e nunca mostrada, o Qt mede layouts ainda nao calculados e o
+        # teste passava ou falhava conforme a ordem (um teste anterior que mostrasse a janela).
+        self.app.window.resize(1400, 800)  # larga: painel aberto e previa ao lado
+        self.app.window.show()
+        self.addCleanup(self.app.window.hide)
+        self.app.on_window_resized(1400)
+        self.app.qt_app.processEvents()
+        self.assertTrue(self.app.book_panel.isVisible())
+        self.assertEqual(self.app.preview_placement, "side")
         self.assertLessEqual(self.app.window.minimumSizeHint().width(), 1024)  # portao do G1
         self.app.on_window_resized(1100)  # painel recolhe abaixo de ~1200
         self.app.qt_app.processEvents()  # o layout da janela se recalcula no laco de eventos
