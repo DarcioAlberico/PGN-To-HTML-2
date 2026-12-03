@@ -41,7 +41,40 @@ python -m pip install -e .[dev]
 pgn-to-html-gui
 ```
 
-Abra ou cole o PGN, escolha tema, estilo de diagrama, título, autor, rodapé e até quantos caracteres um comentário fica no parágrafo de lances, clique em **Processar** e exporte para HTML, EPUB, DOCX ou PDF. A conversão roda em segundo plano: a janela não trava, e **Cancelar** interrompe a tarefa. Exportar depois de processar reaproveita o livro já convertido.
+![Janela do PGN To HTML 2](docs/imagens/janela.png)
+
+O caminho principal é **abrir → gerar → exportar**:
+
+1. **Abrir PGN** (Ctrl+O), colar o PGN na aba PGN ou arrastar um `.pgn` para a janela. **Arquivo ▸ Abrir exemplo** carrega um livro de amostra.
+2. Preencher, no painel **Livro** à esquerda, os dados (título, autor, rodapé, capa), a aparência (tema, estilo dos comentários, diagramas) e o conteúdo (partidas, exercícios, análise com motor).
+3. **Gerar livro** (F5). A conversão roda em segundo plano, com a barra de progresso, e o botão vira **Cancelar** (Esc). A prévia ao lado mostra o livro; uma faixa avisa quando ela fica desatualizada.
+4. **Exportar** pelo botão da barra (o formato fica lembrado) ou pelo menu **Arquivo**: HTML, EPUB, DOCX ou PDF. A barra de status avisa o fim e oferece **Abrir pasta**.
+
+Erros e avisos do PGN vão para o painel **Problemas** (Ctrl+4); Enter num problema leva à linha do PGN. Nada apaga edições sem perguntar: gerar de novo com o HTML editado, trocar de tema com o CSS editado ou fechar a janela com edições não salvas pede confirmação. **F1** lista todos os atalhos; **F6** passa de uma região da janela para a outra. Em **Ver** ficam o modo de cor (Seguir o Windows, Claro, Escuro) e o tamanho do texto da interface (até 200%).
+
+#### Onde foi parar
+
+A janela antiga tinha onze botões coloridos no topo. Cada função continua existindo:
+
+| Antes | Agora |
+|---|---|
+| Abrir PGN | Barra ▸ **Abrir PGN**, ou Arquivo ▸ Abrir PGN (Ctrl+O) |
+| Validar PGN | Livro ▸ **Validar PGN** (F7); os problemas ficam no painel Problemas e no botão de contagem da barra de status |
+| Selecionar Partidas | Botão **Partidas: N de M** na barra, ou Livro ▸ Escolher partidas… |
+| Processar PGN | Barra ▸ **Gerar livro** (F5 ou Ctrl+Enter) |
+| Cancelar | O próprio botão Gerar livro durante o trabalho, ou Esc |
+| Limpar Cache | Ferramentas ▸ **Limpar diagramas temporários** |
+| Ver no Navegador | Barra ▸ **Abrir no navegador** (Ctrl+Shift+B) |
+| SALVAR HTML, Salvar EPUB, Salvar DOCX, Salvar PDF | Barra ▸ **Exportar** (botão com menu), ou Arquivo ▸ Exportar HTML/EPUB/DOCX/PDF |
+| Gerar Diagrama | Livro ▸ **Inserir diagrama aqui** (Ctrl+D), com o cursor no HTML |
+| Carregar CSS e Salvar CSS | Aba **CSS** ▸ Abrir CSS… e Salvar CSS… (e Restaurar o tema) |
+| Título, Autor, Rodapé, Comentário em linha, Capa | Painel Livro ▸ **Dados do livro** (a capa também em Livro ▸ Capa do livro…) |
+| Tema | Painel Livro ▸ Aparência ▸ **Tema do livro** e **Estilo dos comentários** |
+| Diagramas | Painel Livro ▸ Aparência ▸ **Diagramas** |
+| Exercícios | Painel Livro ▸ Conteúdo e análise ▸ **Conteúdo** |
+| Análise Stockfish | Painel Livro ▸ Conteúdo e análise ▸ **Usar análise com motor** |
+
+Novos: **Salvar PGN** (Ctrl+S), **Abrir exemplo**, **Abrir pasta da última exportação**, Localizar (Ctrl+F), Ir para a linha (Ctrl+G), painel Problemas, modo escuro e tamanho do texto.
 
 ### Linha de comando
 
@@ -130,12 +163,12 @@ O CSS do livro é feito sobre variáveis `--book-*` declaradas em `:root` (fundo
 
 ## Outros recursos da janela
 
-- **Validar PGN:** mostra lances ilegais, tags importantes ausentes e partidas sem lances, sem bloquear a conversão.
-- **Selecionar Partidas:** marca o que converter, com filtros por jogador, ECO e resultado.
-- **Análise Stockfish** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Se o motor falhar, a conversão continua com um aviso.
-- **Preview:** navegação por partida, modos Normal, A4 e E-reader, zoom de 75% a 200%. Em documentos grandes, carrega uma parte e oferece `Documento completo`.
-- **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). `Limpar Cache` apaga os arquivos em cache.
-- As preferências (motor, última pasta, título, autor, rodapé e limite do comentário em linha) ficam em `.pgn_to_html_settings.json`.
+- **Validar PGN:** mostra lances ilegais, tags importantes ausentes e partidas sem lances no painel Problemas, sem bloquear a conversão.
+- **Escolher partidas:** marca o que converter, com filtros por jogador, ECO e resultado, contagem e ordenação.
+- **Análise com motor** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Motor ligado sem executável vira erro no campo; se o motor falhar, a conversão continua com um aviso.
+- **Prévia:** navegação por partida, simulação de navegador, folha A4 e e-reader, zoom de 75% a 200%. Clicar na prévia leva à linha do HTML. Em documentos grandes, carrega uma parte e oferece o documento completo.
+- **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). Ferramentas ▸ Limpar diagramas temporários apaga os arquivos em cache.
+- As preferências (tema, comentários, diagramas, dados do livro, capa, motor, prévia, arquivos recentes, tamanho e posição da janela, modo de cor) ficam em `.pgn_to_html_settings.json`, na pasta de configuração do usuário.
 
 ## Testes
 
