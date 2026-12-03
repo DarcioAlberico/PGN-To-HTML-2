@@ -772,6 +772,56 @@ def diagram_label(fen, caption=None, move=None):
     return label
 
 
+PIECE_NAMES = (  # ordem da descricao (UI-RF-24): rei, dama, torres, bispos, cavalos, peoes
+    (chess.KING, "rei", "reis"),
+    (chess.QUEEN, "dama", "damas"),
+    (chess.ROOK, "torre", "torres"),
+    (chess.BISHOP, "bispo", "bispos"),
+    (chess.KNIGHT, "cavalo", "cavalos"),
+    (chess.PAWN, "peão", "peões"),
+)
+
+
+def _join_pt(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " e " + items[-1]
+
+
+def position_text(fen):
+    """As pecas da posicao em texto, por cor (R2-12): "Brancas: rei e1; peao e2. Pretas: rei e5."
+
+    Casas em minusculas, por coluna e depois por fileira. E a descricao longa do diagrama: o
+    "Posicao em texto" do HTML e o fim do descr do DOCX."""
+    try:
+        board = chess.Board(fen)
+    except ValueError:
+        return ""
+    sides = []
+    for color, side in ((chess.WHITE, "Brancas"), (chess.BLACK, "Pretas")):
+        groups = []
+        for piece_type, singular, plural in PIECE_NAMES:
+            squares = sorted(board.pieces(piece_type, color), key=lambda sq: (chess.square_file(sq), chess.square_rank(sq)))
+            if squares:
+                name = singular if len(squares) == 1 else plural
+                groups.append(f"{name} {_join_pt([chess.square_name(square) for square in squares])}")
+        sides.append(f"{side}: {'; '.join(groups)}." if groups else f"{side}: nenhuma peça.")
+    return " ".join(sides)
+
+
+def diagram_long_label(fen, caption=None, move=None):
+    """Texto alternativo curto seguido das pecas (descr do DOCX, UI-RF-24)."""
+    text = position_text(fen)
+    label = diagram_label(fen, caption, move)
+    return f"{label} {text}" if text else label
+
+
+def _position_details_html(fen):
+    text = position_text(fen)
+    if not text:
+        return ""
+    return (f'<details class="diagram-text"><summary>Posição em texto</summary>'
+            f"<p>{html.escape(text)}</p></details>")
+
+
 def render_diagram_html(
     fen,
     output_dir="Diagrams",
@@ -786,7 +836,8 @@ def render_diagram_html(
 ):
     normalized_style = normalize_diagram_style(style)
     # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
-    caption_html = f'<p class="diagram-caption">{html.escape(caption)}</p>' if caption else ""
+    caption_html = f'<figcaption class="diagram-caption">{html.escape(caption)}</figcaption>' if caption else ""
+    caption_html += _position_details_html(fen)
     label = html.escape(diagram_label(fen, caption, move))
     fen_attr = html.escape(fen)
 
@@ -804,8 +855,8 @@ def render_diagram_html(
         return {
             "style": normalized_style,
             "html": (
-                f'<div class="diagram"><img src="{html.escape(rel_path)}" '
-                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</div>'
+                f'<figure class="diagram"><img src="{html.escape(rel_path)}" '
+                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</figure>'
             ),
             "asset": {
                 "fen": fen,
@@ -822,11 +873,11 @@ def render_diagram_html(
     return {
         "style": normalized_style,
         "html": (
-            '<div class="diagram diagram--merida">'
+            '<figure class="diagram diagram--merida">'
             f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" data-fen="{fen_attr}" '
             f'style="font-family: &quot;{font_family}&quot;, monospace;" '
             f'data-font-family="{font_family}" data-font-file="{font_file}">{diagram_text}</pre>'
-            f"{caption_html}</div>"
+            f"{caption_html}</figure>"
         ),
         "asset": None,
     }

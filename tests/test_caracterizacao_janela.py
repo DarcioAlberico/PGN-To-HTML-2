@@ -946,9 +946,10 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(after[:offset], before[:offset])
         self.assertEqual(after[-(len(before) - offset):], before[offset:])
         snippet = after[offset:len(after) - (len(before) - offset)]
-        self.assertTrue(snippet.startswith('\n\n<div class="diagram"><img src="Diagrams/diagram_'))
-        # G5 (5.6): sem o FEN no alt; o FEN vai em data-fen.
-        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"></div>', snippet)
+        self.assertTrue(snippet.startswith('\n\n<figure class="diagram"><img src="Diagrams/diagram_'))
+        # G5 (5.6): sem o FEN no alt; o FEN vai em data-fen. G5 (5.7): figure com a posicao em texto.
+        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"><details class="diagram-text">',
+                      snippet)
         self.assertIn('class="lichess-btn"', snippet)
         self.assertIn(fen.replace(" ", "_"), snippet)
         self.assertTrue(snippet.endswith("\n"))
@@ -971,7 +972,7 @@ class DiagramAtCursorTests(WindowCase):
         w.gerar_diagrama_no_html()
         self.assertIsNone(w.conversion_result)
         self.assertEqual(w.status_lbl.text(), "Diagrama inserido no HTML.")
-        self.assertEqual(w.txt_html.toPlainText().count('<div class="diagram">'), 2)
+        self.assertEqual(w.txt_html.toPlainText().count('<figure class="diagram">'), 2)
 
     def test_diagram_uses_the_font_style_of_the_conversion(self):
         w = self.window
@@ -980,7 +981,8 @@ class DiagramAtCursorTests(WindowCase):
         assets = len(w.conversion_result.diagram_assets)
         self.put_cursor_at_end_of_line(self.line_of("3. d4 Bg4?!"))
         w.gerar_diagrama_no_html()
-        self.assertIn('<div class="diagram diagram--merida"><pre class="chess-merida-diagram"', w.txt_html.toPlainText())
+        self.assertIn('<figure class="diagram diagram--merida"><pre class="chess-merida-diagram"',
+                      w.txt_html.toPlainText())
         self.assertEqual(len(w.conversion_result.diagram_assets), assets)  # fonte: sem arquivo de imagem
 
     def test_diagram_needs_pgn_and_html(self):
@@ -1011,7 +1013,7 @@ class DiagramAtCursorTests(WindowCase):
         self.assertEqual(w.txt_html.textCursor().selectedText(), line_text)
         w.gerar_diagrama_no_html()
         after = w.txt_html.toPlainText()
-        self.assertIn(line_text + "\n\n<div class=\"diagram\">", after)
+        self.assertIn(line_text + "\n\n<figure class=\"diagram\">", after)
 
 
 # ======================================================================= 6

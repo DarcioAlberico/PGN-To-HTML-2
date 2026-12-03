@@ -205,7 +205,7 @@ class DocxWriter:
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
-            self._picture(figure.png_path, chess_diagrams.diagram_label(figure.fen, figure.caption, figure.move))
+            self._picture(figure.png_path, chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move))
         elif figure.text:
             self._font_diagram(figure.text)
         else:
