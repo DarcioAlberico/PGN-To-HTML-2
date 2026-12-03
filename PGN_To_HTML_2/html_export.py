@@ -7,11 +7,12 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import chess_diagrams, figurines, theme_presets
+    from . import chess_diagrams, css_vars, figurines, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
 except ImportError:
     import chess_diagrams
+    import css_vars
     import figurines
     import theme_presets
     from game_html import format_pgn_date
@@ -408,6 +409,7 @@ def normalize_css_preset(preset):
         "tabuleiro-verde": "green-board",
         "minimal": "minimal",
         "minimalista": "minimal",
+        "noturno": "night",
         "manuscript-flat-comments": "manuscript-flat-comments",
         "manuscrito-comentarios-limpos": "manuscript-flat-comments",
         "contrast-flat-comments": "contrast-flat-comments",
@@ -428,17 +430,58 @@ def normalize_css_preset(preset):
     return normalized
 
 
+NIGHT_THEME = "night"
+DARK_ADAPT_START = "/* pgn-to-html: modo escuro do leitor */"
+DARK_ADAPT_END = "/* fim do modo escuro do leitor */"
+_DARK_ADAPT_BLOCK = re.compile(re.escape(DARK_ADAPT_START) + r".*?" + re.escape(DARK_ADAPT_END) + r"\n?", re.S)
+
+
+def _night_css():
+    with open(_find_style_path(NIGHT_THEME + ".css"), "r", encoding="utf-8") as file_obj:
+        return file_obj.read().strip()
+
+
+def _light_print_css():
+    """Impressao do Noturno sempre clara (UI-RF-25): as variaveis do CSS base dentro de @media print."""
+    declarations = "".join(f"\n        {name}: {value};" for name, value in css_vars.root_variables(CSS).items())
+    return (
+        "@media print {\n    :root {" + declarations + "\n    }\n"
+        "    .toc a { color: #222; border-bottom-color: #777; }\n"
+        "    .toc .toc-meta, footer { color: #666; }\n"
+        "    .diagram img { box-shadow: 1px 1px 6px rgba(0,0,0,0.25); }\n}\n"
+    )
+
+
+def dark_adapt_css():
+    """Cores do Noturno so quando o leitor usa modo escuro, na tela (impressao fica clara)."""
+    return (f"{DARK_ADAPT_START}\n@media screen and (prefers-color-scheme: dark) {{\n"
+            f"{_night_css()}\n}}\n{DARK_ADAPT_END}\n")
+
+
+def strip_dark_adapt(css_text):
+    """Tira o bloco do modo escuro do leitor (o EPUB recebe as variaveis resolvidas, so as claras)."""
+    return _DARK_ADAPT_BLOCK.sub("", css_text or "")
+
+
 def build_css(
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
     font_href=None,
     preset="classic",
+    dark_adapt=False,
 ):
+    """CSS do livro: base, tema e estilo de comentario. dark_adapt: o livro escurece quando
+    o leitor usa modo escuro (opcao "Adaptar ao modo escuro do leitor", UI-RF-25)."""
     normalized_style = chess_diagrams.normalize_diagram_style(diagram_style)
     merida_font_href = font_href or chess_diagrams.get_diagram_font_href(normalized_style)
     preset_css = _load_preset_override(preset)
+    theme = theme_presets.split_preset(normalize_css_preset(preset))[0]
     css_parts = [CSS]
     if preset_css:
         css_parts.append("\n/* Tema */\n" + preset_css + "\n")
+    if theme == NIGHT_THEME:
+        css_parts.append(_light_print_css())
+    elif dark_adapt:
+        css_parts.append(dark_adapt_css())
     css_parts.append(chess_diagrams.get_additional_css(
         normalized_style,
         font_href=merida_font_href,
@@ -450,8 +493,9 @@ def load_css_preset(
     preset,
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
     font_href=None,
+    dark_adapt=False,
 ):
-    return build_css(diagram_style=diagram_style, font_href=font_href, preset=preset)
+    return build_css(diagram_style=diagram_style, font_href=font_href, preset=preset, dark_adapt=dark_adapt)
 
 
 def ensure_diagram_font_css(css_text, diagram_style):

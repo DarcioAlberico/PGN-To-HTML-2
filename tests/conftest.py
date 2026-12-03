@@ -112,6 +112,9 @@ def reset_window(window):
         combo.setCurrentIndex(index)
         combo.blockSignals(False)
     window.auto_viewer_checkbox.setChecked(True)
+    window.dark_adapt_checkbox.blockSignals(True)  # 5.9: a opcao nao vaza de um teste para o outro
+    window.dark_adapt_checkbox.setChecked(False)
+    window.dark_adapt_checkbox.blockSignals(False)
     window.html_view.setZoomFactor(1.0)
     window._css_preset_index = 0
     window.comments_combo.blockSignals(True)

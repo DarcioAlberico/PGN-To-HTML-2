@@ -7,7 +7,7 @@ import re
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QInputDialog, QMessageBox, QPlainTextEdit
 
 try:
     from .. import preview_html
@@ -24,7 +24,36 @@ class EditingMixin:
         return self.backend.load_css_preset(
             self.get_selected_css_preset(),
             diagram_style=self.get_selected_diagram_style(),
+            dark_adapt=self.dark_adapt_checkbox.isChecked() if hasattr(self, "dark_adapt_checkbox") else False,
         )
+
+    def _add_dark_adapt_row(self, form):
+        """Opcao do livro "Adaptar ao modo escuro do leitor" (5.9, UI-RF-25), abaixo dos comentarios.
+
+        Sem mnemonico: as letras do rotulo ja estao no painel ou nos menus (Alt+E e o Editar)."""
+        self.dark_adapt_checkbox = QCheckBox("Adaptar ao modo escuro do leitor")
+        self.dark_adapt_checkbox.setToolTip(
+            "O livro acompanha o modo escuro do leitor de e-book ou do navegador; não muda a janela")
+        self.dark_adapt_checkbox.toggled.connect(self.on_dark_adapt_toggled)
+        form.addRow(self.dark_adapt_checkbox)  # as duas colunas: na de campos a janela passava de 1024 px
+
+    def on_dark_adapt_toggled(self, checked):
+        """Refaz o CSS do tema com ou sem o bloco escuro, perguntando se o CSS foi editado (1.4)."""
+        if not hasattr(self, "txt_css"):
+            return
+        if self.css_edited() and not self.ask(
+            "Refazer o CSS e descartar o CSS editado?",
+            "O CSS foi editado à mão. Adaptar ao modo escuro do leitor substitui o CSS pelo do tema escolhido.",
+            "Refazer o CSS",
+            "Manter meu CSS",
+        ):
+            self.dark_adapt_checkbox.blockSignals(True)
+            self.dark_adapt_checkbox.setChecked(not checked)
+            self.dark_adapt_checkbox.blockSignals(False)
+            return
+        self.set_css_text(self.build_selected_preset_css())
+        self.apply_css_changes()
+        self.save_user_settings()
 
     def get_current_css_text(self):
         css_text = self.txt_css.toPlainText()

@@ -54,6 +54,7 @@ FIELDS = {
     "cover": (None, lambda value: value is None or isinstance(value, dict)),
     "theme": ("classic", _one_of(*_keys(theme_presets.THEMES))),
     "comments": ("boxed", _one_of(*_keys(theme_presets.COMMENT_STYLES))),
+    "book_dark_adapt": (False, _is_bool),  # "Adaptar ao modo escuro do leitor" (5.9)
     "diagram_style": ("classic", lambda value: _is_str(value) and bool(value)),
     "content": ("book", _one_of("book", "exercises", "both")),
     "preview_mode": ("normal", _one_of("normal", "a4", "ereader")),

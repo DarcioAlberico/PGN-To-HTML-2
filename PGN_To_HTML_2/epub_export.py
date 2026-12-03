@@ -5,13 +5,13 @@ import os
 
 try:
     from . import chess_diagrams, css_vars
-    from .html_export import build_css, finalize_css, title_page_html
+    from .html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
 except ImportError:
     import chess_diagrams
     import css_vars
-    from html_export import build_css, finalize_css, title_page_html
+    from html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from models import BookInfo
     from reproducible import FIXED_DATETIME, freeze_zip_timestamps
 
@@ -52,7 +52,8 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
 
     info = info or BookInfo()
     # Leitores de EPUB nem sempre entendem var(): o CSS vai com as variaveis resolvidas (UI-RF-22).
-    final_css = css_vars.resolve(finalize_css(css_text, diagram_style))
+    # O bloco do modo escuro do leitor sai: resolvido, ele poria texto claro sobre o fundo claro.
+    final_css = css_vars.resolve(strip_dark_adapt(finalize_css(css_text, diagram_style)))
     book = epub.EpubBook()
     book.set_identifier(content_identifier(info.title, final_css, conversion_result.blocks))
     book.set_title(info.title)

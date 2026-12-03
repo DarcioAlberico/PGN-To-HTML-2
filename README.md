@@ -157,7 +157,9 @@ O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, ma
 
 ## Temas CSS
 
-A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde e Minimalista amplo) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 30 combinações. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
+A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo e **Noturno**) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 33 combinações.
+
+**Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
 
 O CSS do livro é feito sobre variáveis `--book-*` declaradas em `:root` (fundo, texto, filetes, comentários, variantes, exercícios, avisos, fontes, largura e espaçamentos). Um tema só redefine as que muda, por exemplo `:root { --book-bg: #ffffff; --book-ink: #1f2933; }`. O EPUB recebe o CSS com as variáveis já resolvidas, porque nem todo leitor de e-book as entende. CSS salvo antes continua funcionando.
 

@@ -359,6 +359,7 @@ class LayoutMixin:
             self.comments_combo.addItem(label_text, style_value)
         self.comments_combo.currentIndexChanged.connect(self.on_comments_changed)
         form.addRow("E&stilo dos comentários", self.comments_combo)
+        self._add_dark_adapt_row(form)
         self.diagram_style_combo = QComboBox()
         for label_text, style_value in self.diagram_style_options.items():
             self.diagram_style_combo.addItem(label_text, style_value)
