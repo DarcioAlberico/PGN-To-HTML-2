@@ -153,16 +153,21 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(options["Revista enxadrista"], "magazine")
         self.assertIn("#c03d2e", magazine_css)
 
-        plain_css = html_export.load_css_preset("modern-plain")
-        self.assertIn("Segoe UI", plain_css)
-        self.assertRegex(plain_css, r"p\.comment,\s*p\.variant\s*\{[^}]*background:\s*transparent")
-        self.assertRegex(plain_css, r"p\.comment,\s*p\.variant\s*\{[^}]*border-left:\s*none")
+        # Desde o G5 (5.8) o estilo de comentario e dado por variaveis: confere-se o CSS resolvido.
+        import css_vars
 
-        flat_css = html_export.load_css_preset("magazine-flat-comments")
+        plain_css = css_vars.resolve(html_export.load_css_preset("modern-plain"))
+        self.assertIn("Segoe UI", plain_css)
+        for selector in ("comment", "variant"):
+            self.assertRegex(plain_css, rf"p\.{selector}\s*\{{[^}}]*background:\s*transparent")
+            self.assertRegex(plain_css, rf"p\.{selector}\s*\{{[^}}]*border-left:\s*0 solid")
+
+        flat_css = css_vars.resolve(html_export.load_css_preset("magazine-flat-comments"))
         self.assertIn("#c03d2e", flat_css)
-        self.assertRegex(flat_css, r"p\.comment,\s*p\.variant\s*\{[^}]*margin:\s*0")
-        self.assertRegex(flat_css, r"p\.comment,\s*p\.variant\s*\{[^}]*padding:\s*0")
-        self.assertRegex(flat_css, r"p\.comment,\s*p\.variant\s*\{[^}]*border-left:\s*none")
+        for selector in ("comment", "variant"):
+            self.assertRegex(flat_css, rf"p\.{selector}\s*\{{[^}}]*margin:\s*0 0 0 0;")
+            self.assertRegex(flat_css, rf"p\.{selector}\s*\{{[^}}]*padding:\s*0;")
+            self.assertRegex(flat_css, rf"p\.{selector}\s*\{{[^}}]*border-left:\s*0 solid")
 
     def test_css_preset_keeps_merida_font_face(self):
         import html_export

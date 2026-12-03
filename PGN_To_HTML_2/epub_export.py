@@ -4,12 +4,13 @@ import hashlib
 import os
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, css_vars
     from .html_export import build_css, finalize_css, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
 except ImportError:
     import chess_diagrams
+    import css_vars
     from html_export import build_css, finalize_css, title_page_html
     from models import BookInfo
     from reproducible import FIXED_DATETIME, freeze_zip_timestamps
@@ -50,7 +51,8 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
         css_text = build_css(diagram_style=diagram_style)
 
     info = info or BookInfo()
-    final_css = finalize_css(css_text, diagram_style)
+    # Leitores de EPUB nem sempre entendem var(): o CSS vai com as variaveis resolvidas (UI-RF-22).
+    final_css = css_vars.resolve(finalize_css(css_text, diagram_style))
     book = epub.EpubBook()
     book.set_identifier(content_identifier(info.title, final_css, conversion_result.blocks))
     book.set_title(info.title)

@@ -1,31 +1,23 @@
-body {
-    max-width: 780px;
-    background: #ffffff;
-    color: #202020;
-    font-family: "Segoe UI", Arial, sans-serif;
-    font-size: 106.25%;
-    line-height: 1.8;
+:root {
+    --book-measure: 780px;
+    --book-bg: #ffffff;
+    --book-ink: #202020;
+    --book-font-body: "Segoe UI", Arial, sans-serif;
+    --book-size: 106.25%;
+    --book-leading: 1.8;
+    --book-rule: #d0d0d0;
+    --book-rule-width: 1px;
+    --book-comment-bg: transparent;
+    --book-comment-border-width: 0;
+    --book-comment-pad: 12px 18px 12px 0;
+    --book-comment-indent: 0;
+    --book-comment-style: normal;
+    --book-variant-bg: transparent;
+    --book-variant-border: #d0d0d0;
+    --book-variant-border-width: 2px;
 }
 
 .headers {
-    border-bottom: 1px solid #d0d0d0;
     font-variant: normal;
     letter-spacing: 0;
-}
-
-p.mainline {
-    font-weight: bold;
-}
-
-p.comment {
-    background: transparent;
-    border-left: none;
-    padding-left: 0;
-    margin-left: 0;
-    font-style: normal;
-}
-
-p.variant {
-    background: transparent;
-    border-left: 2px solid #d0d0d0;
 }

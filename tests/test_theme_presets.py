@@ -7,6 +7,7 @@ combinacoes que nao existiam passam a carregar tambem.
 """
 import unittest
 
+import css_vars
 import html_export
 import theme_presets
 
@@ -45,7 +46,7 @@ class ThemePresetTests(unittest.TestCase):
             for comments, _ in theme_presets.COMMENT_STYLES:
                 key = theme_presets.join_preset(theme, comments)
                 with self.subTest(key=key):
-                    css = html_export.load_css_preset(key)
+                    css = css_vars.resolve(html_export.load_css_preset(key))  # 5.8: comentarios em variaveis
                     self.assertIn("p.mainline", css)
                     if comments == "flat":
                         self.assertIn("padding: 0;", css)
@@ -53,7 +54,7 @@ class ThemePresetTests(unittest.TestCase):
                         self.assertIn("background: transparent;", css)
 
     def test_combinacao_nova_e_a_soma_dos_dois_arquivos(self):
-        css = html_export.load_css_preset("classic-flat-comments")
+        css = css_vars.resolve(html_export.load_css_preset("classic-flat-comments"))
         self.assertIn("padding: 0;", css)
         self.assertEqual(theme_presets.preset_files("classic", "flat"), ("comments-flat.css",))
 

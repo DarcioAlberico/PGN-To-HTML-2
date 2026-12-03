@@ -1,5 +1,7 @@
-p.comment,
-p.variant {
-    background: transparent;
-    border-left: none;
+/* Comentarios e variantes com recuo, sem fundo nem filete (UI-RF-22). */
+:root {
+    --book-comment-bg: transparent;
+    --book-comment-border-width: 0;
+    --book-variant-bg: transparent;
+    --book-variant-border-width: 0;
 }
