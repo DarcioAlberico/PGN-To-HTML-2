@@ -169,6 +169,31 @@ class SvgTests(unittest.TestCase):
         embedded = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1])))
         self.assertEqual(embedded.size, (cover.WIDTH, cover.HEIGHT))
 
+    def test_focus_point_chooses_the_part_of_the_photo_that_stays(self):
+        import base64
+
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "metades.png")
+            photo = Image.new("RGB", (1600, 600), (220, 30, 30))
+            photo.paste((30, 30, 220), (800, 0, 1600, 600))  # esquerda vermelha, direita azul
+            photo.save(path)
+            template = next(t for t in cover.list_templates() if t.layout.id == "foto-cheia")
+            colors = {}
+            for focus_x in (0.0, 0.5, 1.0):
+                _svg, root = self.render(template.id, image_path=path, focus_x=focus_x)
+                uri = next(node for node in root.iter(SVG_NS + "image")).get("{http://www.w3.org/1999/xlink}href")
+                embedded = Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))).convert("RGB")
+                colors[focus_x] = embedded.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+        self.assertGreater(colors[0.0][0], 200)  # so a metade vermelha
+        self.assertGreater(colors[1.0][2], 200)  # so a metade azul
+        self.assertTrue(abs(colors[0.5][0] - colors[0.5][2]) < 40)  # centro: metade de cada
+
+    def test_focus_point_is_read_back_clamped(self):
+        settings = cover.CoverSettings.from_dict({"focus_x": 1.7, "focus_y": "x"})
+        self.assertEqual((settings.focus_x, settings.focus_y), (1.0, 0.5))
+
     def test_missing_image_falls_back_to_the_sample_background(self):
         template = next(t for t in cover.list_templates() if t.layout.id == "foto-cheia")
         _svg, root = self.render(template.id, image_path="nao-existe.png")
@@ -663,6 +688,20 @@ class CoverEditorTests(unittest.TestCase):
         dialog.remove_image()
         self.assertEqual(dialog.settings.image_path, "")
 
+    def test_focus_sliders_follow_the_image(self):
+        dialog = self.dialog()
+        sliders = dialog.focus_sliders
+        self.assertFalse(sliders["focus_x"].isEnabled())  # sem imagem nao ha o que enquadrar
+        dialog.set_image(make_image(os.path.join(self.folder, "foto.png")))
+        self.assertTrue(sliders["focus_x"].isEnabled())
+        sliders["focus_x"].setValue(20)
+        sliders["focus_y"].setValue(90)
+        self.assertEqual((dialog.settings.focus_x, dialog.settings.focus_y), (0.2, 0.9))
+        dialog.reset_adjustments()  # o enquadramento e da foto, nao do modelo
+        self.assertEqual((sliders["focus_x"].value(), dialog.settings.focus_y), (20, 0.9))
+        dialog.set_image(make_image(os.path.join(self.folder, "outra.png"), size=(600, 900)))
+        self.assertEqual((dialog.settings.focus_x, dialog.settings.focus_y), (0.5, 0.5))
+
     def test_invalid_image_is_refused_with_a_message(self):
         dialog = self.dialog()
         fake = os.path.join(self.folder, "capa.png")
@@ -851,6 +890,10 @@ class CoverEditorTests(unittest.TestCase):
         minimum = dialog.minimumSizeHint()
         self.assertLessEqual(dialog.width(), max(round(available.width() * 0.95), minimum.width()))
         self.assertLessEqual(dialog.height(), max(round(available.height() * 0.95), minimum.height()))
+        # Cada controle novo aumenta o minimo: ele precisa continuar cabendo no notebook de referencia.
+        room_w, room_h = fit((1320, 800), (1093, 650), (0, 0))
+        self.assertLessEqual(minimum.width(), room_w)
+        self.assertLessEqual(minimum.height(), room_h)
 
     def test_thumbnail_cache_keeps_only_the_most_recent(self):
         # Percorrer a galeria inteira guardava as 2.170 miniaturas (318 KB cada): o processo ia a 761 MB.
