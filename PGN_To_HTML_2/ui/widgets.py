@@ -3,7 +3,7 @@
 e folha de estilo. Sem a logica do App (Interface Grafica 2.7)."""
 import re
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import QDockWidget, QMainWindow, QPlainTextEdit
 from PySide6.QtWebEngineCore import QWebEnginePage
@@ -127,9 +127,19 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
         "css_value": "code.value",
     }
 
+    # Realce em lotes (UI-RNF-03): realcar 300 partidas de uma vez travava a janela ~140 ms.
+    PROGRESSIVE_MIN_BLOCKS = 600  # documento menor: realca na hora
+    CHUNK_BLOCKS = 300  # linhas por volta do laco de eventos (~10 ms)
+
     def __init__(self, document, scheme=None):
         super().__init__(document)
         self.formats = {}
+        self.progressive = False  # True enquanto o realce em lotes nao chegou ao fim
+        self._limit = None  # linhas a partir desta ainda esperam o lote delas (None: realca tudo)
+        self._last_done = -1
+        self._timer = QTimer(self)
+        self._timer.setInterval(0)
+        self._timer.timeout.connect(self._step)
         self.set_scheme(scheme or ui_theme.LIGHT, rehighlight=False)
         # Strings cruas com barra simples: antes havia barra dupla ([\\w:-] em r"..."), e o
         # padrao casava "barra invertida ou w", nao "letra": so o 1o caractere da tag e nenhum atributo.
@@ -141,10 +151,45 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
         self.css_property_pattern = re.compile(r"([A-Za-z-]+)\s*:\s*([^;}{]+)")
 
     def set_scheme(self, scheme, rehighlight=True):
-        """Cores do realce no modo de cor atual (4.2); refaz o documento inteiro."""
+        """Cores do realce no modo de cor atual (4.2); refaz o documento inteiro, em lotes se grande."""
         self.formats = {part: self._make_format(scheme[token]) for part, token in self.TOKENS.items()}
         if rehighlight:
-            self.rehighlight()
+            self.begin_progressive()
+            self.continue_progressive()
+
+    def begin_progressive(self):
+        """Antes de trocar o texto: cada linha espera o lote dela (highlightBlock sai na hora)."""
+        self._timer.stop()
+        self._limit, self._last_done = 0, -1
+
+    def continue_progressive(self):
+        """Depois de trocar o texto: realca em lotes a cada volta do laco; documento pequeno, na hora."""
+        document = self.document()
+        if document is None or document.blockCount() < self.PROGRESSIVE_MIN_BLOCKS:
+            self._limit, self.progressive = None, False
+            self._timer.stop()
+            if document is not None:
+                self.rehighlight()
+            return
+        self.progressive = True
+        self._timer.start()
+
+    def _step(self):
+        document = self.document()
+        if document is None or self._limit is None:
+            self._timer.stop()
+            self._limit, self.progressive = None, False
+            return
+        number = self._limit
+        end = min(number + self.CHUNK_BLOCKS, document.blockCount())
+        self._limit = end
+        while number < end:
+            self.rehighlightBlock(document.findBlockByNumber(number))
+            # Com <style>, realcar uma linha faz o Qt refazer as seguintes: nao repetir o trabalho.
+            number = max(number + 1, self._last_done + 1)
+        if end >= document.blockCount():
+            self._timer.stop()
+            self._limit, self.progressive = None, False
 
     def _make_format(self, color):
         fmt = QTextCharFormat()
@@ -152,6 +197,10 @@ class HtmlEditorHighlighter(QSyntaxHighlighter):
         return fmt
 
     def highlightBlock(self, text):
+        number = self.currentBlock().blockNumber()
+        if self._limit is not None and number >= self._limit:
+            return  # o lote desta linha ainda nao chegou
+        self._last_done = number
         for match in self.comment_pattern.finditer(text):
             self.setFormat(match.start(), match.end() - match.start(), self.formats["comment"])
 

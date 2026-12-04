@@ -179,11 +179,13 @@ class EditingMixin:
         self._set_highlighting(len(formatted_html or "") <= widgets.HIGHLIGHT_MAX_CHARS)
 
         self.suspend_html_modified = True
+        self.html_highlighter.begin_progressive()  # o texto entra na hora; o realce vem em lotes (UI-RNF-03)
         try:
             self.txt_html.setPlainText(formatted_html or "")
             self.txt_html.document().setModified(False)
         finally:
             self.suspend_html_modified = False
+            self.html_highlighter.continue_progressive()
 
         self.html_viewer_dirty = True
         if not formatted_html.strip():
