@@ -619,6 +619,21 @@ class CoverEditorTests(unittest.TestCase):
         self.assertLessEqual(dialog.width(), max(round(available.width() * 0.95), minimum.width()))
         self.assertLessEqual(dialog.height(), max(round(available.height() * 0.95), minimum.height()))
 
+    def test_thumbnail_cache_keeps_only_the_most_recent(self):
+        # Percorrer a galeria inteira guardava as 2.170 miniaturas (318 KB cada): o processo ia a 761 MB.
+        dialog = self.dialog(BookInfo(title="Finais", author="Ana"))
+        templates = cover.list_templates()[: cover_dialog.THUMB_CACHE_SIZE + 50]
+        for template in templates:
+            dialog.thumbnail(template)
+        self.assertEqual(len(dialog._thumbs), cover_dialog.THUMB_CACHE_SIZE)
+        recent = dialog.thumbnail(templates[-1])
+        self.assertIs(dialog.thumbnail(templates[-1]), recent)  # a mais recente continua guardada
+        oldest_kept = templates[50]
+        dialog.thumbnail(oldest_kept)  # usada de novo: passa a ser a mais recente
+        dialog.thumbnail(cover.list_templates()[-1])
+        self.assertIn((oldest_kept.id, dialog._thumb_key()), dialog._thumbs)
+        self.assertNotIn((templates[51].id, dialog._thumb_key()), dialog._thumbs)
+
     def test_existing_cover_can_be_removed(self):
         dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
                              cover.CoverSettings(template_id=cover.default_template_id()))

@@ -13,6 +13,7 @@ autor digitados, e guardadas ate o texto ou a imagem mudarem.
 import hashlib
 import os
 import shutil
+from collections import OrderedDict
 from dataclasses import replace
 
 from PySide6.QtCore import QAbstractListModel, QSize, Qt, QTimer
@@ -109,6 +110,9 @@ class TemplateModel(QAbstractListModel):
         return -1
 
 
+# Miniaturas guardadas (as mais recentes). Cada uma tem ~318 KB; sem limite, percorrer a
+# galeria inteira (2.170 modelos) levava o processo de 72 MB a 761 MB.
+THUMB_CACHE_SIZE = 200
 PREFERRED_SIZE = (1320, 800)
 SCREEN_SHARE = 0.95  # deixa a borda da tela e a barra de tarefas a vista
 
@@ -164,7 +168,7 @@ class CoverEditorDialog(QDialog):
         self.accepted_info = None
         self.accepted_settings = None
         self.removed = False
-        self._thumbs = {}
+        self._thumbs = OrderedDict()  # (modelo, textos) -> QIcon, da menos para a mais recente
         self._installed_fonts = {name.lower() for name in QFontDatabase.families()}
 
         self.preview_timer = QTimer(self, singleShot=True, interval=80, timeout=self.update_preview)
@@ -462,7 +466,9 @@ class CoverEditorDialog(QDialog):
     def thumbnail(self, template):
         key = (template.id, self._thumb_key())
         icon = self._thumbs.get(key)
-        if icon is None:
+        if icon is not None:
+            self._thumbs.move_to_end(key)
+        else:
             settings = cover.CoverSettings(template_id=template.id, image_path=self.settings.image_path)
             svg = cover.render_cover_svg(settings, self._sample_text())
             image = svg_to_image(svg, THUMB_W * 2)
@@ -471,6 +477,8 @@ class CoverEditorDialog(QDialog):
             icon = QIcon(pixmap)
             icon.addPixmap(pixmap, QIcon.Mode.Selected)  # sem o tom azul da selecao sobre a capa
             self._thumbs[key] = icon
+            while len(self._thumbs) > THUMB_CACHE_SIZE:
+                self._thumbs.popitem(last=False)
         return icon
 
     def _thumb_key(self):
@@ -478,7 +486,7 @@ class CoverEditorDialog(QDialog):
 
     def refresh_thumbnails(self):
         key = self._thumb_key()
-        self._thumbs = {k: v for k, v in self._thumbs.items() if k[1] == key}
+        self._thumbs = OrderedDict((k, v) for k, v in self._thumbs.items() if k[1] == key)
         self.model.refresh_thumbnails()
 
     def filtered_templates(self):
