@@ -1,0 +1,63 @@
+# Fontes de xadrez com licença conhecida: pesquisa
+
+Data: 2026-12-04. Pendência de [10-pendencias.md](10-pendencias.md): as fontes de diagrama (`ChessMerida.ttf`, `ChessLeipzig.ttf`, `ChessAdventurer.ttf`) não têm termos de redistribuição confirmados, e isso bloqueia distribuir o executável (D6, unidade 6.5 do roadmap da interface).
+
+## Resumo
+
+- **As fontes atuais continuam sem licença escrita.** Merida, Leipzig e Adventurer são de Armando Hernández Marroquín, e as fontes que achamos dizem só "freeware". Freeware quer dizer uso gratuito, não permissão para redistribuir. O projeto lichess classifica a Leipzig como não livre ("freeware"), e a Merida como GPLv2+ sem citar de onde tirou essa licença.
+- **Existe uma família com licença clara e o mesmo mapeamento:** as fontes de Sam Trenholme, no repositório [samboy/ChessGraphics](https://github.com/samboy/ChessGraphics) (Cuernavaca, Tepoztlan e Jiutepec). O `COPYING.md` dá **Unlicense ou BSD0, sem exigir atribuição**, com uso comercial e modificação permitidos.
+- **As três funcionam no programa sem mudar nada no mapeamento.** Têm todos os caracteres que o programa usa (peças, casas e moldura), e o navegador as desenha certo.
+- **A pesquisa achou um defeito nosso.** O desenho do diagrama em PNG (a reserva do DOCX, `render_merida_glyph`) estica cada glifo até a casa inteira. Os cantos da moldura saem enormes: na Merida, aparecem como uma moldura dupla torta; nas fontes novas, como quadrados pretos. A correção é escalar pelo em da fonte, e não por glifo (protótipo usado para a imagem abaixo).
+
+## Candidatas
+
+| Fonte | Autor | Licença (texto do arquivo) | De onde vêm as peças | Risco |
+|---|---|---|---|---|
+| **Chess Cuernavaca** | Sam Trenholme, 2022 | Unlicense ou BSD0 (`COPYING.md`); na fonte: "Piece shapes mostly based on public domain graphics at Wikimedia. Donated to the public domain 2022 by Sam Trenholme" | Peças do Wikimedia Commons em domínio público (lista no `Cuernavaca/README.md`); o cavalo vem da Tepoztlan | Baixo. O README diz que algumas peças derivam da fonte Skak, mas argumenta que a licença dela não se aplica (*Eltra Corp. v. Ringer*). Mesmo que se aplicasse, a Skak já é aceita no projeto (a `SkakNew.otf` é LPPL 1.2) |
+| **Chess Tepoztlan** | Sam Trenholme, 2022 | Unlicense ou BSD0; na fonte: "Donated to the public domain 2022 by Sam Trenholme" | Desenho próprio, solto, a partir de obras do século XIX com direitos expirados | O menor |
+| **Chess Jiutepec** | Sam Trenholme, 2022 | Unlicense ou BSD0; na fonte: "Piece shapes come from the public domain font Quivira" | Símbolos de xadrez da fonte Quivira, em domínio público | Baixo (a Quivira não foi conferida na fonte original) |
+
+O `COPYING.md` avisa que os termos podem não valer onde a lei protege o desenho de fontes. Ele então indica a licença da Skak para os glifos derivados dela. Isso só importa para a Cuernavaca.
+
+### Descartadas
+
+| Fonte | Por quê |
+|---|---|
+| Chess Merida Unicode (Michaël Peeters, 2007) | Derivada da Merida, também "freeware", e com outro mapeamento (Unicode e área de uso privado) |
+| Chess Alpha (Eric Bentzen) | "Free for personal non commercial use" (pela tabela do lichess) |
+| Fontes Bartel (CTAN) | GPL, mas em METAFONT, sem TrueType |
+| Peças SVG do lichess com MIT, Apache ou CC0 (staunton, chessnut, rhosgfx...) | São imagens, não fontes com o mapeamento Merida; virariam fonte só com trabalho de montagem |
+
+## Teste técnico
+
+Feito com o código do programa (`chess_diagrams.MERIDA_REQUIRED_FONT_CHARS`, `build_merida_diagram_text`):
+
+| Fonte | Faltam caracteres? | Glifos | Métricas verticais |
+|---|---|---|---|
+| Merida (atual) | Não | 97 | em 2048, de 0 a 2049 |
+| Cuernavaca | Não | 49 | em 1000, de −500 a 500 |
+| Tepoztlan | Não | 49 | em 1000, de −500 a 500 |
+| Jiutepec | Não | 49 | em 1000, de −500 a 500 |
+
+No navegador, com o mesmo CSS do livro (`line-height: 1em`), as três ficam na casa certa e a moldura é uma linha fina. A Merida tem moldura dupla.
+
+![Merida, Cuernavaca, Tepoztlan e Jiutepec na mesma posição](../imagens/fontes-de-xadrez.png)
+
+*A mesma posição nas quatro fontes, desenhada pelo em da fonte (a correção proposta para o PNG).*
+
+## O que a troca exigiria
+
+1. Trocar os três arquivos em `PGN_To_HTML_2/Fonts/` e decidir o par de cada estilo. A Cuernavaca é a mais parecida com a Merida.
+2. O programa já aceita as fontes novas: `_detect_font_encoding` as põe no ramo genérico "chess" (mapeamento Merida), e o estilo e o rótulo saem do nome do arquivo ("Fonte Cuernavaca"). O que depende do nome fixo `merida` precisa mudar: a fonte padrão (`MERIDA_FONT_FILENAME`), `--style merida` na linha de comando, as preferências gravadas e os testes. As preferências antigas precisam ser migradas para o estilo novo.
+3. Corrigir `render_merida_glyph` para escalar pelo em da fonte (necessário para as fontes novas; corrige também a Merida).
+4. Atualizar golden do HTML, EPUB e DOCX no estilo de fonte, o `THIRD_PARTY_NOTICES.md` (com o `COPYING.md` junto das fontes) e as capturas do README.
+5. Com isso, a D6 fica resolvida para os diagramas. Os figurinos dos lances já usam a `SkakNew.otf` (LPPL 1.2).
+
+## Fontes consultadas
+
+- [samboy/ChessGraphics](https://github.com/samboy/ChessGraphics) (`COPYING.md`, `README.md`, `Cuernavaca/README.md`, `Jiutepec/README.md`, lidos em 2026-12-04)
+- [samiam.org/schoolbook/fonts](https://samiam.org/schoolbook/fonts) e [samiam.org/blog/2022-04-17.html](https://samiam.org/blog/2022-04-17.html)
+- [COPYING.md do lila (lichess)](https://github.com/lichess-org/lila/blob/master/COPYING.md)
+- [Chess Merida Unicode](https://mip.noekeon.org/mwfentt/chess_merida_unicode.html)
+- [chess-merida-font no npm](https://npmjs.com/package/chess-merida-font) (MPL 2.0 só para o pacote, não para a fonte)
+- [Luc Devroye, fontes de Armando Hernández Marroquín](https://luc.devroye.org/fonts-27646.html)
