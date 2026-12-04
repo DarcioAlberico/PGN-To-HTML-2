@@ -89,23 +89,25 @@ class SettingsMixin:
 
     def open_cover_editor(self):
         try:
-            from ..cover_dialog import CoverEditorDialog
+            from ..cover_dialog import CoverEditorDialog, prune_image_store
         except ImportError:
-            from cover_dialog import CoverEditorDialog
+            from cover_dialog import CoverEditorDialog, prune_image_store
         info = BookInfo(title=self.book_title_edit.text().strip(), author=self.book_author_edit.text().strip(),
                         subtitle=self.book_subtitle, publisher=self.book_publisher)
-        dialog = CoverEditorDialog(self.window, info, self.cover_settings, self.last_dir,
-                                   os.path.join(get_user_config_dir(), "capas"),
+        image_store = os.path.join(get_user_config_dir(), "capas")
+        dialog = CoverEditorDialog(self.window, info, self.cover_settings, self.last_dir, image_store,
                                    gallery_state=self.user_settings.get("cover_gallery"))
         accepted = dialog.exec()
         # Filtros, busca e modelos usados valem para a proxima abertura, mesmo se o editor foi cancelado.
         self.user_settings["cover_gallery"] = dialog.gallery_state()
-        if not accepted:
+        if accepted:
+            self.apply_cover_choice(dialog.accepted_info, None if dialog.removed else dialog.accepted_settings)
+            self.last_dir = self.resolve_existing_dir(dialog.last_dir)
+        else:
             self.save_user_settings()
-            return False
-        self.apply_cover_choice(dialog.accepted_info, None if dialog.removed else dialog.accepted_settings)
-        self.last_dir = self.resolve_existing_dir(dialog.last_dir)
-        return True
+        # So a imagem da capa em uso fica guardada (as importadas e trocadas ou canceladas sao apagadas).
+        prune_image_store(image_store, [self.cover_settings.image_path if self.cover_settings else ""])
+        return bool(accepted)
 
     # ------------------------------------------------------------ G7
 
