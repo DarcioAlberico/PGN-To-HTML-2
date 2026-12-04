@@ -607,6 +607,18 @@ class CoverEditorTests(unittest.TestCase):
         big = self.preview_size(self.shown(1800, 1000))[1]
         self.assertGreater(big, small + 100)
 
+    def test_opening_size_respects_the_screen(self):
+        # Abria com 1320 x 800, maior que o notebook de referencia (1093 x 650 livres).
+        fit = cover_dialog.fit_dialog_size
+        self.assertEqual(fit((1320, 800), (1093, 650), (914, 604)), (1038, 618))
+        self.assertEqual(fit((1320, 800), (1920, 1040), (914, 604)), (1320, 800))
+        self.assertEqual(fit((1320, 800), (800, 600), (914, 604)), (914, 604))  # tela menor que o minimo
+        dialog = self.dialog()
+        available = dialog.screen().availableGeometry()
+        minimum = dialog.minimumSizeHint()
+        self.assertLessEqual(dialog.width(), max(round(available.width() * 0.95), minimum.width()))
+        self.assertLessEqual(dialog.height(), max(round(available.height() * 0.95), minimum.height()))
+
     def test_existing_cover_can_be_removed(self):
         dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
                              cover.CoverSettings(template_id=cover.default_template_id()))
