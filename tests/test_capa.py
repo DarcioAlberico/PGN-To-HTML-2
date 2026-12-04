@@ -691,6 +691,219 @@ class ExportCoverTests(unittest.TestCase):
         self.assertEqual(outputs[0], outputs[1])
 
 
+class IsbnTests(unittest.TestCase):
+    """ISBN e codigo de barras da contracapa (cover_spread, puro)."""
+
+    def test_isbn_forms(self):
+        import cover_spread
+
+        normalize = cover_spread.normalize_isbn
+        self.assertEqual(normalize("978-0-306-40615-7"), ("9780306406157", ""))
+        self.assertEqual(normalize("ISBN: 0-306-40615-2"), ("9780306406157", ""))  # ISBN-10 vira 13
+        self.assertEqual(normalize("0-8044-2957-x")[0], "9780804429573")  # digito X
+        self.assertEqual(normalize("  "), ("", ""))
+        for wrong, message in (("978-0-306-40615-8", "verificador"), ("977-0-306-40615-7", "978 ou 979"),
+                               ("12345", "13 dígitos"), ("0-306-40615-3", "verificador")):
+            self.assertIn(message, normalize(wrong)[1], wrong)
+
+    def test_ean13_bars_decode_back_to_the_digits(self):
+        import cover_spread
+
+        modules = cover_spread.ean13_modules("9780306406157")
+        self.assertEqual(len(modules), 95)
+        self.assertEqual((modules[:3], modules[45:50], modules[-3:]), ("101", "01010", "101"))
+        left = [modules[3 + 7 * i: 10 + 7 * i] for i in range(6)]
+        right = [modules[50 + 7 * i: 57 + 7 * i] for i in range(6)]
+        digits, parity = [], ""
+        for code in left:
+            kind = "L" if code in cover_spread._L else "G"
+            parity += kind
+            digits.append((cover_spread._L if kind == "L" else cover_spread._G).index(code))
+        digits += [cover_spread._R.index(code) for code in right]
+        first = cover_spread._PARITY.index(parity)
+        self.assertEqual(str(first) + "".join(map(str, digits)), "9780306406157")
+
+    def test_label_keeps_the_hyphens_typed(self):
+        import cover_spread
+
+        self.assertEqual(cover_spread.isbn_label("978-0-306-40615-7", "9780306406157"), "ISBN 978-0-306-40615-7")
+        self.assertEqual(cover_spread.isbn_label("0-306-40615-2", "9780306406157"), "ISBN 9780306406157")
+
+
+@unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+class SpreadTests(unittest.TestCase):
+    """Capa completa para grafica: contracapa, lombada e capa com sangria."""
+
+    def settings(self, layout="classico", **values):
+        template = next(t for t in cover.list_templates() if t.layout.id == layout)
+        return cover.CoverSettings(template_id=template.id, **values)
+
+    def test_size_follows_pages_and_paper(self):
+        import cover_spread
+
+        self.assertEqual(cover_spread.spine_width_mm(120, "offset75"), 6.0)
+        self.assertEqual(cover_spread.spine_width_mm(120, "polen80"), 7.2)
+        spread = cover_raster.build_spread(self.settings(pages=120), TEXT)
+        self.assertEqual((spread.spine_mm, spread.trim_mm), (6.0, (426.0, 297.0)))
+        for size, trim in ((spread.width_mm, 426.0), (spread.height_mm, 297.0)):
+            self.assertGreaterEqual(size, trim + 6)
+            self.assertLess(size, trim + 6 + 25.4 / 72)  # arredonda so para o ponto inteiro seguinte
+            self.assertAlmostEqual(size / (25.4 / 72), round(size / (25.4 / 72)), places=6)
+        fixed = cover_raster.build_spread(self.settings(pages=120, spine_mm=9.5), TEXT)
+        self.assertEqual(fixed.trim_mm, (429.5, 297.0))  # a lombada informada vale mais que a estimativa
+
+    def test_spine_sits_between_back_and_front(self):
+        import cover_spread
+
+        spread = cover_raster.build_spread(self.settings(pages=200), TEXT)  # 10 mm
+        unit = cover_spread.UNITS_PER_MM
+        x = (3 + 210) * unit
+        self.assertIn(f'<rect x="{x:.1f}" y="0" width="{10 * unit:.1f}"', spread.svg)
+        self.assertIn(f'translate({x + 10 * unit:.1f},0) scale(', spread.svg)  # frente encostada na lombada
+        self.assertIn("rotate(90)", spread.svg)  # titulo na lombada
+        thin = cover_raster.build_spread(self.settings(pages=60), TEXT)  # 3 mm
+        self.assertNotIn("rotate(90)", thin.svg)
+
+    def test_back_cover_has_synopsis_barcode_and_publisher(self):
+        spread = cover_raster.build_spread(
+            self.settings(back_text="Primeiro parágrafo.\n\nSegundo parágrafo.", isbn="978-0-306-40615-7"), TEXT)
+        self.assertIn(">Primeiro parágrafo.</text>", spread.svg)
+        self.assertIn(">Segundo parágrafo.</text>", spread.svg)
+        self.assertIn(">ISBN 978-0-306-40615-7</text>", spread.svg)
+        self.assertIn(">EDITORA XEQUE</text>", spread.svg)
+        self.assertFalse(spread.overflow)
+        no_isbn = cover_raster.build_spread(self.settings(isbn="978-0-306-40615-8"), TEXT)  # invalido: sem codigo
+        self.assertNotIn("ISBN", no_isbn.svg.split("<title>")[1].split("</title>")[1])
+
+    def test_long_synopsis_is_cut_and_reported(self):
+        spread = cover_raster.build_spread(self.settings(back_text="Muito texto na contracapa. " * 400), TEXT)
+        self.assertTrue(spread.overflow)
+        self.assertIn("…</text>", spread.svg)
+
+    def test_back_color_follows_the_front(self):
+        import cover_spread
+
+        for layout, expected in (("cartaz", "accent"), ("classico", "bg")):
+            settings = self.settings(layout)
+            dominant = cover_raster.dominant_color(cover.render_cover_svg(settings, TEXT))
+            self.assertEqual(cover_spread.back_choice(settings, dominant), expected, layout)
+        self.assertEqual(cover_spread.back_choice(self.settings("cartaz", back_color="bg"), "#000000"), "bg")
+        cartaz = cover_raster.build_spread(self.settings("cartaz"), TEXT)
+        palette = cover.get_template(self.settings("cartaz").template_id).palette
+        self.assertTrue(cartaz.svg.split("<rect", 1)[1].startswith(f' x="0" y="0" width="1217.1" height="{cartaz.height_mm * cover_spread.UNITS_PER_MM:.1f}" fill="{palette.accent}"'))
+
+    def test_pdf_has_the_exact_size(self):
+        from pypdf import PdfReader
+
+        spread = cover_raster.build_spread(self.settings(pages=333), TEXT)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "completa.pdf")
+            cover_raster.write_spread_pdf(spread, path, TEXT.title)
+            box = PdfReader(path).pages[0].mediabox
+        self.assertAlmostEqual(float(box.width) * 25.4 / 72, spread.width_mm, places=2)
+        self.assertAlmostEqual(float(box.height) * 25.4 / 72, spread.height_mm, places=2)
+
+    def test_print_pdf_of_the_spread_uses_trim_size_and_full_width(self):
+        import cover_print
+
+        spread = cover_raster.build_spread(self.settings(pages=200), TEXT)
+        seen = {}
+
+        def runner(_cli, args):
+            if args[0] == "run":
+                commands = dict(arg.split("=", 1) for arg in args[2::2])
+                seen.update(new=json.loads(commands["file.new"]), place=json.loads(commands["file.place"]))
+                with open(json.loads(commands["file.exportPdf"])["path"], "wb") as file_obj:
+                    file_obj.write(b"%PDF-1.4")
+            return 0, ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            cover_print.write_print_pdf(spread.svg, os.path.join(folder, "g.pdf"), cli="dc", runner=runner,
+                                        spread=spread)
+        points = 72 / 25.4
+        self.assertAlmostEqual(seen["new"]["width"], 430 * points, places=1)  # 210 + 10 + 210 mm
+        self.assertAlmostEqual(seen["new"]["height"], 297 * points, places=1)
+        self.assertAlmostEqual(seen["place"]["width"], spread.width_mm * points, places=1)
+        self.assertEqual((seen["place"]["x"], seen["place"]["y"]), (-cover_print.BLEED, -cover_print.BLEED))
+
+    def test_settings_read_back_with_limits(self):
+        settings = cover.CoverSettings.from_dict({"pages": 9999.4, "spine_mm": -3, "back_color": "verde",
+                                                  "isbn": "978", "back_text": "Sinopse"})
+        self.assertEqual((settings.pages, settings.spine_mm, settings.back_color), (5000.0, 0.0, ""))
+        self.assertEqual((settings.isbn, settings.back_text), ("978", "Sinopse"))
+
+
+@unittest.skipIf(cover_dialog is None, "PySide6 indisponivel")
+class FullCoverDialogTests(unittest.TestCase):
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self._folder.cleanup)
+        self.folder = self._folder.name
+
+    def dialog(self, **values):
+        settings = cover.CoverSettings(template_id=cover.default_template_id(), **values)
+        dialog = cover_dialog.FullCoverDialog(None, settings, TEXT, self.folder)
+        self.addCleanup(dialog.deleteLater)
+        return dialog
+
+    def test_pages_and_paper_set_the_spine_and_a_typed_spine_sticks(self):
+        dialog = self.dialog()
+        self.assertEqual(dialog.spine_spin.value(), 6.0)  # 120 paginas de offset 75
+        dialog.pages_spin.setValue(300)
+        self.assertEqual((dialog.spine_spin.value(), dialog.settings.spine_mm), (15.0, 0.0))
+        dialog.spine_spin.setValue(16.4)
+        self.assertEqual(dialog.settings.spine_mm, 16.4)
+        dialog.paper_combo.setCurrentIndex(dialog.paper_combo.findData("polen80"))
+        self.assertEqual((dialog.spine_spin.value(), dialog.settings.spine_mm), (18.0, 0.0))
+
+    def test_isbn_error_is_shown_and_blocks_the_export(self):
+        dialog = self.dialog()
+        dialog.isbn_edit.setText("978-0-306-40615-8")
+        self.assertIn("verificador", dialog.isbn_error.text())
+        with mock.patch.object(cover_dialog.QMessageBox, "warning") as warning, \
+                mock.patch.object(cover_dialog.QFileDialog, "getSaveFileName") as save:
+            dialog.export_pdf()
+        warning.assert_called_once()
+        save.assert_not_called()
+
+    def test_export_writes_the_spread_pdf(self):
+        dialog = self.dialog(back_text="Sinopse curta.", isbn="9780306406157")
+        path = os.path.join(self.folder, "completa.pdf")
+        with mock.patch.object(cover_dialog.cover_print, "find_designcraft", return_value=""), \
+                mock.patch.object(cover_dialog.QFileDialog, "getSaveFileName",
+                                  return_value=(path, cover_dialog.SPREAD_FILTER)) as save:
+            dialog.export_pdf()
+        self.assertNotIn(cover_dialog.PRINT_FILTER, save.call_args.args[3])
+        with open(path, "rb") as file_obj:
+            self.assertTrue(file_obj.read(5).startswith(b"%PDF"))
+        self.assertIn("completa.pdf", dialog.size_label.text())
+
+    def test_cut_synopsis_asks_before_exporting(self):
+        dialog = self.dialog(back_text="Muito texto. " * 900)
+        dialog.update_preview()
+        self.assertIn("não coube", dialog.warning_label.text())
+        no = cover_dialog.QMessageBox.StandardButton.No
+        with mock.patch.object(cover_dialog.QMessageBox, "question", return_value=no), \
+                mock.patch.object(cover_dialog.QFileDialog, "getSaveFileName") as save:
+            dialog.export_pdf()
+        save.assert_not_called()
+
+    def test_editor_keeps_the_back_cover_choices(self):
+        editor = cover_dialog.CoverEditorDialog(None, BookInfo(title="Finais", author="Ana"), None, self.folder, "")
+        self.addCleanup(editor.deleteLater)
+
+        def fake_exec(full):
+            full.back_text_edit.setPlainText("Sinopse nova.")
+            full.pages_spin.setValue(200)
+            return 1
+
+        with mock.patch.object(cover_dialog.FullCoverDialog, "exec", fake_exec):
+            editor.open_full_cover()
+        self.assertEqual((editor.settings.back_text, editor.settings.pages), ("Sinopse nova.", 200.0))
+        editor.reset_adjustments()  # sao do livro, nao do modelo
+        self.assertEqual(editor.settings.back_text, "Sinopse nova.")
+
+
 @unittest.skipIf(cover_dialog is None, "PySide6 indisponivel")
 class CoverEditorTests(unittest.TestCase):
     def setUp(self):

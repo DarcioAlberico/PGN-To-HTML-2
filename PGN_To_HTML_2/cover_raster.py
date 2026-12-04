@@ -112,12 +112,14 @@ def _renderer(svg_text):
 
 
 def svg_to_image(svg_text, width=WIDTH):
-    """QImage da capa com a largura pedida (altura 3/2)."""
+    """QImage da capa com a largura pedida, na proporcao do viewBox (A4 na capa; a capa completa
+    para grafica e mais larga)."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
 
     renderer = _renderer(svg_text)
-    height = round(width * HEIGHT / WIDTH)
+    box = renderer.viewBoxF()
+    height = round(width * (box.height() / box.width() if box.width() > 0 else HEIGHT / WIDTH))
     image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.white)
     painter = QPainter(image)
@@ -151,21 +153,23 @@ def has_alpha_gradient(svg_text):
     return any(float(value) < 1 for value in re.findall(r'stop-opacity="([0-9.]+)"', svg_text))
 
 
-def _paint_pdf(svg_text, target, title):
-    """Uma folha A4 inteira, sem margem (target: caminho ou QIODevice).
+def _paint_pdf(svg_text, target, title, page_mm=None):
+    """Uma pagina inteira, sem margem (target: caminho ou QIODevice): A4 ou page_mm (largura, altura).
 
     Em vetor; com degrade transparente (so nos modelos com foto), como imagem
     de 300 dpi, porque o motor de PDF do Qt nao desenha esse degrade."""
-    from PySide6.QtCore import QMarginsF, QRectF
+    from PySide6.QtCore import QMarginsF, QRectF, QSizeF
     from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
 
     raster = has_alpha_gradient(svg_text)
-    source = svg_to_image(svg_text, round(A4_WIDTH_MM / 25.4 * PDF_DPI)) if raster else _renderer(svg_text)
+    width_mm = page_mm[0] if page_mm else A4_WIDTH_MM
+    source = svg_to_image(svg_text, round(width_mm / 25.4 * PDF_DPI)) if raster else _renderer(svg_text)
     writer = QPdfWriter(target)
     writer.setTitle(title)
     writer.setCreator("PGN To HTML 2")
     writer.setResolution(PDF_DPI)
-    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    writer.setPageSize(QPageSize(QSizeF(*page_mm), QPageSize.Unit.Millimeter) if page_mm
+                       else QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)
     painter = QPainter(writer)
     if raster:
@@ -175,8 +179,8 @@ def _paint_pdf(svg_text, target, title):
     painter.end()
 
 
-def write_cover_pdf(svg_text, pdf_path, title=""):
-    _paint_pdf(svg_text, pdf_path, title)
+def write_cover_pdf(svg_text, pdf_path, title="", page_mm=None):
+    _paint_pdf(svg_text, pdf_path, title, page_mm)
     if not os.path.isfile(pdf_path):
         raise RuntimeError("A exportação da capa em PDF terminou sem criar o arquivo.")
 
@@ -351,3 +355,31 @@ def text_contrasts(svg_text):
             results.append((content, round(ratios[len(ratios) // 10], 2), 3.0 if size >= LARGE_TEXT else 4.5))
     return results
 
+
+
+# ---------------------------------------------------------------- capa completa para grafica
+
+def dominant_color(svg_text, sample_width=48):
+    """A cor que mais aparece na capa ("#RRGGBB"), numa versao pequena."""
+    from collections import Counter
+
+    image = svg_to_image(svg_text, sample_width)
+    counts = Counter(image.pixelColor(x, y).name().upper()
+                     for y in range(image.height()) for x in range(image.width()))
+    return counts.most_common(1)[0][0]
+
+
+def build_spread(settings, text, guides=False):
+    """cover_spread.Spread com a cor da contracapa resolvida (em automatico, pela cor da frente)."""
+    try:
+        from . import cover_spread
+    except ImportError:
+        import cover_spread
+
+    dominant = "" if settings.back_color else dominant_color(render_cover_svg(settings, text))
+    return cover_spread.render_spread_svg(settings, text, guides, cover_spread.back_choice(settings, dominant))
+
+
+def write_spread_pdf(spread, path, title=""):
+    """PDF RGB da capa completa no tamanho final com a sangria (spread.width_mm x spread.height_mm)."""
+    write_cover_pdf(spread.svg, path, title, (spread.width_mm, spread.height_mm))
