@@ -170,6 +170,14 @@ class EditingMixin:
     def get_current_html_text(self):
         return self.merge_css_into_html(self.txt_html.toPlainText(), self.get_current_css_text())
 
+    def set_pgn_text(self, text):
+        """PGN aberto de arquivo: o texto entra na hora e o realce vem em lotes (UI-RNF-03)."""
+        self.pgn_highlighter.begin_progressive()
+        try:
+            self.txt_pgn.setPlainText(text)
+        finally:
+            self.pgn_highlighter.continue_progressive()
+
     def set_html_text(self, html_text):
         css_text = self.extract_css_from_html(html_text)
         if css_text:
@@ -339,20 +347,6 @@ class EditingMixin:
                 return editor
         return self.txt_pgn
 
-    def find_in_editor(self):
-        editor = self.current_editor()
-        text, ok = QInputDialog.getText(self.window, "Localizar", "Localizar no editor:")
-        if not ok or not text:
-            return
-        if not editor.find(text):
-            cursor = editor.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.Start)
-            editor.setTextCursor(cursor)
-            if not editor.find(text):
-                self.status_lbl.setText(f"Não encontrado: {text}")
-                return
-        editor.setFocus()
-
     def go_to_line(self):
         editor = self.current_editor()
         total = editor.document().blockCount()
@@ -365,11 +359,30 @@ class EditingMixin:
         editor.centerCursor()
         editor.setFocus()
 
+    WRAP_EDITORS = (("pgn", "txt_pgn"), ("html", "txt_html"), ("css", "txt_css"))
+
     def toggle_wrap(self):
-        mode = (QPlainTextEdit.LineWrapMode.WidgetWidth if self.actions["toggle_wrap"].isChecked()
-                else QPlainTextEdit.LineWrapMode.NoWrap)
-        for editor in (self.txt_pgn, self.txt_html, self.txt_css):
-            editor.setLineWrapMode(mode)
+        """Quebrar linhas vale para o editor da aba atual e fica salvo por editor (UI-RF-09)."""
+        wrap = self.actions["toggle_wrap"].isChecked()
+        self.current_editor().setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth if wrap
+                                              else QPlainTextEdit.LineWrapMode.NoWrap)
+        self.save_user_settings()
+
+    def wrap_editors(self):
+        return [name for name, attribute in self.WRAP_EDITORS
+                if getattr(self, attribute).lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth]
+
+    def apply_wrap_editors(self, names):
+        for name, attribute in self.WRAP_EDITORS:
+            getattr(self, attribute).setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth if name in names
+                                                     else QPlainTextEdit.LineWrapMode.NoWrap)
+        self.sync_wrap_action()
+
+    def sync_wrap_action(self, *_args):
+        """A acao Quebrar linhas mostra o estado do editor da aba atual."""
+        if "toggle_wrap" in getattr(self, "actions", {}):
+            mode = self.current_editor().lineWrapMode()
+            self.actions["toggle_wrap"].setChecked(mode == QPlainTextEdit.LineWrapMode.WidgetWidth)
 
     def restore_theme_css(self):
         if self.css_edited() and not self.ask(

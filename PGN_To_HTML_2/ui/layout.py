@@ -38,7 +38,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import theme_presets
     import ui_actions
     from game_html import INLINE_COMMENT_MAX
-from .widgets import DEFAULT_BOOK_TITLE, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, set_variant, PgnEditor
+from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, set_variant, PgnEditor
 
 
 class LayoutMixin:
@@ -592,7 +592,7 @@ class LayoutMixin:
     def _make_section_label(self, text):
         return self._section_label(text)
 
-    def _make_editor(self, editor_class=QPlainTextEdit):
+    def _make_editor(self, editor_class=CodeEditor):
         editor = editor_class()
         editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         editor.setFont(code_font())  # A12: monoespacada, nunca Georgia
