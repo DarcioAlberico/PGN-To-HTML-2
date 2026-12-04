@@ -105,7 +105,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Folha de rosto** com título, subtítulo, autor, número de partidas e editora (linhas vazias saem): no HTML e no EPUB, numa página própria no PDF e antes do sumário no DOCX.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
 - **Títulos de verdade:** o livro é `h1`, cada partida um `h2` (o leitor de tela navega por elas) e cada exercício um `h3`.
-- **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX com diagrama em fonte, o diagrama vai numa tabela sem bordas, e o texto alternativo fica na tabela.
+- **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX com diagrama em fonte, o diagrama vai numa tabela sem bordas, e o texto alternativo fica na tabela. A fonte de xadrez vai embutida no DOCX: o tabuleiro aparece num computador que não a tem instalada.
 
 ### Marcadores de diagrama
 

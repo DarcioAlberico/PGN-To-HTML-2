@@ -65,6 +65,9 @@ No navegador, com o mesmo CSS do livro (`line-height: 1em`), as três ficam na c
 | PNG | `render_merida_glyph` escala pelo em da fonte e põe o topo na ascendente (`hhea`). Testes novos: cada glifo dentro da própria casa, e canto e beira da moldura ocupam uma fração da casa (canto < 5%, beira < 15%). O teste antigo exigia mais de 20 pixels escuros em cada casa da moldura, e só passava por causa do defeito |
 | Golden | HTML e DOCX no estilo de fonte mudam só no nome da fonte; os caracteres do diagrama são os mesmos |
 | Verificação | 878 testes (suíte rápida), 27 lentos e do executável refeito (wheel, conversão do corpus pelo `.exe`, DLLs); PDF gerado com `--style merida` traz a `ChessCuernavaca` embutida e o diagrama certo. O `epubcheck` não foi rodado de novo (o `.jar` não está nesta máquina); o EPUB só troca o nome do arquivo de fonte, com o mesmo tipo `font/ttf` |
+| DOCX com a fonte embutida | `docx_fonts.py`: a fonte vai em `word/fonts/*.odttf`, ofuscada pela chave do `fontTable.xml` (ECMA-376 17.8.1), com `w:embedTrueTypeFonts`. Só fontes TrueType cujo `fsType` permite. Chave derivada do conteúdo da fonte: o DOCX continua reproduzível |
+| Espaço entre linhas | As fontes de Sam Trenholme declaram `sTypoLineGap` 500 com `USE_TYPO_METRICS`; o Word fazia a linha de 1,5 em e separava as fileiras. Zerado nos três arquivos (registrado em THIRD_PARTY_NOTICES). A marca de parágrafo do diagrama também leva a fonte de xadrez |
+| Prova no Word | Word 365, sem a ChessCuernavaca instalada: o tabuleiro aparece inteiro, com peças e moldura ([captura](../imagens/docx-fonte-embutida.jpg)). Sem a fonte embutida, as casas seriam sinais "+" |
 | Pillow (reserva da reserva) | Margens do PNG de 69/18/69/69 px para 79/48/79/48 (mais simétrico); nada cortado |
 
 ## Fontes consultadas
