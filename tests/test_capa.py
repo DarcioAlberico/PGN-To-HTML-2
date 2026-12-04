@@ -479,6 +479,32 @@ class ExportCoverTests(unittest.TestCase):
         self.assertIn("Ana Souza", document.inline_shapes[0]._inline.docPr.get("descr"))
         self.assertEqual(document.core_properties.subject, "200 posições")
 
+    def test_cover_images_have_print_and_ebook_resolution(self):
+        # DOCX: a capa ocupa a folha A4 inteira; com 1200 px dava ~145 dpi, borrado na impressao.
+        from docx import Document
+        from PIL import Image
+
+        common = ["--title", "Finais", "--author", "Ana Souza", "--cover", cover.default_template_id(),
+                  "--no-timestamp"]
+        docx_path, epub_path = (os.path.join(self.folder, name) for name in ("l.docx", "l.epub"))
+        for path in (docx_path, epub_path):
+            self.assertEqual(self.run_cli(self.pgn, "-o", path, *common)[0], cli.EXIT_OK)
+        part = Document(docx_path).inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
+        docx_image = Image.open(io.BytesIO(Document(docx_path).part.related_parts[part].blob))
+        self.assertGreaterEqual(docx_image.width, 2480)  # 300 dpi em 210 mm
+        with zipfile.ZipFile(epub_path) as archive:
+            epub_image = Image.open(io.BytesIO(archive.read("EPUB/cover.png")))
+        self.assertEqual(epub_image.width, 1600)  # o que as lojas de e-book pedem
+
+    def test_exported_png_is_print_resolution(self):
+        from PIL import Image
+
+        svg = cover.render_cover_svg(cover.CoverSettings(template_id=cover.default_template_id()), TEXT)
+        path = os.path.join(self.folder, "capa.png")
+        cover_raster.write_cover_file(svg, path)
+        with Image.open(path) as image:
+            self.assertEqual(image.size, (2480, round(2480 * cover.HEIGHT / cover.WIDTH)))
+
     def test_docx_cover_fills_an_a4_sheet_and_the_book_keeps_its_page(self):
         from docx import Document
         from docx.shared import Mm

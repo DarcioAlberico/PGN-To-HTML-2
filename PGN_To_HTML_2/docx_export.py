@@ -287,6 +287,20 @@ class DocxWriter:
         self._add_san(paragraph, exercise.solution)
 
 
+def _print_png(cover):
+    """PNG de 300 dpi na folha A4, feito na exportacao (thread de fundo); sem Qt, o PNG de e-book."""
+    if cover.print_png:
+        return cover.print_png
+    try:
+        try:
+            from .cover_raster import PRINT_WIDTH_PX, svg_to_png_bytes
+        except ImportError:
+            from cover_raster import PRINT_WIDTH_PX, svg_to_png_bytes
+        return svg_to_png_bytes(cover.svg, PRINT_WIDTH_PX)
+    except ImportError:  # PySide6 ausente
+        return cover.png
+
+
 def _write_cover(document, cover):
     """Capa na folha A4 inteira: primeira secao sem margens; o livro segue numa secao nova
     com o tamanho de pagina e as margens de antes."""
@@ -303,7 +317,8 @@ def _write_cover(document, cover):
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     paragraph.paragraph_format.space_before = paragraph.paragraph_format.space_after = Pt(0)
     # Um fio abaixo da folha: imagem do tamanho exato pode empurrar o paragrafo para uma pagina em branco.
-    shape = paragraph.add_run().add_picture(io.BytesIO(cover.png), height=Mm(296.5))
+    # A imagem de impressao (300 dpi na folha A4); a de e-book borrava na impressao (~145 dpi).
+    shape = paragraph.add_run().add_picture(io.BytesIO(_print_png(cover)), height=Mm(296.5))
     if cover.alt:
         shape._inline.docPr.set("descr", cover.alt)
     body = document.add_section(WD_SECTION.NEW_PAGE)
