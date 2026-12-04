@@ -81,7 +81,7 @@ def _is_unused_qt_data(dest):
         return False
     name = parts[-1]
     qml_debugger = parts[1:3] == ["plugins", "qmltooling"]  # depurador de QML
-    return "qml" in parts[1:2] or qml_debugger or name.endswith(UNUSED_QT_DATA_SUFFIXES) or name in UNUSED_QT_DATA_NAMES
+    return parts[1:2] == ["qml"] or qml_debugger or name.endswith(UNUSED_QT_DATA_SUFFIXES) or name in UNUSED_QT_DATA_NAMES
 
 
 def pe_imports(path):
@@ -125,7 +125,7 @@ def prune_unused_qt(binaries, datas, imports_of=pe_imports):
                 and not parts[1].startswith(QT_RUNTIME_LOADED))
 
     pending = [entry for entry in binaries if not prunable(entry)]
-    reached = {_toc_parts(entry[0])[-1] for entry in pending}
+    reached = set()
     while pending:
         entry = pending.pop()
         for dll in imports_of(entry[1]):

@@ -4,18 +4,12 @@
 Puro, sem Qt. Um campo so procura em jogadores, evento, ECO e resultado, sem
 diferenciar maiusculas nem acentos; varias palavras precisam aparecer todas.
 """
-import unicodedata
-
 try:
+    from .text_find import fold as _fold
     from .ui_messages import plural
 except ImportError:
+    from text_find import fold as _fold
     from ui_messages import plural
-
-
-def _fold(text):
-    """Minusculas e sem acentos ('Fábio' -> 'fabio')."""
-    decomposed = unicodedata.normalize("NFD", text or "")
-    return "".join(char for char in decomposed if unicodedata.category(char) != "Mn").casefold()
 
 
 def _haystack(summary):

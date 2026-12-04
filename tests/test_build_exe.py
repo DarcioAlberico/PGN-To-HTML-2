@@ -36,6 +36,7 @@ class FakePyInstaller:
 
     def __call__(self, command, check):
         self.calls.append(command)
+        self.check = check  # True: PyInstaller com erro interrompe o build
         dist = command[command.index("--distpath") + 1]
         write(os.path.join(dist, build_exe.APP_NAME, "PGN-To-HTML.exe"), "novo")
 
@@ -57,6 +58,7 @@ class SafeBuildTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.target, "_internal", "so_no_antigo.pyd")))
         self.assertEqual(os.listdir(self.dist), [build_exe.APP_NAME])  # sem pastas de trabalho sobrando
         self.assertNotEqual(fake.calls[0][fake.calls[0].index("--distpath") + 1], self.dist)
+        self.assertIs(fake.check, True)
 
     def test_open_program_stops_the_build_before_anything_changes(self):
         fake = FakePyInstaller()
@@ -98,6 +100,17 @@ class SafeBuildTests(unittest.TestCase):
         build_exe.shutil.rmtree(self.target)
         build_exe.build(self.dist, self.work, run=FakePyInstaller())
         self.assertEqual(read(os.path.join(self.target, "PGN-To-HTML.exe")), "novo")
+
+    def test_command_line_prints_the_folder_and_exits_zero(self):
+        with mock.patch.object(build_exe, "build", return_value=self.target),                 mock.patch("sys.stdout") as stdout:
+            code = build_exe.main(["--dist", self.dist])
+        self.assertEqual(code, 0)
+        self.assertIn(self.target, "".join(call.args[0] for call in stdout.write.call_args_list))
+
+    def test_help_starts_with_the_module_summary(self):
+        with mock.patch("sys.stdout") as stdout, self.assertRaises(SystemExit):
+            build_exe.main(["--help"])
+        self.assertIn("Gera o executavel Windows", "".join(call.args[0] for call in stdout.write.call_args_list))
 
     def test_command_line_reports_the_open_program_without_traceback(self):
         error = build_exe.AppInUseError("Feche o PGN-To-HTML e rode de novo.")
@@ -155,42 +168,49 @@ class DistributableFontTests(unittest.TestCase):
         """Uma fonte nova commitada sem entrar na lista sumiria do executavel sem aviso."""
         import subprocess
 
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.REPO, capture_output=True, text=True,
+                                  check=True).stdout.strip()
+
         try:
-            tracked = subprocess.run(["git", "ls-files", "PGN_To_HTML_2/Fonts"], cwd=self.REPO,
-                                     capture_output=True, text=True, check=True).stdout.split()
+            top = git("rev-parse", "--show-toplevel")
+            tracked = git("ls-files", "PGN_To_HTML_2/Fonts").split()
         except (OSError, subprocess.CalledProcessError):
             self.skipTest("git indisponivel")
+        if os.path.normcase(os.path.abspath(top)) != os.path.normcase(os.path.abspath(self.REPO)):
+            self.skipTest("fora do checkout do repositorio (copia do mutator, pacote)")
         fonts = {os.path.basename(p).lower() for p in tracked if p.lower().endswith(build_exe.FONT_EXTENSIONS)}
         self.assertEqual(fonts, build_exe.distributable_fonts())
 
 
 class PruneUnusedQtTests(unittest.TestCase):
     """O executavel tinha 536 MB; 170 eram QML, Qt3D, Charts e as variantes de depuracao do
-    WebEngine, que o programa (widgets e WebEngine) nunca carrega."""
+    WebEngine, que o programa (widgets e WebEngine) nunca carrega. As origens tem nomes
+    diferentes dos destinos: a busca e pelo nome dentro do pacote."""
 
     IMPORTS = {
-        "src/QtWebEngineWidgets.pyd": {"qt6webenginewidgets.dll"},
-        "src/Qt6WebEngineWidgets.dll": {"qt6webenginecore.dll", "qt6widgets.dll"},
-        "src/Qt6WebEngineCore.dll": {"qt6quick.dll", "kernel32.dll"},
-        "src/qwindows.dll": {"qt6gui.dll"},
-        "src/Qt63DRender.dll": {"qt6quick.dll"},
-        "src/qml3d.dll": {"qt63drender.dll"},
-        "src/qmldbg_quick3dprofiler.dll": {"qt6quick3dutils.dll"},
+        "origem/00": {"qt6webenginewidgets.dll"},
+        "origem/01": {"qt6webenginecore.dll", "qt6widgets.dll"},
+        "origem/02": {"qt6quick.dll", "kernel32.dll"},
+        "origem/03": {"qt6gui.dll"},
+        "origem/04": {"qt6quick.dll"},
+        "origem/05": {"qt63drender.dll"},
+        "origem/06": {"qt6quick3dutils.dll"},
     }
 
     def binaries(self):
-        names = [("PySide6/QtWebEngineWidgets.pyd", "src/QtWebEngineWidgets.pyd"),
-                 ("PySide6/Qt6WebEngineWidgets.dll", "src/Qt6WebEngineWidgets.dll"),
-                 ("PySide6/Qt6WebEngineCore.dll", "src/Qt6WebEngineCore.dll"),
-                 ("PySide6/Qt6Widgets.dll", "src/Qt6Widgets.dll"),
-                 ("PySide6/Qt6Quick.dll", "src/Qt6Quick.dll"),
-                 ("PySide6/Qt6Gui.dll", "src/Qt6Gui.dll"),
-                 ("PySide6/Qt63DRender.dll", "src/Qt63DRender.dll"),
-                 ("PySide6/opengl32sw.dll", "src/opengl32sw.dll"),
-                 ("PySide6/plugins/platforms/qwindows.dll", "src/qwindows.dll"),
-                 ("PySide6/qml/Qt3D/Render/qml3d.dll", "src/qml3d.dll"),
-                 ("PySide6/Qt6Quick3DUtils.dll", "src/Qt6Quick3DUtils.dll"),
-                 ("PySide6/plugins/qmltooling/qmldbg_quick3dprofiler.dll", "src/qmldbg_quick3dprofiler.dll")]
+        names = [("PySide6/QtWebEngineWidgets.pyd", "origem/00"),
+                 ("PySide6/Qt6WebEngineWidgets.dll", "origem/01"),
+                 ("PySide6/Qt6WebEngineCore.dll", "origem/02"),
+                 ("PySide6/Qt6Widgets.dll", "origem/07"),
+                 ("PySide6/Qt6Quick.dll", "origem/08"),
+                 ("PySide6/Qt6Gui.dll", "origem/09"),
+                 ("PySide6/Qt63DRender.dll", "origem/04"),
+                 ("PySide6/opengl32sw.dll", "origem/10"),
+                 ("PySide6/plugins/platforms/qwindows.dll", "origem/03"),
+                 ("PySide6/qml/Qt3D/Render/qml3d.dll", "origem/05"),
+                 ("PySide6/Qt6Quick3DUtils.dll", "origem/11"),
+                 ("PySide6/plugins/qmltooling/qmldbg_quick3dprofiler.dll", "origem/06")]
         return [(dest.replace("/", os.sep), src, "BINARY") for dest, src in names]
 
     def test_only_what_the_program_reaches_stays(self):

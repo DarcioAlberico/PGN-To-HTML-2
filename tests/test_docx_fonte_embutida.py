@@ -138,6 +138,18 @@ class EmbeddedFontTests(unittest.TestCase):
         self.assertTrue(docx_fonts.embedding_allowed(font_path()))
         self.assertFalse(docx_fonts.embedding_allowed(os.path.join(self.dir, "x.otf")))
 
+    def test_table_failure_falls_back_to_a_described_picture(self):
+        """Se a tabela falhar, o diagrama vira imagem (PNG da fonte) com a mesma descricao."""
+        import docx_export
+
+        with mock.patch.object(docx_export.DocxWriter, "_font_diagram",
+                               lambda writer, text, title, description:
+                               writer._font_diagram_as_picture(text, writer.diagram_font["font_path"], description)):
+            path = write_book(self.dir, "fonte")
+        shapes = app.Document(path).inline_shapes
+        self.assertEqual(len(shapes), 2)
+        self.assertTrue(shapes[0]._inline.docPr.get("descr").startswith("Diagrama da posição."))
+
     def test_diagram_paragraph_mark_uses_the_chess_font(self):
         # Sem isso, a Georgia da marca de paragrafo aumentava a linha e separava as fileiras.
         path = write_book(self.dir, "fonte")
@@ -147,6 +159,84 @@ class EmbeddedFontTests(unittest.TestCase):
         self.assertEqual(r_pr.find(f"{W}sz").get(f"{W}val"), "56")
         self.assertEqual(paragraph.paragraph_format.line_spacing, 1.0)
 
+
+
+class EmbedFontUnitTests(unittest.TestCase):
+    """embed_font direto, sem passar pelo livro inteiro."""
+
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.dir = self._folder.name
+
+    def tearDown(self):
+        self._folder.cleanup()
+
+    def book(self):
+        return write_book(self.dir, "classic")  # DOCX sem fonte embutida
+
+    def other_font(self):
+        return chess_diagrams.get_diagram_font_spec("font:chesstepoztlan.ttf")["font_path"]
+
+    def test_returns_true_when_embedded_and_false_when_not_allowed(self):
+        path = self.book()
+        with open(path, "rb") as source:
+            before = source.read()
+        with mock.patch.object(docx_fonts, "embedding_allowed", return_value=False):
+            self.assertFalse(docx_fonts.embed_font(path, font_path(), "ChessCuernavaca"))
+        with open(path, "rb") as source:
+            self.assertEqual(source.read(), before)  # recusada: o arquivo fica como estava
+        self.assertTrue(docx_fonts.embed_font(path, font_path(), "ChessCuernavaca"))
+
+    def test_two_fonts_get_two_relationships(self):
+        path = self.book()
+        self.assertTrue(docx_fonts.embed_font(path, font_path(), "ChessCuernavaca"))
+        self.assertTrue(docx_fonts.embed_font(path, self.other_font(), "ChessTepoztlan"))
+        with zipfile.ZipFile(path) as package:
+            rels = package.read("word/_rels/fontTable.xml.rels").decode("utf-8")
+            font_table = package.read("word/fontTable.xml").decode("utf-8")
+            names = package.namelist()
+        ids = re.findall(r'Id="(rIdFont\d+)"', rels)
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(len(set(ids)), 2)
+        for family, rel_id in re.findall(r'<w:font w:name="(Chess\w+)"><w:embedRegular r:id="([^"]+)"', font_table):
+            with self.subTest(fonte=family):
+                self.assertIn(rel_id, ids)
+        self.assertEqual(sorted(n for n in names if n.endswith(".odttf")),
+                         ["word/fonts/ChessCuernavaca.odttf", "word/fonts/ChessTepoztlan.odttf"])
+
+    def test_rewritten_parts_keep_the_xml_declaration(self):
+        path = self.book()
+        docx_fonts.embed_font(path, font_path(), "ChessCuernavaca")
+        with zipfile.ZipFile(path) as package:
+            for part in (docx_fonts.FONT_TABLE, docx_fonts.FONT_TABLE_RELS, docx_fonts.SETTINGS,
+                         docx_fonts.CONTENT_TYPES):
+                with self.subTest(parte=part):
+                    head = package.read(part)[:60]
+                    self.assertTrue(head.startswith(b"<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"), head)
+
+    def test_package_without_settings_is_left_alone(self):
+        path = os.path.join(self.dir, "incompleto.docx")
+        with zipfile.ZipFile(self.book()) as source, zipfile.ZipFile(path, "w") as target:
+            for info in source.infolist():
+                if info.filename != docx_fonts.SETTINGS:
+                    target.writestr(info, source.read(info.filename))
+        self.assertFalse(docx_fonts.embed_font(path, font_path(), "ChessCuernavaca"))
+        with zipfile.ZipFile(path) as package:
+            self.assertFalse([n for n in package.namelist() if n.endswith(".odttf")])
+
+    def test_embedding_flag_goes_first_when_nothing_comes_before_it(self):
+        settings = (b'<?xml version="1.0"?><w:settings xmlns:w="' + W[1:-1].encode() + b'">'
+                    b'<w:proofState w:spelling="clean"/></w:settings>')
+        root = docx_fonts._turn_on_embedding(settings)
+        self.assertEqual([child.tag for child in root], [f"{W}embedTrueTypeFonts", f"{W}proofState"])
+        self.assertIs(docx_fonts._turn_on_embedding(docx_fonts._xml(root)).find(f"{W}embedTrueTypeFonts") is not None, True)
+        self.assertEqual(len(docx_fonts._turn_on_embedding(docx_fonts._xml(root))), 2)  # nao duplica
+
+    def test_unreadable_font_is_not_embedded(self):
+        broken = os.path.join(self.dir, "Quebrada.ttf")
+        with open(broken, "wb") as out:
+            out.write(b"isto nao e uma fonte")
+        self.assertFalse(docx_fonts.embedding_allowed(broken))
 
 if __name__ == "__main__":
     unittest.main()

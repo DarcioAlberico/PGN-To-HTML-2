@@ -70,6 +70,20 @@ No navegador, com o mesmo CSS do livro (`line-height: 1em`), as três ficam na c
 | Prova no Word | Word 365, sem a ChessCuernavaca instalada: o tabuleiro aparece inteiro, com peças e moldura ([captura](../imagens/docx-fonte-embutida.jpg)). Sem a fonte embutida, as casas seriam sinais "+" |
 | Pillow (reserva da reserva) | Margens do PNG de 69/18/69/69 px para 79/48/79/48 (mais simétrico); nada cortado |
 
+## Portão (ub-mode), 2026-12-04
+
+Medido depois dos PRs #58 a #61 (fontes, DOCX com a fonte embutida, executável menor, EPUBCheck).
+
+| Critério | Resultado |
+|---|---|
+| CRAP ≥ 10 no código novo | **Nenhum.** Maiores: `normalize_diagram_style` 9,0; `docx_fonts.embed_font` 8,0; `load_merida_font_data` 6,0 |
+| Duplicação (dryer) | **0 pares.** O único par (1,00) era `_fold` igual em `cover.py` e `games_filter.py`, anterior a este trabalho: virou `text_find.fold`, usado pelos dois |
+| Mutação `docx_fonts.py` | 64% → **96%** (2 sobreviventes, os dois equivalentes: `rIdFont0` vale tanto quanto `rIdFont1`; e `xml_declaration`, que o `standalone` já garante, saiu do código) |
+| Mutação `tools/build_exe.py` | 78% → **93%**. Sobreviventes equivalentes: `fast_load` (só desempenho), `[-1]` → `[1]` em entradas de primeiro nível (são o mesmo item) e a limpeza final defensiva |
+| Mutação nas linhas novas de `chess_diagrams.py` | 3 sobreviventes → **0**. Um deles era real: sem a inversão do eixo y, cada glifo saía de cabeça para baixo dentro da própria casa, e a contagem de tinta por casa não via. Teste novo confere a posição da moldura. Outro: o cmap Mac, que só importa para fontes simbólicas como a Merida antiga, agora tem teste com uma cópia da fonte cujos outros cmaps apontam para um glifo vazio |
+| Mutação nas linhas novas de `docx_export.py` | **100%** dos cobertos; o desenho de reserva (PNG com descrição) ganhou teste. Sobrevivente equivalente: `_png_index` (o `add_picture` lê o arquivo na hora) |
+| Testes | 908 passando; os opcionais (executável, lentos, epubcheck) rodados nos PRs #59 a #61 |
+
 ## Fontes consultadas
 
 - [samboy/ChessGraphics](https://github.com/samboy/ChessGraphics) (`COPYING.md`, `README.md`, `Cuernavaca/README.md`, `Jiutepec/README.md`, lidos em 2026-12-04)
