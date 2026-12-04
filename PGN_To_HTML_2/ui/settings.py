@@ -193,6 +193,7 @@ class SettingsMixin:
             "preview_auto": self.auto_viewer_checkbox.isChecked(),
             "color_mode": self.user_settings.get("color_mode", "system"),
             "ui_text_scale": self.user_settings.get("ui_text_scale", 100),
+            "wrap_editors": self.wrap_editors(),
             "recent_files": list(self.recent_files),
             "window_geometry": settings_schema.encode_bytes(self.window.saveGeometry().data()),
             "splitter_state": settings_schema.encode_bytes(self.splitter.saveState().data()),

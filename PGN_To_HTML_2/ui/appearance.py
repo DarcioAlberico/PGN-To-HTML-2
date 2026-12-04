@@ -325,6 +325,9 @@ class AppearanceMixin:
         """O que nao vem da paleta nem da folha: icones, realce do HTML, marcas no PGN, amostras."""
         self.refresh_icons()
         self.html_highlighter.set_scheme(self.ui_scheme)
+        self.pgn_highlighter.set_scheme(self.ui_scheme)
+        for editor in (self.txt_pgn, self.txt_html, self.txt_css):
+            editor.set_scheme(self.ui_scheme)
         self.mark_problem_lines()
         self.refresh_theme_swatches()
 

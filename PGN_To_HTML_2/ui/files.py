@@ -114,7 +114,7 @@ class FilesMixin:
         self.remember_file_dir(arq)
         try:
             text, warning = self.backend.read_pgn_file(arq)
-            self.txt_pgn.setPlainText(text)
+            self.set_pgn_text(text)
             self.txt_pgn.document().setModified(False)
             self.current_pgn_path = arq
             self.selected_game_indexes = None  # selecao era do arquivo anterior (R1-12)
@@ -216,7 +216,7 @@ class FilesMixin:
         ):
             return
         with open(self.EXAMPLE_PATH, encoding="utf-8") as file_obj:
-            self.txt_pgn.setPlainText(file_obj.read())
+            self.set_pgn_text(file_obj.read())
         self.txt_pgn.document().setModified(False)
         self.current_pgn_path = None
         self.selected_game_indexes = None

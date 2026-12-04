@@ -89,7 +89,9 @@ def reset_window(window):
     window.txt_pgn.setPlainText("")
     window.book_title_edit.setText(pgn_qt_window.DEFAULT_BOOK_TITLE)
     window.book_author_edit.setText("")
-    window.info_auto = {"title": True, "author": True}  # titulo e autor sugeridos ao abrir um PGN
+    window.info_auto = {"title": True, "author": True}
+    window.apply_wrap_editors([])  # quebra de linhas por editor (UI-RF-09)
+    window.find_bar.hide()  # titulo e autor sugeridos ao abrir um PGN
     window.book_footer_edit.setText("")
     window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)
     # Estado de edicao (G1, UI-RF-06): nada editado, tema classico, sem arquivo.

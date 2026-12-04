@@ -481,19 +481,21 @@ class EstruturaTests(unittest.TestCase):
         self.app.left_tabs.setCurrentIndex(2)
         self.assertIs(self.app.current_editor(), self.app.txt_css)
         self.app.left_tabs.setCurrentIndex(0)
-        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("dois", True)):
-            self.app.find_in_editor()
+        # Localizar virou barra embutida com "N de M" (UI-RF-09, G7); o caminho e o mesmo.
+        self.app.txt_pgn.moveCursor(QTextCursor.MoveOperation.Start)
+        self.app.find_in_editor()
+        self.app.find_edit.setText("dois")
+        self.app.run_find()
         self.assertEqual(self.app.txt_pgn.textCursor().selectedText(), "dois")
-        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("linha", True)):
-            self.app.find_in_editor()  # continua depois da selecao
-            self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 2)
-            self.app.find_in_editor()  # chegou ao fim: volta ao inicio
-            self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 0)
-        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("xadrez", True)):
-            self.app.find_in_editor()
-        self.assertEqual(self.app.status_lbl.text(), "Não encontrado: xadrez")
-        with mock.patch.object(pgn_qt_window.QInputDialog, "getText", return_value=("", False)):
-            self.app.find_in_editor()
+        self.app.find_edit.setText("linha")
+        self.app.find_next()  # continua depois da selecao
+        self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 2)
+        self.app.find_next()  # chegou ao fim: volta ao inicio
+        self.assertEqual(self.app.txt_pgn.textCursor().blockNumber(), 0)
+        self.app.find_edit.setText("xadrez")
+        self.app.run_find()
+        self.assertEqual(self.app.find_count.text(), "Nenhum resultado")
+        self.app.close_find()
         with mock.patch.object(pgn_qt_window.QInputDialog, "getInt", return_value=(2, True)) as get_int:
             self.app.go_to_line()
         self.assertEqual(get_int.call_args[0][2], "Linha (1 a 3):")

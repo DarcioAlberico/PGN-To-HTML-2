@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, Qt, QTimer, QTranslator
 from PySide6.QtWidgets import QApplication
 
 try:
@@ -18,6 +18,8 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from worker import BackgroundWorker
 from .widgets import MainWindow, APP_TITLE
 from .appearance import AppearanceMixin
+from .code_editor import PgnHighlighter
+from .find_bar import FindMixin
 from .layout import LayoutMixin
 from .settings import SettingsMixin
 from .editing import EditingMixin
@@ -64,7 +66,7 @@ def install_qt_translation(qt_app):
     return True
 
 
-class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
+class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
           JobsMixin, AppearanceMixin):
     def __init__(self, backend):
         self.backend = backend
@@ -141,6 +143,12 @@ class App(LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin,
         self.queue_timer.timeout.connect(self.check_queue)
 
         self._build_ui()
+        self._build_find_bar()  # Localizar embutido embaixo da Fonte (UI-RF-09)
+        self.pgn_highlighter = PgnHighlighter(self.txt_pgn.document())
+        self.apply_wrap_editors(self.user_settings["wrap_editors"])
+        self.left_tabs.currentChanged.connect(self.sync_wrap_action)
+        for widget in (self.export_button, self.games_chip):  # a barra nao entra no Tab (UI-RF-03)
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.init_book_info_suggestion()  # titulo e autor sugeridos ao abrir um PGN
         self._build_appearance()  # depois da janela montada: modo de cor, icones, tamanho do texto (G4)
         for document in (self.txt_pgn.document(), self.txt_html.document()):
