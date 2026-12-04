@@ -82,6 +82,27 @@ class DocxDescriptionTests(unittest.TestCase):
             shape = app.Document(path).inline_shapes[0]
         self.assertTrue(shape._inline.docPr.get("descr").endswith("Brancas: rei e1; peão e2. Pretas: rei e5."))
 
+    def test_font_diagram_table_has_alt_text(self):
+        # Estilo Merida: o diagrama e texto na fonte de xadrez, sem imagem. Vai numa tabela 1x1
+        # porque paragrafo nao tem texto alternativo no Word, e tabela tem.
+        w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn(FEN_GAME, output_dir=directory, diagram_style="merida")
+            path = os.path.join(directory, "livro.docx")
+            app.write_docx_file(path, result)
+            document = app.Document(path)
+        self.assertEqual(len(document.inline_shapes), 0)
+        (table,) = document.tables
+        tbl_pr = table._tbl.tblPr
+        caption = tbl_pr.find(w + "tblCaption").get(w + "val")
+        description = tbl_pr.find(w + "tblDescription").get(w + "val")
+        self.assertTrue(caption.startswith("Diagrama "))
+        self.assertTrue(description.startswith(caption))
+        self.assertTrue(description.endswith("Brancas: rei e1; peão e2. Pretas: rei e5."))
+        # Ordem do esquema: tblCaption e tblDescription sao os ultimos filhos de w:tblPr.
+        self.assertEqual([child.tag for child in tbl_pr][-2:], [w + "tblCaption", w + "tblDescription"])
+        self.assertEqual(table.cell(0, 0).paragraphs[0].runs[0].font.name, "Chess Merida")
+
 
 if __name__ == "__main__":
     unittest.main()

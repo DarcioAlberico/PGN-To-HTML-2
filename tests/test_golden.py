@@ -52,6 +52,9 @@ def render_html_golden(result, encoding_warning):
     return "\n".join(lines) + "\n"
 
 
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
 def describe_paragraph(paragraph):
     """Uma linha por paragrafo do DOCX: formatacao visivel e texto."""
     flags = []
@@ -79,7 +82,15 @@ def describe_paragraph(paragraph):
 def render_docx_golden(result, directory):
     path = os.path.join(directory, "livro.docx")
     app.write_docx_file(path, result)
-    lines = [describe_paragraph(p) for p in app.Document(path).paragraphs]
+    lines = []
+    for block in app.Document(path).iter_inner_content():
+        if hasattr(block, "rows"):  # tabela: o diagrama em fonte, com o texto alternativo
+            tbl_pr = block._tbl.tblPr
+            alt = [tbl_pr.find(f"{W_NS}{tag}") for tag in ("tblCaption", "tblDescription")]
+            lines.append("[tabela] alt=" + " | ".join(e.get(f"{W_NS}val") for e in alt if e is not None))
+            lines.extend("  " + describe_paragraph(p) for cell in block._cells for p in cell.paragraphs)
+        else:
+            lines.append(describe_paragraph(block))
     # O rodape traz data e hora; o formato fica, o instante nao.
     lines = [re.sub(r"Gerado em .*$", "Gerado em <data>", line) for line in lines]
     return "\n".join(lines) + "\n"

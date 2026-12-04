@@ -61,7 +61,9 @@ except ImportError:
 
 try:
     from docx import Document
+    from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.enum.section import WD_SECTION
     from docx.shared import Inches, Mm, Pt
@@ -202,22 +204,30 @@ class DocxWriter:
                 self._text("header_info", line)
 
     def _write_figure(self, figure):
+        description = chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move)
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
-            self._picture(figure.png_path, chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move))
+            self._picture(figure.png_path, description)
         elif figure.text:
-            self._font_diagram(figure.text)
+            self._font_diagram(figure.text, chess_diagrams.diagram_label(figure.fen, figure.caption, figure.move),
+                               description)
         else:
             return
         if figure.caption:
             self._text("caption", figure.caption, italic=True)
 
-    def _font_diagram(self, diagram_text):
+    def _font_diagram(self, diagram_text, title, description):
         # Figura em texto so existe em estilo de fonte, que sempre tem especificacao.
+        # Paragrafo nao tem texto alternativo no Word; tabela tem (tblCaption e tblDescription,
+        # Propriedades da tabela > Texto Alt). Sem ela, o leitor de tela soletraria os
+        # caracteres da fonte de xadrez ("!""""""""#$ + + +...").
         font = self.diagram_font
         try:
-            paragraph = self.document.add_paragraph()
+            table = self.document.add_table(rows=1, cols=1)
+            table.alignment = WD_TABLE_ALIGNMENT.CENTER
+            _set_table_alt_text(table, title, description)
+            paragraph = table.cell(0, 0).paragraphs[0]
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             fmt = paragraph.paragraph_format
             fmt.space_before = Pt(6)
@@ -225,14 +235,14 @@ class DocxWriter:
             fmt.line_spacing = 1.0
             self._set_run_font(paragraph.add_run(diagram_text), font["font_family"], 28)
         except Exception:
-            self._font_diagram_as_picture(diagram_text, font["font_path"])
+            self._font_diagram_as_picture(diagram_text, font["font_path"], description)
 
-    def _font_diagram_as_picture(self, diagram_text, font_path):
+    def _font_diagram_as_picture(self, diagram_text, font_path, description):
         try:
             png_path = os.path.join(self.temp_dir, f"merida_docx_{self._png_index}.png")
             self._png_index += 1
             chess_diagrams.render_merida_diagram_png(diagram_text, png_path, font_path=font_path)
-            self._picture(png_path)
+            self._picture(png_path, description)
         except Exception:
             paragraph = self.document.add_paragraph()
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -285,6 +295,16 @@ class DocxWriter:
         paragraph = self._paragraph("body")
         paragraph.add_run("Solução: ")
         self._add_san(paragraph, exercise.solution)
+
+
+def _set_table_alt_text(table, title, description):
+    """Texto alternativo da tabela (w:tblCaption e w:tblDescription, no fim de w:tblPr, a ordem
+    do esquema). E o que o Word mostra em Propriedades da tabela > Texto Alt."""
+    tbl_pr = table._tbl.tblPr
+    for tag, value in (("w:tblCaption", title), ("w:tblDescription", description)):
+        element = OxmlElement(tag)
+        element.set(qn("w:val"), value)
+        tbl_pr.append(element)
 
 
 def _print_png(cover):
