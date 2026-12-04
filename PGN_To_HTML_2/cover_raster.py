@@ -142,6 +142,8 @@ def svg_to_png_bytes(svg_text, width=WIDTH):
 
 PDF_DPI = 300
 A4_WIDTH_MM = 210
+EBOOK_WIDTH_PX = 1600  # capa de EPUB: o que as lojas de e-book pedem
+PRINT_WIDTH_PX = round(A4_WIDTH_MM / 25.4 * PDF_DPI)  # 2480 px: 300 dpi na folha A4
 
 
 def has_alpha_gradient(svg_text):
@@ -191,27 +193,29 @@ def svg_to_pdf_bytes(svg_text, title=""):
 
 
 def write_cover_file(svg_text, path, title=""):
-    """Grava a capa avulsa conforme a extensao: .svg, .png (1600 px de largura) ou .pdf (A4)."""
+    """Grava a capa avulsa conforme a extensao: .svg, .png (2480 px: 300 dpi na folha A4) ou .pdf (A4)."""
     extension = os.path.splitext(path)[1].lower()
     if extension == ".svg":
         with open(path, "w", encoding="utf-8") as file_obj:
             file_obj.write('<?xml version="1.0" encoding="UTF-8"?>\n' + svg_text)
     elif extension == ".png":
         with open(path, "wb") as file_obj:
-            file_obj.write(svg_to_png_bytes(svg_text, 1600))
+            file_obj.write(svg_to_png_bytes(svg_text, PRINT_WIDTH_PX))
     elif extension == ".pdf":
         write_cover_pdf(svg_text, path, title)
     else:
         raise ValueError(f"Formato de capa não suportado: {extension} (use .png, .svg ou .pdf)")
 
 
-def build_book_cover(settings, info, png_width=WIDTH):
+def build_book_cover(settings, info, png_width=EBOOK_WIDTH_PX):
     """BookCover para os exportadores. Titulo e autor sao obrigatorios (ValueError)."""
     text = CoverText.from_info(info)
     errors = cover_errors(text.title, text.author)
     if errors:
         raise ValueError(" ".join(errors.values()))
     svg = render_cover_svg(settings, text)
+    # O PNG de impressao (300 dpi, ~0,4 s) nao e feito aqui, na thread da janela: o DOCX o gera ao
+    # exportar, na thread de fundo (docx_export._print_png).
     return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text),
                      pdf=svg_to_pdf_bytes(svg, text.title))
 

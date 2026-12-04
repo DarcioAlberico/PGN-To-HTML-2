@@ -10,12 +10,14 @@ except ImportError:
 
 @dataclass(frozen=True)
 class BookCover:
-    """Capa pronta para exportar: SVG (HTML), PNG (EPUB e DOCX) e pagina A4 em PDF (PDF do livro)."""
+    """Capa pronta para exportar: SVG (HTML), PNG de e-book (EPUB), PNG de impressao (DOCX, 300 dpi
+    na folha A4) e pagina A4 em PDF (PDF do livro)."""
 
     svg: str
     png: bytes = b""
     alt: str = ""
     pdf: bytes = b""
+    print_png: bytes = b""  # opcional; sem ele, o DOCX o gera a partir do svg ao exportar
 
 
 @dataclass(frozen=True)
