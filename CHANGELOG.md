@@ -2,6 +2,7 @@
 
 ## Atual
 
+- Executável de 560 MB para 384 MB: o build tira a pasta QML do PySide6, as DLLs do Qt que só ela usava (Qt3D, Quick3D, Charts, Multimedia...) e as variantes de depuração e o DevTools do WebEngine.
 - DOCX com diagrama em fonte leva a fonte embutida (ofuscada, como o Word faz): o tabuleiro aparece em qualquer computador, sem instalar a fonte. As fontes Cuernavaca, Tepoztlan e Jiutepec tiveram o espaço entre linhas (`sTypoLineGap`) zerado: com ele, o Word separava as fileiras do tabuleiro.
 - Executável e wheel levam só as fontes de licença conhecida, listadas uma a uma no `pyproject.toml`. Uma fonte só local (`SemFign.TTF`) fica fora, com aviso no build.
 

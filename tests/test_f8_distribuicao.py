@@ -281,6 +281,18 @@ class ExecutableTests(unittest.TestCase):
         self.assertEqual(bundled, build_exe.distributable_fonts())
         self.assertTrue(os.path.isfile(os.path.join(fonts, "ChessGraphics-COPYING.md")))
 
+    def test_unused_qt_parts_are_left_out(self):
+        """O build tira o que o programa nao carrega (build_exe.prune_unused_qt): 560 MB -> 384 MB."""
+        qt = os.path.join(self.app_dir, "_internal", "PySide6")
+        self.assertFalse(os.path.exists(os.path.join(qt, "qml")))
+        resources = os.listdir(os.path.join(qt, "resources"))
+        self.assertFalse([name for name in resources if ".debug." in name or "devtools" in name])
+        self.assertIn("qtwebengine_resources.pak", resources)
+        self.assertFalse([name for name in os.listdir(qt) if name.lower().startswith(("qt63d", "qt6quick3d", "qt6charts"))])
+        size = sum(os.path.getsize(os.path.join(folder, name))
+                   for folder, _, names in os.walk(self.app_dir) for name in names)
+        self.assertLess(size, 450 * 2**20)
+
     def test_icons_license_and_svg_plugin_are_bundled(self):
         """G4 (4.5): os icones Lucide, a licenca deles e o plugin que desenha SVG vao no executavel."""
         import glob
