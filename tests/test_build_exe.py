@@ -164,5 +164,65 @@ class DistributableFontTests(unittest.TestCase):
         self.assertEqual(fonts, build_exe.distributable_fonts())
 
 
+class PruneUnusedQtTests(unittest.TestCase):
+    """O executavel tinha 536 MB; 170 eram QML, Qt3D, Charts e as variantes de depuracao do
+    WebEngine, que o programa (widgets e WebEngine) nunca carrega."""
+
+    IMPORTS = {
+        "src/QtWebEngineWidgets.pyd": {"qt6webenginewidgets.dll"},
+        "src/Qt6WebEngineWidgets.dll": {"qt6webenginecore.dll", "qt6widgets.dll"},
+        "src/Qt6WebEngineCore.dll": {"qt6quick.dll", "kernel32.dll"},
+        "src/qwindows.dll": {"qt6gui.dll"},
+        "src/Qt63DRender.dll": {"qt6quick.dll"},
+        "src/qml3d.dll": {"qt63drender.dll"},
+        "src/qmldbg_quick3dprofiler.dll": {"qt6quick3dutils.dll"},
+    }
+
+    def binaries(self):
+        names = [("PySide6/QtWebEngineWidgets.pyd", "src/QtWebEngineWidgets.pyd"),
+                 ("PySide6/Qt6WebEngineWidgets.dll", "src/Qt6WebEngineWidgets.dll"),
+                 ("PySide6/Qt6WebEngineCore.dll", "src/Qt6WebEngineCore.dll"),
+                 ("PySide6/Qt6Widgets.dll", "src/Qt6Widgets.dll"),
+                 ("PySide6/Qt6Quick.dll", "src/Qt6Quick.dll"),
+                 ("PySide6/Qt6Gui.dll", "src/Qt6Gui.dll"),
+                 ("PySide6/Qt63DRender.dll", "src/Qt63DRender.dll"),
+                 ("PySide6/opengl32sw.dll", "src/opengl32sw.dll"),
+                 ("PySide6/plugins/platforms/qwindows.dll", "src/qwindows.dll"),
+                 ("PySide6/qml/Qt3D/Render/qml3d.dll", "src/qml3d.dll"),
+                 ("PySide6/Qt6Quick3DUtils.dll", "src/Qt6Quick3DUtils.dll"),
+                 ("PySide6/plugins/qmltooling/qmldbg_quick3dprofiler.dll", "src/qmldbg_quick3dprofiler.dll")]
+        return [(dest.replace("/", os.sep), src, "BINARY") for dest, src in names]
+
+    def test_only_what_the_program_reaches_stays(self):
+        datas = [("PySide6/resources/qtwebengine_resources.pak", "a", "DATA"),
+                 ("PySide6/resources/qtwebengine_resources.debug.pak", "b", "DATA"),
+                 ("PySide6/resources/qtwebengine_devtools_resources.pak", "c", "DATA"),
+                 ("PySide6/resources/v8_context_snapshot.debug.bin", "d", "DATA"),
+                 ("PySide6/qml/Qt3D/qmldir", "e", "DATA"),
+                 ("PGN_To_HTML_2/Fonts/x.debug.pak", "f", "DATA")]
+        binaries, kept_datas, removed = build_exe.prune_unused_qt(
+            self.binaries(), datas, imports_of=lambda src: self.IMPORTS.get(src, set()))
+        kept = {os.path.basename(dest) for dest, _src, _kind in binaries}
+        self.assertEqual(kept, {"QtWebEngineWidgets.pyd", "Qt6WebEngineWidgets.dll", "Qt6WebEngineCore.dll",
+                                "Qt6Widgets.dll", "Qt6Quick.dll", "Qt6Gui.dll", "opengl32sw.dll", "qwindows.dll"})
+        self.assertEqual([d[0] for d in kept_datas],
+                         ["PySide6/resources/qtwebengine_resources.pak", "PGN_To_HTML_2/Fonts/x.debug.pak"])
+        self.assertEqual({os.path.basename(entry[0]) for entry in removed},
+                         {"Qt63DRender.dll", "qml3d.dll", "Qt6Quick3DUtils.dll", "qmldbg_quick3dprofiler.dll",
+                          "qtwebengine_resources.debug.pak",
+                          "qtwebengine_devtools_resources.pak", "v8_context_snapshot.debug.bin", "qmldir"})
+
+    def test_real_imports_are_read_from_the_file(self):
+        try:
+            import pefile  # noqa: F401
+        except ImportError:
+            self.skipTest("pefile indisponivel")
+        self.assertIn("kernel32.dll", build_exe.pe_imports(sys.executable))
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "nada.dll")
+            write(path, "isto nao e um binario")
+            self.assertEqual(build_exe.pe_imports(path), set())
+
+
 if __name__ == "__main__":
     unittest.main()

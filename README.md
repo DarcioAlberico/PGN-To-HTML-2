@@ -11,7 +11,7 @@ A pasta `PGN-To-HTML` traz dois programas:
 - `PGN-To-HTML.exe`: a janela.
 - `pgn-to-html-cli.exe`: a linha de comando (mesmas opções de `pgn-to-html`, abaixo).
 
-Basta copiar a pasta inteira; nada é instalado no sistema. Ela tem cerca de 540 MB, quase todo o Chromium do Qt WebEngine, que mostra o preview e imprime o PDF.
+Basta copiar a pasta inteira; nada é instalado no sistema. Ela tem cerca de 385 MB, quase todo o Chromium do Qt WebEngine, que mostra o preview e imprime o PDF. O build deixa de fora o que o programa não carrega: QML, Qt3D, Charts e as variantes de depuração do WebEngine.
 
 Para gerar a pasta a partir do código (precisa do extra `dev`, que traz o PyInstaller):
 

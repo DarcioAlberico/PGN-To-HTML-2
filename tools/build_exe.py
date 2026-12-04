@@ -60,6 +60,87 @@ def keep_distributable_fonts(datas, allowed=None, warn=print):
     return kept
 
 
+# Partes do PySide6 que o programa nao usa (so widgets e WebEngine, sem QML nem DevTools).
+QT_PACKAGE = "PySide6"
+# Variantes de depuracao do WebEngine (a versao de distribuicao carrega as normais) e o
+# DevTools, que o programa nao abre: ~90 MB.
+UNUSED_QT_DATA_SUFFIXES = (".debug.pak", ".debug.bin")
+UNUSED_QT_DATA_NAMES = ("qtwebengine_devtools_resources.pak",)
+# DLLs que o Qt carrega pelo nome em tempo de execucao (LoadLibrary), sem aparecer na tabela
+# de importacao de ninguem: nunca sao podadas.
+QT_RUNTIME_LOADED = ("opengl32sw", "d3dcompiler", "libegl", "libglesv2", "dxcompiler", "dxil", "vulkan")
+
+
+def _toc_parts(dest):
+    return [part.lower() for part in dest.replace("\\", "/").split("/") if part]
+
+
+def _is_unused_qt_data(dest):
+    parts = _toc_parts(dest)
+    if not parts or parts[0] != QT_PACKAGE.lower():
+        return False
+    name = parts[-1]
+    qml_debugger = parts[1:3] == ["plugins", "qmltooling"]  # depurador de QML
+    return "qml" in parts[1:2] or qml_debugger or name.endswith(UNUSED_QT_DATA_SUFFIXES) or name in UNUSED_QT_DATA_NAMES
+
+
+def pe_imports(path):
+    """Nomes (minusculas) das DLLs que o binario importa, inclusive com importacao adiada."""
+    import pefile
+
+    try:
+        pe = pefile.PE(path, fast_load=True)
+    except (pefile.PEFormatError, OSError):
+        return set()
+    try:
+        pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY[d] for d in (
+            "IMAGE_DIRECTORY_ENTRY_IMPORT", "IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT")])
+        entries = getattr(pe, "DIRECTORY_ENTRY_IMPORT", []) + getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", [])
+        return {entry.dll.decode("ascii", "replace").lower() for entry in entries}
+    finally:
+        pe.close()
+
+
+def prune_unused_qt(binaries, datas, imports_of=pe_imports):
+    """Tira do executavel o que o programa nunca carrega: a pasta qml/ do PySide6, as
+    variantes de depuracao e o DevTools do WebEngine, e as DLLs do Qt que sobram depois
+    disso (Qt3D, Quick3D, Charts...), que so os plugins QML importavam.
+
+    Uma DLL do PySide6 fica se for alcancavel, pela tabela de importacao, a partir de um
+    modulo Python (.pyd), de um executavel, de um plugin do Qt (plugins/, carregados pelo
+    nome) ou de qualquer binario fora do PySide6; as de QT_RUNTIME_LOADED ficam sempre.
+    Entradas no formato do PyInstaller: (destino, origem, tipo). Devolve
+    (binaries, datas, removidos)."""
+    removed = [entry for entry in binaries + datas if _is_unused_qt_data(entry[0])]
+    binaries = [entry for entry in binaries if not _is_unused_qt_data(entry[0])]
+    datas = [entry for entry in datas if not _is_unused_qt_data(entry[0])]
+
+    by_name = {}
+    for entry in binaries:
+        by_name.setdefault(_toc_parts(entry[0])[-1], []).append(entry)
+
+    def prunable(entry):
+        parts = _toc_parts(entry[0])
+        return (len(parts) == 2 and parts[0] == QT_PACKAGE.lower() and parts[1].endswith(".dll")
+                and not parts[1].startswith(QT_RUNTIME_LOADED))
+
+    pending = [entry for entry in binaries if not prunable(entry)]
+    reached = {_toc_parts(entry[0])[-1] for entry in pending}
+    while pending:
+        entry = pending.pop()
+        for dll in imports_of(entry[1]):
+            if dll not in reached:
+                reached.add(dll)
+                pending.extend(by_name.get(dll, []))
+    kept = []
+    for entry in binaries:
+        if prunable(entry) and _toc_parts(entry[0])[-1] not in reached:
+            removed.append(entry)
+        else:
+            kept.append(entry)
+    return kept, datas, removed
+
+
 class AppInUseError(RuntimeError):
     """A pasta do executavel esta em uso (programa aberto). staged: versao nova, se ja gerada."""
 
