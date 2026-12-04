@@ -757,6 +757,36 @@ class CoverEditorTests(unittest.TestCase):
         dialog.update_preview()
         self.assertEqual(dialog.contrast_label.text(), "")
 
+    def tab_chain(self, dialog, start):
+        from PySide6.QtCore import Qt
+
+        chain, widget = [start], start.nextInFocusChain()
+        while widget is not start and len(chain) < 60:
+            if widget.isVisible() and widget.isEnabled() and widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+                chain.append(widget)
+            widget = widget.nextInFocusChain()
+        return chain
+
+    def test_tab_follows_the_visual_order(self):
+        # Ia do formulario aos botoes, depois aos filtros e so entao a galeria, a esquerda.
+        dialog = self.shown(1320, 800)
+        d = dialog
+        expected = [d.layout_filter, d.palette_filter, d.type_filter, d.image_only_check, d.gallery,
+                    d.title_edit, d.subtitle_edit, d.author_edit, d.publisher_edit, d.import_button]
+        chain = self.tab_chain(d, d.layout_filter)
+        self.assertEqual(chain[:len(expected)], expected)
+        self.assertLess(chain.index(d.align_combo), chain.index(d.ok_button))
+        self.assertEqual(chain[-1], d.ok_button)  # o ultimo antes de voltar aos filtros
+
+    def test_first_focus_goes_to_the_missing_required_field(self):
+        without_author = self.dialog(BookInfo(title="Finais", author=""))
+        without_author.show()
+        QApplication.processEvents()
+        self.addCleanup(without_author.close)
+        self.assertIs(without_author.focusWidget(), without_author.author_edit)
+        complete = self.shown(1320, 800)
+        self.assertIs(complete.focusWidget(), complete.gallery)
+
     def test_existing_cover_can_be_removed(self):
         dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
                              cover.CoverSettings(template_id=cover.default_template_id()))

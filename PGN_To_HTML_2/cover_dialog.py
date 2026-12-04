@@ -189,6 +189,15 @@ class CoverEditorDialog(QDialog):
         self.validate()
         self.update_preview()
         self._fit_to_screen()
+        self._first_focus()
+
+    def _first_focus(self):
+        """Foco inicial no campo obrigatorio que falta; com os dois preenchidos, na galeria.
+
+        Antes ia para o primeiro filtro, mesmo com o autor vazio e "Usar esta capa" desabilitado."""
+        missing = cover.cover_errors(self.title_edit.text(), self.author_edit.text())
+        target = self.title_edit if "title" in missing else self.author_edit if "author" in missing else self.gallery
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _fit_to_screen(self):
         """Abre dentro da tela: em 1093 x 650 o editor abria com 1320 x 800 e passava das bordas."""
