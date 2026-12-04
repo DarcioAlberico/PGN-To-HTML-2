@@ -26,6 +26,40 @@ STAGING = ".novo"
 BACKUP_SUFFIX = ".antigo"
 
 
+FONT_EXTENSIONS = (".ttf", ".otf")
+
+
+def distributable_fonts(pyproject=os.path.join(REPO, "pyproject.toml")):
+    """Nomes (em minusculas) das fontes que podem ir no executavel: as que o pyproject
+    lista uma a uma no package-data. A lista e a mesma do wheel."""
+    import tomllib
+
+    with open(pyproject, "rb") as source:
+        patterns = tomllib.load(source)["tool"]["setuptools"]["package-data"]["PGN_To_HTML_2"]
+    fonts = {os.path.basename(p).lower() for p in patterns
+             if p.lower().endswith(FONT_EXTENSIONS) and p.startswith("Fonts/")}
+    if any("*" in name for name in fonts):
+        raise ValueError("pyproject.toml: liste as fontes uma a uma, sem curinga")
+    return fonts
+
+
+def keep_distributable_fonts(datas, allowed=None, warn=print):
+    """Tira de datas (lista do PyInstaller: (origem, destino)) as fontes de Fonts/ que nao
+    estao em allowed. Uma fonte so local (SemFign.TTF, sem licenca conhecida) iria junto,
+    porque o PyInstaller copia a pasta inteira."""
+    allowed = distributable_fonts() if allowed is None else allowed
+    kept = []
+    for entry in datas:
+        source, dest = entry[0], entry[1]
+        name = os.path.basename(source).lower()
+        in_fonts = os.path.basename(os.path.normpath(dest)).lower() == "fonts"
+        if in_fonts and name.endswith(FONT_EXTENSIONS) and name not in allowed:
+            warn(f"fonte fora do executavel (licenca nao conhecida): {os.path.basename(source)}")
+            continue
+        kept.append(entry)
+    return kept
+
+
 class AppInUseError(RuntimeError):
     """A pasta do executavel esta em uso (programa aberto). staged: versao nova, se ja gerada."""
 
