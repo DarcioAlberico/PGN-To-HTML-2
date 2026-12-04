@@ -217,7 +217,85 @@ def build_book_cover(settings, info, png_width=EBOOK_WIDTH_PX):
     # O PNG de impressao (300 dpi, ~0,4 s) nao e feito aqui, na thread da janela: o DOCX o gera ao
     # exportar, na thread de fundo (docx_export._print_png).
     return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text),
-                     pdf=svg_to_pdf_bytes(svg, text.title))
+                     pdf=svg_to_pdf_bytes(svg, text.title), html_svg=outline_text(svg))
+
+
+# ---------------------------------------------------------------- textos em contornos (HTML)
+
+_TEXT_TAG = re.compile(r"<text\b([^>]*)>([^<]*)</text>")
+_ATTRIBUTE = re.compile(r'([\w:-]+)="([^"]*)"')
+_FONT_ATTRIBUTES = {"x", "y", "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+                    "text-anchor"}
+
+
+@lru_cache(maxsize=4096)
+def _glyph_path_at_100px(text, family, weight, italic, spacing):
+    """Contorno do texto (linha de base em y=0) e o avanco, com a fonte a 100 px."""
+    from PySide6.QtGui import QFont, QFontMetricsF, QPainterPath
+
+    font = QFont(family)
+    font.setPixelSize(_MEASURE_PX)
+    font.setWeight(QFont.Weight(weight))
+    font.setItalic(italic)
+    if spacing:
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
+    path = QPainterPath()
+    path.addText(0, 0, font, text)
+    elements = tuple((path.elementAt(i).type.value, path.elementAt(i).x, path.elementAt(i).y)
+                     for i in range(path.elementCount()))
+    return elements, QFontMetricsF(font).horizontalAdvance(text)
+
+
+def _path_data(elements, scale, dx, dy):
+    parts = []
+    curve = []
+    for kind, x, y in elements:
+        point = f"{x * scale + dx:.1f} {y * scale + dy:.1f}"
+        if kind == 0:  # MoveTo
+            parts.append("M" + point)
+        elif kind == 1:  # LineTo
+            parts.append("L" + point)
+        elif kind == 2:  # CurveTo: 1o ponto de controle; os dois seguintes sao CurveToData
+            curve = [point]
+        else:
+            curve.append(point)
+            if len(curve) == 3:
+                parts.append("C" + " ".join(curve))
+    return "".join(parts)
+
+
+def outline_text(svg_text):
+    """O SVG com cada <text> trocado pelo contorno das letras, na fonte que desenha o PNG e o PDF.
+
+    O HTML levava os textos com nomes de fonte (Georgia, Palatino...): aberto num computador sem
+    essas fontes, o navegador trocava a fonte do titulo. Em contornos, a capa e igual em qualquer
+    lugar; o texto continua no aria-label e no <title> do SVG, para leitores de tela. Um <text> que
+    nao der para converter (fonte sem contorno) fica como estava."""
+    _ensure_gui_app()
+    installed = _installed_families_cached()
+
+    def replace(match):
+        attributes = dict(_ATTRIBUTE.findall(match.group(1)))
+        content = html.unescape(match.group(2))
+        try:
+            size = float(attributes["font-size"])
+            spacing = float(attributes.get("letter-spacing", 0)) * _MEASURE_PX / size
+            family = pick_family(html.unescape(attributes.get("font-family", "")), installed)
+            elements, advance = _glyph_path_at_100px(
+                content, family, int(attributes.get("font-weight", 400)),
+                attributes.get("font-style") == "italic", round(spacing, 2))
+            scale = size / _MEASURE_PX
+            x, y = float(attributes.get("x", 0)), float(attributes.get("y", 0))
+        except (KeyError, ValueError):
+            return match.group(0)
+        if not elements:
+            return match.group(0) if content.strip() else ""
+        anchor = {"middle": 0.5, "end": 1.0}.get(attributes.get("text-anchor"), 0.0)
+        data = _path_data(elements, scale, x - advance * scale * anchor, y)
+        rest = "".join(f' {name}="{value}"' for name, value in attributes.items() if name not in _FONT_ATTRIBUTES)
+        return f'<path d="{data}"{rest}/>'
+
+    return _TEXT_TAG.sub(replace, svg_text)
 
 
 # A quebra de linha das capas passa a medir com a fonte de verdade (antes: estimativa por

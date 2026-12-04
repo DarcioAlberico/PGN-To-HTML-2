@@ -18,6 +18,7 @@ class BookCover:
     alt: str = ""
     pdf: bytes = b""
     print_png: bytes = b""  # opcional; sem ele, o DOCX o gera a partir do svg ao exportar
+    html_svg: str = ""  # o svg com os textos em contornos (HTML); vazio = usar svg
 
 
 @dataclass(frozen=True)
