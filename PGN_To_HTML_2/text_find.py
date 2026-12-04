@@ -5,11 +5,19 @@ Puro, sem Qt. As posicoes saem em unidades UTF-16, as do QTextCursor: um caracte
 do plano basico (emoji) conta 2, e a selecao cai no lugar certo.
 """
 import re
+import unicodedata
 
 try:
     from .ui_messages import number, plural
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from ui_messages import number, plural
+
+
+def fold(text):
+    """Minusculas e sem acentos ('Ébano' -> 'ebano', 'Fábio' -> 'fabio'): a busca da
+    galeria de capas e o filtro de partidas comparam assim."""
+    decomposed = unicodedata.normalize("NFD", text or "")
+    return "".join(char for char in decomposed if unicodedata.category(char) != "Mn").casefold()
 
 
 def find_matches(text, query):

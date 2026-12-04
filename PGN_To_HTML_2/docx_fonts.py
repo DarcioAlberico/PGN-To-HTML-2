@@ -116,12 +116,12 @@ def _declare_odttf(content_types_xml):
         default = etree.Element(f"{{{CT_NS}}}Default")
         default.set("Extension", "odttf")
         default.set("ContentType", ODTTF_CONTENT_TYPE)
-        root.insert(0, default)  # os Default vem antes dos Override
+        root.append(default)  # Default e Override em qualquer ordem (xsd:choice)
     return root
 
 
 def _xml(root):
-    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    return etree.tostring(root, encoding="UTF-8", standalone=True)  # standalone ja poe a declaracao XML
 
 
 def embed_font(docx_path, font_path, family):

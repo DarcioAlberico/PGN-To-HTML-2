@@ -23,6 +23,23 @@ class AchadosTests(unittest.TestCase):
         self.assertEqual(tf.find_matches("a.b axb", "a.b"), [(0, 3)])
 
 
+class DobraTests(unittest.TestCase):
+    """fold: a galeria de capas e o filtro de partidas comparam sem acento e sem maiusculas."""
+
+    def test_sem_acento_e_minusculas(self):
+        self.assertEqual(tf.fold("Ébano Bloco"), "ebano bloco")
+        self.assertEqual(tf.fold("FÁBIO Caruana"), "fabio caruana")
+        self.assertEqual(tf.fold("Straße"), "strasse")  # casefold, nao lower
+        self.assertEqual(tf.fold(None), "")
+
+    def test_galeria_e_filtro_usam_a_mesma_dobra(self):
+        import cover
+        import games_filter
+
+        self.assertIs(cover._fold, tf.fold)
+        self.assertIs(games_filter._fold, tf.fold)
+
+
 class NavegacaoTests(unittest.TestCase):
     MATCHES = [(0, 2), (10, 12), (20, 22)]
 

@@ -19,11 +19,15 @@ import html
 import io
 import os
 import re
-import unicodedata
 from dataclasses import asdict, dataclass, fields, replace
 from functools import lru_cache
 
 import chess.svg
+
+try:
+    from .text_find import fold as _fold
+except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    from text_find import fold as _fold
 
 WIDTH, HEIGHT = 1200, 1697  # proporcao do A4 (1:raiz de 2): a capa ocupa a folha inteira
 DY = HEIGHT - 1800  # os layouts nasceram em 1200 x 1800; o que fica no pe da pagina sobe DY
@@ -1128,12 +1132,6 @@ def _templates_by_id():
 
 def get_template(template_id):
     return _templates_by_id().get(template_id or "")
-
-
-def _fold(text):
-    """Minusculas e sem acentos ('Ébano' -> 'ebano'), para a busca."""
-    decomposed = unicodedata.normalize("NFD", text or "")
-    return "".join(char for char in decomposed if unicodedata.category(char) != "Mn").casefold()
 
 
 def template_matches(template, query):

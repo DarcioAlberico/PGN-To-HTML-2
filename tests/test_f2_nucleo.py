@@ -318,6 +318,52 @@ class MeridaPngGeometryTests(unittest.TestCase):
         with self.subTest(beira="topo"):
             self.assertLess(whole[0][4], cell * 0.15)
 
+    def test_qt_draws_glyphs_the_right_way_up(self):
+        """O eixo y da fonte sobe e o da imagem desce: sem inverter, cada glifo sai de cabeca
+        para baixo dentro da propria casa, e a contagem por casa nao percebe. A beira de cima
+        da moldura ('"', de -500 a -450 no em) fica no pe da sua casa, colada no tabuleiro; a
+        de baixo ('(', de 450 a 500), no alto."""
+        if chess_diagrams.QPainter is None:
+            self.skipTest("Qt indisponivel")
+        from PIL import Image
+
+        text = chess_diagrams.build_merida_diagram_text(self.FEN)
+        with tempfile.TemporaryDirectory() as directory:
+            png = os.path.join(directory, "d.png")
+            chess_diagrams.render_merida_diagram_png_qt(text, png)
+            image = Image.open(png).convert("L")
+
+        def ink_rows(row, col):
+            x0, y0 = 10 + col * 62, 10 + row * 62
+            return [y - y0 for y in range(y0, y0 + 62)
+                    if any(image.getpixel((x, y)) < 128 for x in range(x0 + 10, x0 + 52))]
+
+        top, bottom = ink_rows(0, 4), ink_rows(9, 4)
+        self.assertTrue(top and min(top) >= 62 - 6, top)
+        self.assertTrue(bottom and max(bottom) < 6, bottom)
+
+    def test_qt_reads_the_mac_character_map(self):
+        """Fontes de diagrama antigas (a Merida) so tem os glifos certos no cmap Apple Roman;
+        o Windows mapeia para a area de uso privado. Copia da fonte padrao com os outros
+        cmaps apontando para um glifo vazio: o desenho tem de sair do cmap Mac."""
+        if chess_diagrams.QPainter is None:
+            self.skipTest("Qt indisponivel")
+        from fontTools.ttLib import TTFont
+        from PIL import Image
+
+        font = TTFont(chess_diagrams.get_merida_font_source_path())
+        blank = font.getBestCmap()[ord(" ")]
+        for table in font["cmap"].tables:
+            if table.platformID != 1:
+                table.cmap = {code: blank for code in table.cmap}
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "SoMac.ttf")
+            font.save(path)
+            png = os.path.join(directory, "d.png")
+            chess_diagrams.render_merida_diagram_png_qt("++", png, font_path=path)
+            dark = sum(1 for value in Image.open(png).convert("L").getdata() if value < 128)
+        self.assertGreater(dark, 500)  # duas casas escuras hachuradas
+
     def test_qt_needs_the_font_tools(self):
         with mock.patch.object(chess_diagrams, "QtPen", None):
             self.assertEqual(chess_diagrams.load_merida_font_data(chess_diagrams.get_merida_font_source_path()), (None, None, None))
