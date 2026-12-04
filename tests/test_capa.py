@@ -684,6 +684,100 @@ class CoverEditorTests(unittest.TestCase):
         dialog.reset_adjustments()
         self.assertEqual((dialog.settings.title_scale, dialog.settings.align, dialog.settings.fg), (1.0, "", ""))
 
+    # ------------------------------------------------ fluxos com dialogos do sistema (simulados)
+
+    def complete_dialog(self):
+        return self.dialog(BookInfo(title="Finais", author="Ana Souza"))
+
+    def save_as(self, path, chosen):
+        return mock.patch.object(cover_dialog.QFileDialog, "getSaveFileName", return_value=(path, chosen))
+
+    def test_export_writes_png_svg_and_pdf(self):
+        dialog = self.complete_dialog()
+        filters = dict(zip(("png", "svg", "pdf"), cover_dialog.EXPORT_FILTERS.split(";;"), strict=True))
+        starts = {"png": b"\x89PNG", "svg": b"<", "pdf": b"%PDF"}
+        out = os.path.join(self.folder, "saida")
+        os.makedirs(out)
+        for ext, chosen in filters.items():
+            with self.subTest(ext=ext):
+                path = os.path.join(out, f"capa.{ext}")
+                with mock.patch.object(cover_dialog.cover_print, "find_designcraft", return_value=""), \
+                        self.save_as(path, chosen) as save:
+                    dialog.export_cover()
+                self.assertNotIn(cover_dialog.PRINT_FILTER, save.call_args.args[3])
+                with open(path, "rb") as file_obj:
+                    self.assertTrue(file_obj.read().lstrip().startswith(starts[ext]))
+                self.assertEqual(dialog.status_label.text(), f"Capa exportada: capa.{ext}")
+                self.assertEqual(dialog.last_dir, out)
+
+    def test_export_needs_title_and_author(self):
+        dialog = self.dialog()
+        with mock.patch.object(cover_dialog.QMessageBox, "warning") as warning, self.save_as("", "") as save:
+            dialog.export_cover()
+        warning.assert_called_once()
+        save.assert_not_called()
+
+    def test_cancelled_export_writes_nothing(self):
+        dialog = self.complete_dialog()
+        with self.save_as("", ""), mock.patch.object(cover_dialog, "write_cover_file") as write:
+            dialog.export_cover()
+        write.assert_not_called()
+        self.assertEqual(dialog.status_label.text(), "")
+
+    def test_print_filter_goes_to_designcraft(self):
+        dialog = self.complete_dialog()
+        path = os.path.join(self.folder, "grafica.pdf")
+        with mock.patch.object(cover_dialog.cover_print, "find_designcraft", return_value="dc.exe"), \
+                mock.patch.object(cover_dialog.cover_print, "write_print_pdf") as write, \
+                self.save_as(path, cover_dialog.PRINT_FILTER) as save:
+            dialog.export_cover()
+        self.assertIn(cover_dialog.PRINT_FILTER, save.call_args.args[3])
+        svg, out, title, author = write.call_args.args
+        self.assertEqual((out, title, author, write.call_args.kwargs["cli"]), (path, "Finais", "Ana Souza", "dc.exe"))
+        self.assertIn("<svg", svg)
+        self.assertEqual(dialog.status_label.text(), "Capa exportada: grafica.pdf")
+
+    def test_export_error_is_shown_and_status_cleared(self):
+        dialog = self.complete_dialog()
+        chosen = cover_dialog.EXPORT_FILTERS.split(";;")[0]
+        with self.save_as(os.path.join(self.folder, "capa.png"), chosen), \
+                mock.patch.object(cover_dialog, "write_cover_file", side_effect=OSError("disco cheio")), \
+                mock.patch.object(cover_dialog.QMessageBox, "critical") as critical:
+            dialog.export_cover()
+        self.assertEqual(critical.call_args.args[2], "disco cheio")
+        self.assertEqual(dialog.status_label.text(), "")
+        self.assertEqual(dialog.last_dir, self.folder)
+
+    def test_import_image_uses_the_chosen_file(self):
+        dialog = self.dialog()
+        image = make_image(os.path.join(self.folder, "foto.png"))
+        open_file = cover_dialog.QFileDialog
+        with mock.patch.object(open_file, "getOpenFileName", return_value=("", "")):
+            dialog.import_image()
+        self.assertEqual(dialog.settings.image_path, "")
+        with mock.patch.object(open_file, "getOpenFileName", return_value=(image, "")) as ask:
+            dialog.import_image()
+        self.assertEqual(ask.call_args.args[2], self.folder)
+        self.assertTrue(os.path.isfile(dialog.settings.image_path))
+        self.assertTrue(dialog.current_template().layout.uses_image)
+
+    def test_choose_color_sets_the_field_and_cancel_keeps_it(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id=cover.default_template_id()))
+        with mock.patch.object(cover_dialog.QColorDialog, "getColor", return_value=cover_dialog.QColor("#12ab34")):
+            dialog.choose_color("accent", "Destaque")
+        self.assertEqual(dialog.settings.accent, "#12AB34")
+        with mock.patch.object(cover_dialog.QColorDialog, "getColor", return_value=cover_dialog.QColor()):
+            dialog.choose_color("accent", "Destaque")
+        self.assertEqual(dialog.settings.accent, "#12AB34")
+
+    def test_store_image_keeps_the_original_when_the_copy_fails(self):
+        dialog = self.dialog()
+        image = make_image(os.path.join(self.folder, "foto.png"))
+        with mock.patch.object(cover_dialog.shutil, "copyfile", side_effect=OSError("sem permissão")):
+            self.assertEqual(dialog._store_image(image), os.path.abspath(image))
+        dialog.image_store_dir = ""
+        self.assertEqual(dialog._store_image(image), os.path.abspath(image))
+
     def shown(self, width, height):
         dialog = self.dialog(BookInfo(title="Estratégia Moderna no Xadrez", author="Ana"))
         dialog.resize(width, height)
