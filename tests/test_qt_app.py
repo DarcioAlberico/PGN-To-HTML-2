@@ -209,6 +209,28 @@ class QtWindowTests(unittest.TestCase):
         self.assertEqual(editor.call_args.kwargs["gallery_state"], {"search": "vinho"})
         self.assertEqual(self.app.settings_data()["cover_gallery"], {"search": "ébano", "recent": ["a.b.c"]})
 
+    def test_closing_the_cover_editor_deletes_unused_image_copies(self):
+        import cover
+        import cover_dialog
+        from app_settings import get_user_config_dir
+
+        store = os.path.join(get_user_config_dir(), "capas")
+        os.makedirs(store, exist_ok=True)
+        used, dropped = (os.path.join(store, name) for name in ("Usada-0123456789abcdef.png",
+                                                                 "Trocada-fedcba9876543210.png"))
+        for path in (used, dropped):
+            open(path, "wb").close()
+            self.addCleanup(lambda p=path: os.path.exists(p) and os.remove(p))
+        self.app.cover_settings = cover.CoverSettings(template_id=cover.default_template_id(), image_path=used)
+        self.addCleanup(setattr, self.app, "cover_settings", None)
+        editor = mock.MagicMock()
+        editor.return_value.exec.return_value = 0
+        editor.return_value.gallery_state.return_value = {}
+        with mock.patch.object(cover_dialog, "CoverEditorDialog", editor):
+            self.app.open_cover_editor()
+        self.assertTrue(os.path.isfile(used))
+        self.assertFalse(os.path.exists(dropped))
+
     def test_cover_reaches_the_html_and_the_docx(self):
         self.use_cover()
         self.process(FEN_GAME)

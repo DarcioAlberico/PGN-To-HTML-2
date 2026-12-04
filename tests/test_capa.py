@@ -689,6 +689,32 @@ class CoverEditorTests(unittest.TestCase):
         dialog.remove_image()
         self.assertEqual(dialog.settings.image_path, "")
 
+    def test_image_label_shows_the_original_name(self):
+        # Mostrava o nome da copia guardada ("3f9a0c...png"), que o usuario nao reconhece.
+        dialog = self.dialog()
+        dialog.set_image(make_image(os.path.join(self.folder, "Torneio de Xadrez (2024).png")))
+        self.assertEqual(dialog.image_label.text(), "Torneio de Xadrez (2024).png")
+        self.assertRegex(os.path.basename(dialog.settings.image_path), r"^Torneio de Xadrez \(2024\)-[0-9a-f]{16}\.png$")
+
+    def test_stored_names(self):
+        digest = "0123456789abcdef"
+        self.assertEqual(cover_dialog.stored_image_name(r"C:\fotos\Praia.JPG", digest), f"Praia-{digest}.jpg")
+        self.assertEqual(cover_dialog.stored_image_name("???.png", digest), f"{digest}.png")
+        self.assertEqual(cover_dialog.image_display_name(f"C:/capas/Praia-{digest}.jpg"), "Praia.jpg")
+        self.assertEqual(cover_dialog.image_display_name(f"C:/capas/{digest}.png"), f"{digest}.png")  # formato antigo
+        self.assertEqual(cover_dialog.image_display_name("C:/fotos/minha-foto.png"), "minha-foto.png")
+
+    def test_prune_keeps_only_the_image_in_use(self):
+        store = os.path.join(self.folder, "capas")
+        os.makedirs(store)
+        names = ["Praia-0123456789abcdef.jpg", "fedcba9876543210.png", "Campo-aaaaaaaaaaaaaaaa.png", "leia-me.txt"]
+        for name in names:
+            open(os.path.join(store, name), "wb").close()
+        in_use = os.path.join(store, names[0])
+        self.assertEqual(cover_dialog.prune_image_store(store, [in_use, ""]), 2)
+        self.assertEqual(sorted(os.listdir(store)), sorted([names[0], "leia-me.txt"]))
+        self.assertEqual(cover_dialog.prune_image_store(os.path.join(self.folder, "nao-existe"), []), 0)
+
     def test_focus_sliders_follow_the_image(self):
         dialog = self.dialog()
         sliders = dialog.focus_sliders

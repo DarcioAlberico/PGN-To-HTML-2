@@ -12,6 +12,7 @@ autor digitados, e guardadas ate o texto ou a imagem mudarem.
 """
 import hashlib
 import os
+import re
 import shutil
 from collections import OrderedDict
 from dataclasses import replace
@@ -55,6 +56,45 @@ COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
 PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
 RECENT_LIMIT = 12  # modelos em "Usados recentemente"
+# Copia guardada da imagem: "<nome original>-<16 hex do conteudo>.ext" (antes so "<16 hex>.ext").
+_STORED_IMAGE = re.compile(r"^(?:(?P<stem>.+)-)?[0-9a-f]{16}(?P<ext>\.[A-Za-z0-9]+)$")
+
+
+def stored_image_name(original, digest):
+    """Nome da copia: o nome original (sem caracteres problematicos) e o resumo do conteudo."""
+    stem, ext = os.path.splitext(os.path.basename(original))
+    stem = re.sub(r"[^\w\- ().]+", "_", stem)[:40].strip(" _.")
+    return (f"{stem}-{digest}" if stem else digest) + ext.lower()
+
+
+def image_display_name(path):
+    """O nome que o usuario reconhece: o original, sem o resumo que a copia guardada leva."""
+    name = os.path.basename(path or "")
+    match = _STORED_IMAGE.match(name)
+    return match.group("stem") + match.group("ext") if match and match.group("stem") else name
+
+
+def prune_image_store(folder, keep_paths):
+    """Apaga as copias de imagem que nenhuma capa usa mais; devolve quantas apagou.
+
+    Cada imagem importada era copiada para a pasta de configuracao e nunca apagada. So mexe em
+    arquivos com o nome de copia (resumo do conteudo), nunca em outros que estejam na pasta."""
+    keep = {os.path.normcase(os.path.abspath(path)) for path in keep_paths if path}
+    removed = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    for name in names:
+        path = os.path.join(folder, name)
+        if (_STORED_IMAGE.match(name) and os.path.isfile(path)
+                and os.path.normcase(os.path.abspath(path)) not in keep):
+            try:
+                os.remove(path)
+                removed += 1
+            except OSError:
+                pass  # aberta em outro programa: fica para a proxima vez
+    return removed
 
 
 def set_style_property(widget, name, value):
@@ -479,7 +519,7 @@ class CoverEditorDialog(QDialog):
 
     def _sync_image_controls(self):
         has_image = bool(self.settings.image_path)
-        self.image_label.setText(os.path.basename(self.settings.image_path) if has_image else
+        self.image_label.setText(image_display_name(self.settings.image_path) if has_image else
                                  "Nenhuma imagem. Os modelos com foto mostram um fundo de exemplo.")
         self.remove_image_button.setEnabled(has_image)
         uses_image = self.current_template().layout.uses_image
@@ -725,7 +765,7 @@ class CoverEditorDialog(QDialog):
             with open(path, "rb") as file_obj:
                 digest = hashlib.sha1(file_obj.read()).hexdigest()[:16]
             os.makedirs(self.image_store_dir, exist_ok=True)
-            target = os.path.join(self.image_store_dir, digest + os.path.splitext(path)[1].lower())
+            target = os.path.join(self.image_store_dir, stored_image_name(path, digest))
             if not os.path.isfile(target):
                 shutil.copyfile(path, target)
             return target
