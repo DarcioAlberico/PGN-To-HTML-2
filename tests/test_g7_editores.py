@@ -112,6 +112,9 @@ class EditoresTests(unittest.TestCase):
         self.assertEqual(self.app.find_edit.accessibleName(), "Localizar no editor")
         self.assertEqual([b.accessibleName() for b in self.app.find_buttons],
                          ["Resultado anterior", "Próximo resultado", "Fechar a busca"])
+        for button in self.app.find_buttons[:2]:  # setas: icone, sem texto que esprema o campo
+            self.assertFalse(button.icon().isNull())
+            self.assertEqual(button.text(), "")
 
     # ------------------------------------------------------------ quebrar linhas por editor
     def test_quebrar_linhas_vale_so_para_o_editor_da_aba(self):

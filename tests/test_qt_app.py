@@ -275,11 +275,13 @@ class QtWindowTests(unittest.TestCase):
 
     def test_preview_reuses_the_session_folder(self):
         self.process(FEN_GAME)
-        before = set(os.listdir(tempfile.gettempdir()))
-        with mock.patch.object(pgn_qt_window.webbrowser, "open") as open_browser:
+        # Vigia o mkdtemp (o TemporaryDirectory passa por ele) em vez de listar a pasta temporaria
+        # do sistema, que outros processos ao mesmo tempo tambem enchem (o teste falhava por eles).
+        with mock.patch.object(pgn_qt_window.webbrowser, "open") as open_browser, \
+                mock.patch.object(tempfile, "mkdtemp", wraps=tempfile.mkdtemp) as mkdtemp:
             self.app.preview()
             self.app.preview()
-        self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
+        mkdtemp.assert_not_called()
         self.assertTrue(os.path.isfile(os.path.join(self.app.session_dir, "preview.html")))
         self.assertEqual(open_browser.call_count, 2)
 

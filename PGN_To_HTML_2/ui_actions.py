@@ -55,6 +55,10 @@ ACTIONS = (
     Action("next_region", "Próxima re&gião", "view", ("F6",), tip="Ir para a próxima região da janela"),
     Action("prev_region", "Região a&nterior", "view", ("Shift+F6",)),
     Action("toggle_wrap", "&Quebrar linhas", "view", checkable=True),
+    # Alternativa ao arrasto do divisor entre Fonte e Previa (UI-RF-03, WCAG 2.5.7).
+    Action("split_source", "Ampliar a font&e", "view", tip="Dar mais espaço à Fonte"),
+    Action("split_preview", "Ampliar a pré&via", "view", tip="Dar mais espaço à Prévia"),
+    Action("split_even", "Div&idir igualmente", "view", tip="Fonte e Prévia do mesmo tamanho"),
     Action("generate", "&Gerar livro", "book", ("F5", "Ctrl+Return"), tip="Gerar o livro a partir do PGN"),
     Action("cancel", "&Cancelar", "book", ("Esc",), tip="Cancelar o trabalho em andamento"),
     Action("validate", "&Validar PGN", "book", ("F7",), idle_only=True),

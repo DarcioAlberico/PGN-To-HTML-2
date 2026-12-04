@@ -195,3 +195,29 @@ def unavailable_message(fmt, package, python_exe, has_pip):
     if has_pip:
         text += f' Para instalar, rode: "{python_exe}" -m pip install {package}'
     return ResultMessage("info", f"{fmt} indisponível", text)
+
+
+# ---------------------------------------------------------------- G7 (requisitos sem unidade)
+
+def with_elapsed(text, seconds):
+    """Tempo decorrido no status depois de 1 s (UI-RF-04): "Gerando o livro… · 3 s"."""
+    if seconds < 1:
+        return text
+    seconds = int(seconds)
+    spent = f"{seconds // 60} min {seconds % 60} s" if seconds >= 60 else f"{seconds} s"
+    return f"{text} · {spent}"
+
+
+_EVENT_TAG = re.compile(r"^\s*\[Event\s", re.MULTILINE)
+
+
+def count_games(pgn_text):
+    """Numero de partidas pelo [Event] de cada uma (sem tags, texto nao vazio conta como uma)."""
+    found = len(_EVENT_TAG.findall(pgn_text or ""))
+    return found or (1 if (pgn_text or "").strip() else 0)
+
+
+def export_label(text, edited):
+    """Item de exportacao que sai do modelo: com o HTML editado, diz que as edicoes nao entram
+    (UI-RF-06, D7)."""
+    return f"{text} (sem as edições do HTML)" if edited else text

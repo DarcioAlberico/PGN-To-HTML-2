@@ -77,7 +77,7 @@ class LayoutMixin:
         "about": "show_about",
     }
     # separador antes destas acoes no menu
-    MENU_SEPARATORS = {"export_html", "open_browser", "quit", "next_region", "toggle_wrap", "validate", "cover"}
+    MENU_SEPARATORS = {"export_html", "open_browser", "quit", "next_region", "toggle_wrap", "split_source", "validate", "cover"}
 
     def _build_ui(self):
         self._build_actions()

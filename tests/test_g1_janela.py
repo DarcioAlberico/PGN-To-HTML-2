@@ -249,7 +249,7 @@ class PreferenciasTests(unittest.TestCase):
         self.select(app.viewer_mode_combo, "a4")
         self.select(app.viewer_zoom_combo, 1.5)
         app.auto_viewer_checkbox.setChecked(False)
-        app.save_user_settings()
+        app.flush_user_settings()  # gravacao adiada (UI-RF-07): grava agora
         saved = settings_schema.load(app.load_user_settings())
         self.assertEqual(saved["version"], 2)
         expected = {"theme": "modern", "comments": "plain", "diagram_style": "font:chessmerida.ttf", "content": "both",
@@ -271,6 +271,8 @@ class PreferenciasTests(unittest.TestCase):
                          app.backend.load_css_preset("modern-plain", diagram_style="font:chessmerida.ttf"))
 
     def test_arquivo_corrompido_ou_v1_abre_sem_erro(self):
+        # A gravacao e adiada (UI-RF-07): a pasta pode ainda nao existir neste ponto.
+        os.makedirs(os.path.dirname(self.app.settings_path), exist_ok=True)
         with open(self.app.settings_path, "w", encoding="utf-8") as file_obj:
             file_obj.write("{ isto nao e json")
         self.assertEqual(settings_schema.load(self.app.load_user_settings()), settings_schema.defaults())
@@ -612,7 +614,7 @@ class EstruturaTests(unittest.TestCase):
 
     def test_secoes_recolhidas_sao_lembradas(self):
         self.app.sections["Aparência"][0].click()
-        self.app.save_user_settings()
+        self.app.flush_user_settings()  # gravacao adiada (UI-RF-07)
         saved = settings_schema.load(self.app.load_user_settings())
         self.assertEqual(saved["closed_sections"], ["Aparência"])
         conftest.reset_window(self.app)

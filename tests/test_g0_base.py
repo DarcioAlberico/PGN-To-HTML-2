@@ -49,7 +49,7 @@ class SharedWindowTests(unittest.TestCase):
         window = conftest.shared_window()
         window.book_author_edit.setText("Ana")
         self.addCleanup(conftest.reset_window, window)
-        window.save_user_settings()
+        window.flush_user_settings()  # gravacao adiada 500 ms (UI-RF-07): grava agora
         self.assertTrue(window.settings_path.startswith(conftest.TEST_APPDATA))
         with open(window.settings_path, encoding="utf-8") as saved:
             self.assertEqual(json.load(saved)["book_author"], "Ana")

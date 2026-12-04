@@ -133,8 +133,8 @@ def _dialog_texts(app):
         from PGN_To_HTML_2.ui.games_dialog import GamesDialog
         from PGN_To_HTML_2.cover_dialog import CoverEditorDialog
     pairs = []
-    games = GamesDialog([], None, app.window)
-    covers = CoverEditorDialog(app.window, app.get_book_info(with_cover=False))
+    games = GamesDialog([], None, None)  # sem pai: nao sobram na janela depois (deleteLater espera o laco)
+    covers = CoverEditorDialog(None, app.get_book_info(with_cover=False))
     for name, dialog in (("Escolher partidas", games), ("Capa do livro", covers)):
         for widget in [dialog] + dialog.findChildren(QWidget):
             pairs += _widget_texts(widget, f"{name}/{type(widget).__name__}")

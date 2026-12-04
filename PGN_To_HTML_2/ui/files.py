@@ -313,9 +313,28 @@ class FilesMixin:
             "Abrir mesmo assim", "Manter o PGN",
         ):
             return
-        self.open_pgn_path(pgn[0])
-        if len(pgn) > 1:
-            self.status_lbl.setText(f"PGN aberto: {os.path.basename(pgn[0])} (só o primeiro dos {len(pgn)} arquivos)")
+        if len(pgn) == 1:
+            self.open_pgn_path(pgn[0])
+            return
+        self.join_pgn_files(pgn)
+
+    def join_pgn_files(self, paths):
+        """Varios arquivos soltos de uma vez (UI-RF-10): juntados na ordem num PGN novo, sem arquivo."""
+        texts = []
+        for path in paths:
+            try:
+                texts.append(self.backend.read_pgn_file(path)[0].strip())
+            except Exception as exc:
+                self.show_error(error_message("open_pgn", os.path.basename(path), exc))
+                return
+        self.set_pgn_text("\n\n".join(texts) + "\n")
+        self.txt_pgn.document().setModified(True)  # a juncao ainda nao esta em arquivo nenhum
+        self.current_pgn_path = None
+        self.selected_game_indexes = None
+        self.update_games_chip()
+        self.update_title()
+        names = ", ".join(os.path.basename(path) for path in paths)
+        self.notice(f"{len(paths)} arquivos juntados: {names}.")
 
     def open_last_export_folder(self):
         if not self.last_export_path:
