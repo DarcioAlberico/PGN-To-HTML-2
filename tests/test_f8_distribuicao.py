@@ -135,6 +135,68 @@ class InstalledPackageTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.scripts, "pgn-to-html-gui.exe")))
 
 
+# DLLs que ficam no System32 so porque algo as instalou (Visual C++, Python, pywin32): numa
+# maquina limpa nao existem, entao o executavel tem de leva-las.
+REDISTRIBUTABLE_DLLS = ("vcruntime", "msvcp", "vcomp", "concrt", "vccorlib", "mfc", "ucrtbased",
+                        "python", "pythoncom", "pywintypes")
+
+
+# Pacotes que registram a propria pasta com os.add_dll_directory ao serem importados
+# (PySide6/__init__.py, _additional_dll_directories); os plugins do Qt acham Qt6Core la.
+REGISTERED_DLL_PACKAGES = ("PySide6", "shiboken6")
+
+
+def dlls_from_outside(app_dir):
+    """{dll: [binarios que a importam]} para as DLLs que o pacote nao fornece a quem as importa.
+
+    Le a tabela de importacao (e a de importacao adiada) de cada .exe, .dll e .pyd. Uma DLL
+    vale se estiver onde o Windows a procura dentro do pacote: a pasta do proprio binario,
+    `_internal` (o PyInstaller a registra com SetDllDirectory), a pasta do executavel e, para
+    os binarios desses pacotes, as pastas de REGISTERED_DLL_PACKAGES. Uma copia em outra pasta
+    do pacote nao conta. Os conjuntos de API (api-ms-win-*, ext-ms-*)
+    sao resolvidos pelo proprio Windows."""
+    import pefile
+
+    app_dir = os.path.normcase(os.path.abspath(app_dir))
+
+    def names_in(folder):
+        try:
+            return {name.lower() for name in os.listdir(folder)}
+        except OSError:
+            return set()
+
+    internal = os.path.join(app_dir, "_internal")
+    shared = names_in(app_dir) | names_in(internal)
+    packages = [os.path.join(internal, package) for package in REGISTERED_DLL_PACKAGES]
+    registered = shared.union(*(names_in(folder) for folder in packages))
+    binaries = [os.path.join(folder, name) for folder, _, names in os.walk(app_dir) for name in names
+                if name.lower().endswith((".exe", ".dll", ".pyd"))]
+    directories = [pefile.DIRECTORY_ENTRY[d] for d in ("IMAGE_DIRECTORY_ENTRY_IMPORT", "IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT")]
+    folders = {}
+    outside = {}
+    for path in binaries:
+        try:
+            pe = pefile.PE(path, fast_load=True)
+        except pefile.PEFormatError:
+            continue
+        try:
+            pe.parse_data_directories(directories=directories)
+            entries = getattr(pe, "DIRECTORY_ENTRY_IMPORT", []) + getattr(pe, "DIRECTORY_ENTRY_DELAY_IMPORT", [])
+            imported = {entry.dll.decode("ascii", "replace").lower() for entry in entries}
+        finally:
+            pe.close()
+        folder = os.path.dirname(path)
+        local = folders.setdefault(folder, names_in(folder))
+        # As pastas registradas so valem depois do import do PySide6: para os binarios dele,
+        # nao para o python313.dll e os .pyd que carregam antes.
+        inside_package = any(os.path.commonpath([folder, package]) == package for package in packages)
+        visible = registered if inside_package else shared
+        for dll in sorted(imported):
+            if dll not in local and dll not in visible and not dll.startswith(("api-ms-win-", "ext-ms-")):
+                outside.setdefault(dll, []).append(os.path.relpath(path, app_dir))
+    return outside
+
+
 @unittest.skipUnless(os.environ.get("PGN_TESTES_EXE"), "defina PGN_TESTES_EXE=1 (gera o executavel, alguns minutos)")
 class ExecutableTests(unittest.TestCase):
     """F8.3: o executável converte o corpus sem Python no ambiente.
@@ -190,6 +252,22 @@ class ExecutableTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
         self.assertGreater(len(Document(os.path.join(self.work, "livro.docx")).inline_shapes), 0)
         shutil.rmtree(os.path.join(self.work, "Diagrams"), ignore_errors=True)
+
+    def test_every_dll_is_bundled_or_part_of_windows(self):
+        """Pendencia "maquina sem Python": tirar o Python do PATH nao prova que o executavel roda
+        numa maquina limpa, porque o System32 daqui tem o que o Visual C++ e o Python
+        instalaram. Cada DLL importada tem de vir do pacote ou ser do proprio Windows."""
+        try:
+            import pefile  # noqa: F401 (vem com o PyInstaller)
+        except ImportError:
+            self.skipTest("pefile indisponivel")
+        system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+        outside = dlls_from_outside(self.app_dir)
+        self.assertGreater(len(outside), 10)  # kernel32, user32... a varredura leu as tabelas
+        missing = {dll: users[:3] for dll, users in outside.items() if not os.path.isfile(os.path.join(system32, dll))}
+        redistributable = {dll: users[:3] for dll, users in outside.items() if dll.startswith(REDISTRIBUTABLE_DLLS)}
+        self.assertEqual(missing, {}, "DLLs que nem o pacote nem o Windows tem")
+        self.assertEqual(redistributable, {}, "DLLs do Visual C++ ou do Python vindas de fora do pacote")
 
     def test_icons_license_and_svg_plugin_are_bundled(self):
         """G4 (4.5): os icones Lucide, a licenca deles e o plugin que desenha SVG vao no executavel."""
