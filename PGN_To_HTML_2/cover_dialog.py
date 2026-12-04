@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QListView,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QSplitter,
     QVBoxLayout,
@@ -48,7 +49,6 @@ except ImportError:
     from cover_raster import svg_to_image, write_cover_file
 
 THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
-PREVIEW_W = 420
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
 COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
@@ -107,6 +107,37 @@ class TemplateModel(QAbstractListModel):
             if template.id == template_id:
                 return row
         return -1
+
+
+class CoverPreview(QLabel):
+    """Previa da capa no tamanho do espaco que tem, sem cortar e na proporcao da capa.
+
+    A largura fixa de antes (420 px) saia cortada em telas menores. A capa e redesenhada a cada
+    mudanca de tamanho (alguns milissegundos); o desenho nao aumenta o rotulo (politica Ignored)."""
+
+    def __init__(self):
+        super().__init__()
+        self._svg = ""
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.setMinimumSize(240, round(240 * cover.HEIGHT / cover.WIDTH))
+
+    def set_svg(self, svg):
+        self._svg = svg
+        self._draw()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._draw()
+
+    def _draw(self):
+        if not self._svg:
+            return
+        width = max(1, int(min(self.width(), self.height() * cover.WIDTH / cover.HEIGHT)))
+        ratio = self.devicePixelRatioF() or 1.0
+        pixmap = QPixmap.fromImage(svg_to_image(self._svg, max(1, round(width * ratio))))
+        pixmap.setDevicePixelRatio(ratio)
+        self.setPixmap(pixmap)
 
 
 class CoverEditorDialog(QDialog):
@@ -201,9 +232,7 @@ class CoverEditorDialog(QDialog):
         panel = QWidget()
         box = QVBoxLayout(panel)
         box.setContentsMargins(8, 0, 8, 0)
-        self.preview_label = QLabel()
-        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview_label.setMinimumSize(300, round(300 * cover.HEIGHT / cover.WIDTH))
+        self.preview_label = CoverPreview()
         self.preview_label.setAccessibleName("Prévia da capa")
         box.addWidget(self.preview_label, 1)
         self.template_name_label = QLabel()
@@ -557,10 +586,7 @@ class CoverEditorDialog(QDialog):
 
     def update_preview(self):
         template = self.current_template()
-        svg = cover.render_cover_svg(self.settings, self._sample_text())
-        pixmap = QPixmap.fromImage(svg_to_image(svg, PREVIEW_W * 2))
-        pixmap.setDevicePixelRatio(2.0)
-        self.preview_label.setPixmap(pixmap)
+        self.preview_label.set_svg(cover.render_cover_svg(self.settings, self._sample_text()))
         self.template_name_label.setText(template.name)
         self.preview_label.setToolTip(cover.alt_text(self._sample_text()))
         self.contrast_label.setText(self._contrast_warning(template))

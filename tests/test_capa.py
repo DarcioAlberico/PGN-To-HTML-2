@@ -575,6 +575,38 @@ class CoverEditorTests(unittest.TestCase):
         dialog.reset_adjustments()
         self.assertEqual((dialog.settings.title_scale, dialog.settings.align, dialog.settings.fg), (1.0, "", ""))
 
+    def shown(self, width, height):
+        dialog = self.dialog(BookInfo(title="Estratégia Moderna no Xadrez", author="Ana"))
+        dialog.resize(width, height)
+        dialog.show()
+        QApplication.processEvents()
+        dialog.update_preview()
+        QApplication.processEvents()
+        self.addCleanup(dialog.close)
+        return dialog
+
+    def preview_size(self, dialog):
+        pixmap = dialog.preview_label.pixmap()
+        ratio = pixmap.devicePixelRatio()
+        return pixmap.width() / ratio, pixmap.height() / ratio
+
+    def test_preview_fits_the_space_it_has(self):
+        # Na tela do notebook de referencia (1093 x 650) a capa saia cortada: largura fixa de 420 px.
+        for width, height in ((1093, 650), (1320, 800), (1800, 1000)):
+            dialog = self.shown(width, height)
+            label = dialog.preview_label
+            shown_w, shown_h = self.preview_size(dialog)
+            with self.subTest(janela=(width, height)):
+                self.assertLessEqual(shown_w, label.width() + 1)
+                self.assertLessEqual(shown_h, label.height() + 1)
+                self.assertAlmostEqual(shown_h / shown_w, cover.HEIGHT / cover.WIDTH, places=2)
+                self.assertGreaterEqual(max(shown_w / label.width(), shown_h / label.height()), 0.97)  # usa o espaco
+
+    def test_bigger_window_gives_a_bigger_preview(self):
+        small = self.preview_size(self.shown(1093, 650))[1]
+        big = self.preview_size(self.shown(1800, 1000))[1]
+        self.assertGreater(big, small + 100)
+
     def test_existing_cover_can_be_removed(self):
         dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
                              cover.CoverSettings(template_id=cover.default_template_id()))
