@@ -9,7 +9,8 @@
 - pulsacao: maior intervalo de um QTimer de 10 ms enquanto 300 partidas são
   processadas e mostradas (meta: nenhum bloqueio > 100 ms).
 
-Imprime JSON na última linha. Mede; não reprova: os limites valem a partir do G1.
+Imprime JSON na última linha. Mede; não reprova (o teste lento de
+tests/test_g6_desempenho.py reprova a pulsação acima de 100 ms).
 """
 import json
 import os
@@ -92,12 +93,19 @@ def measure_heartbeat():
     timer.timeout.connect(lambda: ticks.append(time.perf_counter()))
     timer.start()
     _process(window, 300)
-    end = time.perf_counter() + 1.0  # a prévia agendada carrega depois do resultado
+    # O realce do HTML anda em lotes (UI-RNF-03): a medida cobre até ele acabar, e mais 1 s
+    # para a prévia agendada carregar.
+    limit = time.perf_counter() + 30
+    while window.html_highlighter.progressive and time.perf_counter() < limit:
+        window.qt_app.processEvents()
+    highlighted = not window.html_highlighter.progressive
+    end = time.perf_counter() + 1.0
     while time.perf_counter() < end:
         window.qt_app.processEvents()
     timer.stop()
     gaps = [b - a for a, b in zip(ticks, ticks[1:])]
-    return {"pulsacao_300_partidas_max_ms": round(1000 * max(gaps)), "pulsacoes": len(ticks)}
+    return {"pulsacao_300_partidas_max_ms": round(1000 * max(gaps)), "pulsacoes": len(ticks),
+            "realce_completo": highlighted}
 
 
 MEASURES = {"abrir": measure_open, "tema": measure_theme, "pulsacao": measure_heartbeat}
