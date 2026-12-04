@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QGroupBox,
@@ -32,29 +33,35 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListView,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QSlider,
+    QSpinBox,
     QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
 try:
-    from . import cover, cover_print
+    from . import cover, cover_print, cover_spread
     from .ui_messages import number, plural
-    from .cover_raster import svg_to_image, text_contrasts, write_cover_file
+    from .cover_raster import build_spread, svg_to_image, text_contrasts, write_cover_file, write_spread_pdf
 except ImportError:
     import cover
     from ui_messages import number, plural
     import cover_print
-    from cover_raster import svg_to_image, text_contrasts, write_cover_file
+    import cover_spread
+    from cover_raster import build_spread, svg_to_image, text_contrasts, write_cover_file, write_spread_pdf
 
 THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
 COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
 PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
+SPREAD_FILTER = "PDF com sangria de 3 mm (*.pdf)"
+# Campos da capa completa: "Restaurar o modelo" nao mexe neles (sao do livro, nao do modelo).
+BOOK_FIELDS = ("image_path", "focus_x", "focus_y", "back_text", "isbn", "pages", "paper", "spine_mm", "back_color")
 RECENT_LIMIT = 12  # modelos em "Usados recentemente"
 # Copia guardada da imagem: "<nome original>-<16 hex do conteudo>.ext" (antes so "<16 hex>.ext").
 _STORED_IMAGE = re.compile(r"^(?:(?P<stem>.+)-)?[0-9a-f]{16}(?P<ext>\.[A-Za-z0-9]+)$")
@@ -170,9 +177,10 @@ class CoverPreview(QLabel):
     A largura fixa de antes (420 px) saia cortada em telas menores. A capa e redesenhada a cada
     mudanca de tamanho (alguns milissegundos); o desenho nao aumenta o rotulo (politica Ignored)."""
 
-    def __init__(self):
+    def __init__(self, aspect=cover.HEIGHT / cover.WIDTH):
         super().__init__()
         self._svg = ""
+        self.aspect = aspect  # altura / largura (a capa completa e mais larga que alta)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setMinimumSize(240, round(240 * cover.HEIGHT / cover.WIDTH))
@@ -188,7 +196,7 @@ class CoverPreview(QLabel):
     def _draw(self):
         if not self._svg:
             return
-        width = max(1, int(min(self.width(), self.height() * cover.WIDTH / cover.HEIGHT)))
+        width = max(1, int(min(self.width(), self.height() / self.aspect)))
         ratio = self.devicePixelRatioF() or 1.0
         pixmap = QPixmap.fromImage(svg_to_image(self._svg, max(1, round(width * ratio))))
         pixmap.setDevicePixelRatio(ratio)
@@ -460,6 +468,10 @@ class CoverEditorDialog(QDialog):
                                  + (" (ou PDF/X-1a para gráfica)" if cover_print.find_designcraft() else ""))
         export_button.clicked.connect(self.export_cover)
         row.addWidget(export_button)
+        spread_button = QPushButton("Capa &completa…")
+        spread_button.setToolTip("Contracapa, lombada e capa num PDF só, para a gráfica imprimir o livro")
+        spread_button.clicked.connect(self.open_full_cover)
+        row.addWidget(spread_button)
         if self.had_cover:
             remove_button = QPushButton("Livro sem capa")
             remove_button.clicked.connect(self.remove_cover)
@@ -727,8 +739,8 @@ class CoverEditorDialog(QDialog):
         self.preview_timer.start()
 
     def reset_adjustments(self):
-        self.settings = cover.CoverSettings(template_id=self.settings.template_id, image_path=self.settings.image_path,
-                                            focus_x=self.settings.focus_x, focus_y=self.settings.focus_y)
+        self.settings = cover.CoverSettings(template_id=self.settings.template_id,
+                                            **{name: getattr(self.settings, name) for name in BOOK_FIELDS})
         self.sync_controls()
         self.preview_timer.start()
 
@@ -821,6 +833,15 @@ class CoverEditorDialog(QDialog):
         self.accepted_info = self.cover_text()
         self.accept()
 
+    def open_full_cover(self):
+        if not self.validate():
+            QMessageBox.warning(self, "Capa do livro", "Preencha o título e o autor antes de montar a capa completa.")
+            return
+        dialog = FullCoverDialog(self, self.settings, self.cover_text(), self.last_dir)
+        dialog.exec()
+        self.settings = replace(self.settings, **{name: getattr(dialog.settings, name) for name in BOOK_FIELDS})
+        self.last_dir = dialog.last_dir
+
     def export_cover(self):
         if not self.validate():
             QMessageBox.warning(self, "Capa do livro", "Preencha o título e o autor antes de exportar a capa.")
@@ -846,3 +867,173 @@ class CoverEditorDialog(QDialog):
             return
         self.last_dir = os.path.dirname(path)
         self.status_label.setText(f"Capa exportada: {os.path.basename(path)}")
+
+
+class FullCoverDialog(QDialog):
+    """Capa completa para grafica: contracapa (sinopse, ISBN), lombada e capa num PDF com sangria.
+
+    Depois de exec(), settings traz as escolhas (paginas, papel, lombada, sinopse, ISBN, cor da
+    contracapa); a janela do editor as guarda junto com a capa."""
+
+    def __init__(self, parent, settings, text, last_dir=""):
+        super().__init__(parent)
+        self.setWindowTitle("Capa completa para gráfica")
+        self.settings = replace(settings)
+        self.text = text
+        self.last_dir = last_dir or os.path.expanduser("~")
+        self.spread = None
+        self.preview_timer = QTimer(self, singleShot=True, interval=150, timeout=self.update_preview)
+
+        layout = QHBoxLayout(self)
+        left = QVBoxLayout()
+        self.preview = CoverPreview(aspect=0.7)
+        self.preview.setAccessibleName("Prévia da capa completa")
+        self.preview.setMinimumSize(420, 300)
+        left.addWidget(self.preview, 1)
+        guide_note = QLabel("Linhas tracejadas: corte e dobras (não saem no PDF).")
+        set_style_property(guide_note, "role", "note")
+        left.addWidget(guide_note)
+        layout.addLayout(left, 1)
+
+        form_panel = QVBoxLayout()
+        form = QFormLayout()
+        self.pages_spin = QSpinBox()
+        self.pages_spin.setRange(4, 5000)
+        self.pages_spin.setValue(int(settings.pages) or cover_spread.DEFAULT_PAGES)
+        self.pages_spin.setAccessibleName("Número de páginas do livro")
+        form.addRow("&Páginas:", self.pages_spin)
+        self.paper_combo = QComboBox()
+        for paper in cover_spread.PAPERS:
+            self.paper_combo.addItem(paper.name, paper.id)
+        self.paper_combo.setCurrentIndex(max(self.paper_combo.findData(settings.paper), 0))
+        form.addRow("Pa&pel:", self.paper_combo)
+        self.spine_spin = QDoubleSpinBox()
+        self.spine_spin.setRange(0.5, cover_spread.MAX_SPINE_MM)
+        self.spine_spin.setDecimals(1)
+        self.spine_spin.setSingleStep(0.1)
+        self.spine_spin.setSuffix(" mm")
+        self.spine_spin.setAccessibleName("Largura da lombada em milímetros")
+        self.spine_spin.setValue(cover_spread.spread_spine_mm(replace(settings, pages=self.pages_spin.value())))
+        form.addRow("&Lombada:", self.spine_spin)
+        spine_note = QLabel("Estimada pelas páginas e o papel. Confirme com a gráfica e corrija aqui se preciso.")
+        spine_note.setWordWrap(True)
+        set_style_property(spine_note, "role", "note")
+        form.addRow("", spine_note)
+        self.back_combo = QComboBox()
+        for label, value in (("Automática (a cor da capa)", ""), ("Cor de fundo", "bg"), ("Cor de destaque", "accent")):
+            self.back_combo.addItem(label, value)
+        self.back_combo.setCurrentIndex(max(self.back_combo.findData(settings.back_color), 0))
+        form.addRow("&Cor da contracapa:", self.back_combo)
+        self.back_text_edit = QPlainTextEdit(settings.back_text)
+        self.back_text_edit.setPlaceholderText("Sinopse do livro (opcional). Linha em branco separa parágrafos.")
+        self.back_text_edit.setAccessibleName("Sinopse da contracapa")
+        self.back_text_edit.setTabChangesFocus(True)
+        form.addRow("&Sinopse:", self.back_text_edit)
+        self.isbn_edit = QLineEdit(settings.isbn)
+        self.isbn_edit.setPlaceholderText("opcional, ex.: 978-85-0000-000-0")
+        self.isbn_edit.setAccessibleName("ISBN")
+        form.addRow("&ISBN:", self.isbn_edit)
+        self.isbn_error = QLabel()
+        self.isbn_error.setWordWrap(True)
+        set_style_property(self.isbn_error, "role", "error")
+        form.addRow("", self.isbn_error)
+        form_panel.addLayout(form, 1)
+        self.warning_label = QLabel()
+        self.warning_label.setWordWrap(True)
+        set_style_property(self.warning_label, "role", "warning")
+        form_panel.addWidget(self.warning_label)
+        self.size_label = QLabel()
+        form_panel.addWidget(self.size_label)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.export_button = QPushButton("E&xportar PDF…")
+        self.export_button.setDefault(True)
+        self.export_button.clicked.connect(self.export_pdf)
+        buttons.addWidget(self.export_button)
+        close = QPushButton("Fechar")
+        close.clicked.connect(self.accept)
+        buttons.addWidget(close)
+        form_panel.addLayout(buttons)
+        panel = QWidget()
+        panel.setLayout(form_panel)
+        panel.setMinimumWidth(340)
+        layout.addWidget(panel)
+
+        self.pages_spin.valueChanged.connect(self.on_pages_or_paper)
+        self.paper_combo.currentIndexChanged.connect(self.on_pages_or_paper)
+        self.spine_spin.valueChanged.connect(self.on_changed)
+        self.back_combo.currentIndexChanged.connect(self.on_changed)
+        self.back_text_edit.textChanged.connect(self.on_changed)
+        self.isbn_edit.textChanged.connect(self.on_changed)
+        self.on_changed()
+        self.update_preview()
+        self.resize(1100, 640)
+        self.pages_spin.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def on_pages_or_paper(self, *_args):
+        """Paginas ou papel mudaram: a lombada volta a ser a estimada."""
+        estimate = cover_spread.spine_width_mm(self.pages_spin.value(), self.paper_combo.currentData())
+        self.spine_spin.blockSignals(True)
+        self.spine_spin.setValue(max(estimate, self.spine_spin.minimum()))
+        self.spine_spin.blockSignals(False)
+        self.on_changed()
+
+    def on_changed(self, *_args):
+        estimate = cover_spread.spine_width_mm(self.pages_spin.value(), self.paper_combo.currentData())
+        spine = round(self.spine_spin.value(), 1)
+        self.settings = replace(
+            self.settings,
+            pages=float(self.pages_spin.value()),
+            paper=self.paper_combo.currentData(),
+            spine_mm=0.0 if spine == estimate else spine,  # 0 = acompanha as paginas e o papel
+            back_color=self.back_combo.currentData(),
+            back_text=self.back_text_edit.toPlainText().strip(),
+            isbn=self.isbn_edit.text().strip(),
+        )
+        _isbn, error = cover_spread.normalize_isbn(self.settings.isbn)
+        self.isbn_error.setText(error)
+        self.isbn_error.setVisible(bool(error))
+        self.preview_timer.start()
+
+    def update_preview(self):
+        self.spread = build_spread(self.settings, self.text, guides=True)
+        self.preview.aspect = self.spread.height_mm / self.spread.width_mm
+        self.preview.set_svg(self.spread.svg)
+        notes = []
+        if self.spread.overflow:
+            notes.append("A sinopse não coube inteira na contracapa: encurte o texto.")
+        if self.spread.spine_mm < cover_spread.MIN_SPINE_TEXT_MM:
+            notes.append(f"Lombada com menos de {number(cover_spread.MIN_SPINE_TEXT_MM)} mm fica sem texto.")
+        self.warning_label.setText(" ".join(notes))
+        width, height = (f"{value:.1f}".replace(".", ",") for value in self.spread.trim_mm)
+        self.size_label.setText(f"Tamanho de corte: {width} × {height} mm, mais 3 mm de sangria em volta.")
+
+    def export_pdf(self):
+        _isbn, error = cover_spread.normalize_isbn(self.isbn_edit.text())
+        if error:
+            QMessageBox.warning(self, "Capa completa", error + " Corrija ou deixe o ISBN vazio.")
+            self.isbn_edit.setFocus()
+            return
+        self.preview_timer.stop()
+        spread = build_spread(self.settings, self.text)
+        if spread.overflow and QMessageBox.question(
+                self, "Capa completa", "A sinopse não coube inteira e sai cortada. Exportar assim mesmo?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        designcraft = cover_print.find_designcraft()
+        filters = SPREAD_FILTER + (";;" + PRINT_FILTER if designcraft else "")
+        path, chosen = QFileDialog.getSaveFileName(self, "Exportar capa completa",
+                                                   os.path.join(self.last_dir, "capa-completa.pdf"), filters)
+        if not path:
+            return
+        try:
+            if chosen == PRINT_FILTER:
+                cover_print.write_print_pdf(spread.svg, path, self.text.title, self.text.author, cli=designcraft,
+                                            spread=spread)
+            else:
+                write_spread_pdf(spread, path, self.text.title)
+        except Exception as exc:  # erro de disco ou do DesignCraft: mostrar e seguir
+            QMessageBox.critical(self, "Capa completa", str(exc))
+            return
+        self.last_dir = os.path.dirname(path)
+        self.size_label.setText(f"Capa completa exportada: {os.path.basename(path)}")

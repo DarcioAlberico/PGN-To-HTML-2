@@ -123,6 +123,13 @@ class CoverSettings:
     # recorte era sempre pelo centro e podia cortar o assunto da foto.
     focus_x: float = 0.5
     focus_y: float = 0.5
+    # Capa completa para grafica (cover_spread): contracapa e lombada.
+    back_text: str = ""  # sinopse
+    isbn: str = ""  # como o usuario digitou (com hifens)
+    pages: float = 0.0  # 0 = nao informado
+    paper: str = "offset75"
+    spine_mm: float = 0.0  # 0 = estimar pelas paginas e o papel
+    back_color: str = ""  # contracapa: "bg", "accent" ou "" (a cor que domina a frente)
 
     def to_dict(self):
         return asdict(self)
@@ -140,6 +147,10 @@ class CoverSettings:
         settings.overlay = min(max(settings.overlay, 0.0), 0.9)
         settings.focus_x = min(max(settings.focus_x, 0.0), 1.0)
         settings.focus_y = min(max(settings.focus_y, 0.0), 1.0)
+        settings.pages = float(min(max(round(settings.pages), 0), 5000))
+        settings.spine_mm = min(max(settings.spine_mm, 0.0), 80.0)
+        if settings.back_color not in ("", "bg", "accent"):
+            settings.back_color = ""
         for name in ("bg", "fg", "accent"):
             if getattr(settings, name) and not is_color(getattr(settings, name)):
                 setattr(settings, name, "")
