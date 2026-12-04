@@ -169,6 +169,7 @@ class CoverEditorDialog(QDialog):
         self.accepted_settings = None
         self.removed = False
         self._thumbs = OrderedDict()  # (modelo, textos) -> QIcon, da menos para a mais recente
+        self._saved_colors = {}  # paleta -> cores personalizadas deixadas ao trocar de paleta
         self._installed_fonts = {name.lower() for name in QFontDatabase.families()}
 
         self.preview_timer = QTimer(self, singleShot=True, interval=80, timeout=self.update_preview)
@@ -532,10 +533,27 @@ class CoverEditorDialog(QDialog):
         template_id = current.data(Qt.ItemDataRole.UserRole) if current.isValid() else None
         if not template_id or template_id == self.settings.template_id:
             return
-        # As cores personalizadas valem para um modelo; ao trocar, volta-se as do novo modelo.
-        self.settings = replace(self.settings, template_id=template_id, bg="", fg="", accent="")
+        self.settings = replace(self.settings, template_id=template_id, **self._colors_for(template_id))
         self.sync_controls()
         self.preview_timer.start()
+
+    def _colors_for(self, template_id):
+        """Cores personalizadas ao trocar de modelo: ficam se a paleta e a mesma (mudou so o desenho ou
+        a fonte); com outra paleta, ficam guardadas e voltam quando ela for escolhida de novo.
+
+        Antes, clicar em outro modelo descartava as cores escolhidas, sem aviso."""
+        old = self.current_template().palette
+        new = (cover.get_template(template_id) or self.current_template()).palette
+        colors = {name: getattr(self.settings, name) for name, _label in COLOR_FIELDS}
+        if new.id == old.id:
+            return colors
+        if any(colors.values()):
+            self._saved_colors[old.id] = colors
+            self.status_label.setText(f"Suas cores ficam guardadas: voltam ao escolher de novo a paleta “{old.name}”.")
+        else:
+            self._saved_colors.pop(old.id, None)
+            self.status_label.setText("")
+        return self._saved_colors.get(new.id, dict.fromkeys(colors, ""))
 
     # ------------------------------------------------------------ edicao
 
@@ -587,7 +605,7 @@ class CoverEditorDialog(QDialog):
         if not template.layout.uses_image:
             # A imagem so aparece nos modelos com foto: passa para um deles, com a mesma paleta e fonte.
             template_id = f"foto-cheia.{template.palette.id}.{template.typepair.id}"
-            self.settings = replace(self.settings, template_id=template_id, bg="", fg="", accent="")
+            self.settings = replace(self.settings, template_id=template_id)  # mesma paleta: cores ficam
             self.select_in_gallery(template_id)
         self.settings = replace(self.settings, image_path=stored)
         self.status_label.setText("Imagem importada: os modelos com foto usam a sua imagem.")

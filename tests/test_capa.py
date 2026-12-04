@@ -673,6 +673,36 @@ class CoverEditorTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(dialog.settings.image_path, "")
 
+    def pick(self, dialog, template_id):
+        dialog.gallery.setCurrentIndex(dialog.model.index(dialog.model.row_of(template_id)))
+        self.assertEqual(dialog.settings.template_id, template_id)
+
+    def test_custom_colors_survive_a_change_of_layout_or_font(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="classico.marfim.classica"))
+        dialog.settings = replace(dialog.settings, accent="#AA0000", fg="#111111")
+        self.pick(dialog, "blocos.marfim.classica")
+        self.pick(dialog, "blocos.marfim.moderna")
+        self.assertEqual((dialog.settings.accent, dialog.settings.fg, dialog.settings.bg), ("#AA0000", "#111111", ""))
+
+    def test_custom_colors_come_back_with_their_palette(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="classico.marfim.classica"))
+        dialog.settings = replace(dialog.settings, accent="#AA0000")
+        self.pick(dialog, "classico.marinho.classica")
+        self.assertEqual(dialog.settings.accent, "")
+        self.assertIn("Ébano e marfim", dialog.status_label.text())
+        self.pick(dialog, "blocos.marfim.classica")
+        self.assertEqual(dialog.settings.accent, "#AA0000")
+
+    def test_reset_colors_are_not_brought_back(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="classico.marfim.classica"))
+        dialog.settings = replace(dialog.settings, accent="#AA0000")
+        self.pick(dialog, "classico.marinho.classica")
+        self.pick(dialog, "classico.marfim.classica")
+        dialog.reset_adjustments()
+        self.pick(dialog, "classico.marinho.classica")
+        self.pick(dialog, "classico.marfim.classica")
+        self.assertEqual(dialog.settings.accent, "")
+
     def test_adjustments_reach_the_settings_and_reset(self):
         dialog = self.dialog(settings=cover.CoverSettings(template_id=cover.default_template_id()))
         dialog.scale_slider.setValue(130)
