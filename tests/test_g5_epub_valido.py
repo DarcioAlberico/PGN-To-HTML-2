@@ -86,12 +86,15 @@ class EpubTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("PGN_EPUBCHECK"), "defina PGN_EPUBCHECK=<caminho do epubcheck.jar>")
 class EpubcheckTests(unittest.TestCase):
-    """Corpus inteiro em cinco combinacoes: diagramas imagem e Merida, exercicios, Noturno com
-    "Adaptar ao modo escuro do leitor", com capa. Zero erros e zero advertencias."""
+    """Corpus inteiro em sete combinacoes: diagramas imagem e nas tres fontes, exercicios,
+    Noturno com "Adaptar ao modo escuro do leitor", com capa. Zero erros e zero advertencias."""
 
     CASES = (("classic", "classic", False, "book", False), ("merida", "classic", False, "book", False),
              ("merida", "night", True, "both", False), ("classic", "modern", True, "exercises", False),
-             ("merida", "magazine", False, "book", True))
+             ("merida", "magazine", False, "book", True),
+             # As outras fontes de diagrama, cada uma com o proprio arquivo embutido.
+             ("font:chesstepoztlan.ttf", "classic", False, "book", False),
+             ("font:chessjiutepec.ttf", "modern", False, "book", False))
 
     def test_corpus_sem_erros(self):
         text = corpus_text()
@@ -113,6 +116,10 @@ class EpubcheckTests(unittest.TestCase):
                                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
                 report = done.stdout + done.stderr
                 self.assertIn("No errors or warnings detected", report, report[-3000:])
+                font = chess_diagrams.get_diagram_font_filename(result.diagram_style)
+                if font:
+                    with zipfile.ZipFile(path) as package:
+                        self.assertTrue([n for n in package.namelist() if n.endswith("/" + font)], font)
 
 
 if __name__ == "__main__":
