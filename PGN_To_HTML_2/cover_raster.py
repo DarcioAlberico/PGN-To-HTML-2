@@ -12,12 +12,13 @@ familia instalada; o SVG gravado no livro continua com a lista (navegadores).
 import html
 import os
 import re
+from functools import lru_cache
 
 try:
-    from .cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg
+    from .cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg, set_text_measurer
     from .models import BookCover
 except ImportError:
-    from cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg
+    from cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg, set_text_measurer
     from models import BookCover
 
 _app = None  # QGuiApplication criado aqui (fora da janela); mantido vivo
@@ -39,6 +40,31 @@ def _ensure_gui_app():
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"))
         _app = QApplication([])
+
+
+_MEASURE_PX = 100  # mede neste tamanho e escala: o Qt arredonda o tamanho em pixels
+
+
+@lru_cache(maxsize=1)
+def _installed_families_cached():
+    return _installed_families()
+
+
+@lru_cache(maxsize=8192)
+def _width_at_100px(text, family_list, weight, italic):
+    from PySide6.QtGui import QFont, QFontMetricsF
+
+    font = QFont(pick_family(family_list, _installed_families_cached()))
+    font.setPixelSize(_MEASURE_PX)
+    font.setWeight(QFont.Weight(int(weight or 400)))
+    font.setItalic(bool(italic))
+    return QFontMetricsF(font).horizontalAdvance(text)
+
+
+def qt_text_width(text, family_list, size, weight="400", italic=False):
+    """Largura do texto na fonte que desenha a capa (a mesma escolha de pick_family)."""
+    _ensure_gui_app()
+    return _width_at_100px(text, html.unescape(family_list), str(weight), bool(italic)) * size / _MEASURE_PX
 
 
 def _installed_families():
@@ -188,3 +214,8 @@ def build_book_cover(settings, info, png_width=WIDTH):
     svg = render_cover_svg(settings, text)
     return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text),
                      pdf=svg_to_pdf_bytes(svg, text.title))
+
+
+# A quebra de linha das capas passa a medir com a fonte de verdade (antes: estimativa por
+# caractere, que deixava nomes longos em maiusculas passarem da margem).
+set_text_measurer(qt_text_width)
