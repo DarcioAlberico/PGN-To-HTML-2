@@ -19,6 +19,7 @@ import html
 import io
 import os
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, fields, replace
 from functools import lru_cache
 
@@ -1116,6 +1117,18 @@ def _templates_by_id():
 
 def get_template(template_id):
     return _templates_by_id().get(template_id or "")
+
+
+def _fold(text):
+    """Minusculas e sem acentos ('Ébano' -> 'ebano'), para a busca."""
+    decomposed = unicodedata.normalize("NFD", text or "")
+    return "".join(char for char in decomposed if unicodedata.category(char) != "Mn").casefold()
+
+
+def template_matches(template, query):
+    """Busca da galeria: cada palavra precisa aparecer no nome do estilo, da paleta ou da tipografia."""
+    haystack = _fold(f"{template.name} {template.id}")
+    return all(word in haystack for word in _fold(query).split())
 
 
 def default_template_id():

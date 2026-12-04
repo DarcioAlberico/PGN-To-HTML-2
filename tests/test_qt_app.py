@@ -196,6 +196,19 @@ class QtWindowTests(unittest.TestCase):
         editor.assert_called_once()
         self.assertFalse(os.path.exists(path))
 
+    def test_cover_gallery_state_is_kept_even_when_the_editor_is_cancelled(self):
+        import cover_dialog
+
+        self.addCleanup(self.app.user_settings.pop, "cover_gallery", None)
+        self.app.user_settings["cover_gallery"] = {"search": "vinho"}
+        editor = mock.MagicMock()
+        editor.return_value.exec.return_value = 0  # Cancelar
+        editor.return_value.gallery_state.return_value = {"search": "ébano", "recent": ["a.b.c"]}
+        with mock.patch.object(cover_dialog, "CoverEditorDialog", editor):
+            self.assertFalse(self.app.open_cover_editor())
+        self.assertEqual(editor.call_args.kwargs["gallery_state"], {"search": "vinho"})
+        self.assertEqual(self.app.settings_data()["cover_gallery"], {"search": "ébano", "recent": ["a.b.c"]})
+
     def test_cover_reaches_the_html_and_the_docx(self):
         self.use_cover()
         self.process(FEN_GAME)
