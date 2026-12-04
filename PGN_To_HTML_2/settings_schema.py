@@ -55,6 +55,8 @@ FIELDS = {
     "book_publisher": ("", _is_str),
     "inline_comment_max": (INLINE_COMMENT_DEFAULT, _int_between(0, 1000)),
     "cover": (None, lambda value: value is None or isinstance(value, dict)),
+    # Galeria do editor de capas: filtros, busca e modelos usados (cover_dialog.gallery_state).
+    "cover_gallery": ({}, lambda value: isinstance(value, dict)),
     "theme": ("classic", _one_of(*_keys(theme_presets.THEMES))),
     "comments": ("boxed", _one_of(*_keys(theme_presets.COMMENT_STYLES))),
     "book_dark_adapt": (False, _is_bool),  # "Adaptar ao modo escuro do leitor" (5.9)
@@ -75,7 +77,7 @@ FIELDS = {
 
 
 def defaults():
-    settings = {key: (list(default) if isinstance(default, list) else default)
+    settings = {key: (type(default)(default) if isinstance(default, (list, dict)) else default)
                 for key, (default, _valid) in FIELDS.items()}
     settings["version"] = VERSION
     return settings

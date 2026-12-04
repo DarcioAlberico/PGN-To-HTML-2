@@ -639,9 +639,10 @@ class CoverEditorTests(unittest.TestCase):
         self.addCleanup(self._folder.cleanup)
         self.folder = self._folder.name
 
-    def dialog(self, info=None, settings=None):
+    def dialog(self, info=None, settings=None, gallery_state=None):
         info = info or BookInfo(title="Finais", author="")
-        dialog = cover_dialog.CoverEditorDialog(None, info, settings, self.folder, os.path.join(self.folder, "capas"))
+        dialog = cover_dialog.CoverEditorDialog(None, info, settings, self.folder, os.path.join(self.folder, "capas"),
+                                                gallery_state=gallery_state)
         self.addCleanup(dialog.deleteLater)
         return dialog
 
@@ -711,6 +712,48 @@ class CoverEditorTests(unittest.TestCase):
             self.assertFalse(dialog.set_image(fake))
         warning.assert_called_once()
         self.assertEqual(dialog.settings.image_path, "")
+
+    def test_search_ignores_case_and_accents(self):
+        dialog = self.dialog()
+        dialog.search_edit.setText("EBANO  blocos")
+        names = {t.name for t in dialog.model.templates}
+        self.assertEqual(len(names), len(cover.TYPEPAIRS))
+        self.assertTrue(all(name.startswith("Bloco de cor") and "Ébano" in name for name in names))
+        dialog.search_edit.setText("nada-disso")
+        self.assertEqual(dialog.model.rowCount(), 0)
+        self.assertEqual(dialog.count_label.text(), "Nenhum modelo com esses filtros.")
+
+    def test_used_templates_come_first_in_recents(self):
+        first = self.dialog(BookInfo(title="Finais", author="Ana"))
+        self.assertFalse(first.recent_check.isEnabled())
+        self.pick(first, "blocos.marfim.classica")
+        first.accept_cover()
+        second = self.dialog(BookInfo(title="Finais", author="Ana"), gallery_state=first.gallery_state())
+        self.pick(second, "classico.marinho.classica")
+        second.accept_cover()
+        third = self.dialog(gallery_state=second.gallery_state())
+        third.recent_check.setChecked(True)
+        self.assertEqual([t.id for t in third.model.templates],
+                         ["classico.marinho.classica", "blocos.marfim.classica"])
+
+    def test_filters_and_search_are_remembered(self):
+        first = self.dialog(settings=cover.CoverSettings(template_id="blocos.vinho.moderna"))
+        first.layout_filter.setCurrentIndex(first.layout_filter.findData("blocos"))
+        first.search_edit.setText("vinho")
+        state = json.loads(json.dumps(first.gallery_state()))  # passa pelo arquivo de preferencias
+        again = self.dialog(settings=cover.CoverSettings(template_id="blocos.vinho.moderna"), gallery_state=state)
+        self.assertEqual((again.layout_filter.currentData(), again.search_edit.text()), ("blocos", "vinho"))
+        self.assertEqual(again.model.rowCount(), len(cover.TYPEPAIRS))
+        self.assertEqual(again.gallery.currentIndex().data(cover_dialog.Qt.ItemDataRole.UserRole),
+                         "blocos.vinho.moderna")
+
+    def test_remembered_filters_never_hide_the_current_cover(self):
+        state = {"layout": "blocos", "search": "vinho", "recent": ["nao.existe", 7], "recent_only": True}
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="classico.marfim.classica"),
+                             gallery_state=state)
+        self.assertEqual((dialog.layout_filter.currentIndex(), dialog.search_edit.text()), (0, ""))
+        self.assertEqual(dialog.recent_ids, [])
+        self.assertEqual(dialog.model.rowCount(), len(cover.list_templates()))
 
     def pick(self, dialog, template_id):
         dialog.gallery.setCurrentIndex(dialog.model.index(dialog.model.row_of(template_id)))
@@ -938,9 +981,9 @@ class CoverEditorTests(unittest.TestCase):
         # Ia do formulario aos botoes, depois aos filtros e so entao a galeria, a esquerda.
         dialog = self.shown(1320, 800)
         d = dialog
-        expected = [d.layout_filter, d.palette_filter, d.type_filter, d.image_only_check, d.gallery,
+        expected = [d.search_edit, d.layout_filter, d.palette_filter, d.type_filter, d.image_only_check, d.gallery,
                     d.title_edit, d.subtitle_edit, d.author_edit, d.publisher_edit, d.import_button]
-        chain = self.tab_chain(d, d.layout_filter)
+        chain = self.tab_chain(d, d.search_edit)
         self.assertEqual(chain[:len(expected)], expected)
         self.assertLess(chain.index(d.align_combo), chain.index(d.ok_button))
         self.assertEqual(chain[-1], d.ok_button)  # o ultimo antes de voltar aos filtros

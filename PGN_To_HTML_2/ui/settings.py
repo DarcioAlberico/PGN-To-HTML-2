@@ -95,8 +95,13 @@ class SettingsMixin:
         info = BookInfo(title=self.book_title_edit.text().strip(), author=self.book_author_edit.text().strip(),
                         subtitle=self.book_subtitle, publisher=self.book_publisher)
         dialog = CoverEditorDialog(self.window, info, self.cover_settings, self.last_dir,
-                                   os.path.join(get_user_config_dir(), "capas"))
-        if not dialog.exec():
+                                   os.path.join(get_user_config_dir(), "capas"),
+                                   gallery_state=self.user_settings.get("cover_gallery"))
+        accepted = dialog.exec()
+        # Filtros, busca e modelos usados valem para a proxima abertura, mesmo se o editor foi cancelado.
+        self.user_settings["cover_gallery"] = dialog.gallery_state()
+        if not accepted:
+            self.save_user_settings()
             return False
         self.apply_cover_choice(dialog.accepted_info, None if dialog.removed else dialog.accepted_settings)
         self.last_dir = self.resolve_existing_dir(dialog.last_dir)
@@ -203,6 +208,7 @@ class SettingsMixin:
             "book_subtitle": self.book_subtitle,
             "book_publisher": self.book_publisher,
             "cover": self.cover_settings.to_dict() if self.cover_settings else None,
+            "cover_gallery": self.user_settings.get("cover_gallery", {}),
             "theme": self.css_preset_combo.currentData(),
             "comments": self.comments_combo.currentData(),
             "book_dark_adapt": self.dark_adapt_checkbox.isChecked(),

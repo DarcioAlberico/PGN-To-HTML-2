@@ -54,6 +54,7 @@ IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
 COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
 PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
+RECENT_LIMIT = 12  # modelos em "Usados recentemente"
 
 
 def set_style_property(widget, name, value):
@@ -156,9 +157,10 @@ class CoverPreview(QLabel):
 
 class CoverEditorDialog(QDialog):
     """Resultado depois de exec(): accepted_info (title, author, subtitle, publisher),
-    accepted_settings (CoverSettings) ou removed=True."""
+    accepted_settings (CoverSettings) ou removed=True. gallery_state() devolve os filtros, a busca e
+    os modelos usados, para a janela guardar e passar de volta ao abrir de novo (gallery_state=...)."""
 
-    def __init__(self, parent, info, settings=None, last_dir="", image_store_dir=""):
+    def __init__(self, parent, info, settings=None, last_dir="", image_store_dir="", gallery_state=None):
         super().__init__(parent)
         self.setWindowTitle("Capa do livro")
         self.last_dir = last_dir or os.path.expanduser("~")
@@ -185,7 +187,7 @@ class CoverEditorDialog(QDialog):
         layout.addWidget(splitter, 1)
         layout.addLayout(self._build_buttons())
 
-        self.apply_filters()
+        self._restore_gallery(gallery_state if isinstance(gallery_state, dict) else {})
         self.sync_controls()
         self.validate()
         self.update_preview()
@@ -218,7 +220,19 @@ class CoverEditorDialog(QDialog):
         font.setPointSizeF(font.pointSizeF() * 12 / 9)  # font.title (§5.2), proporcional ao tamanho do texto
         font.setWeight(QFont.Weight.DemiBold)
         title.setFont(font)
-        box.addWidget(title)
+        # Busca na linha do titulo (uma linha a mais nao caberia em 1093 x 650).
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText("Buscar…")
+        self.search_edit.setToolTip("Busca pelo nome do estilo, da paleta ou da tipografia (ex.: medalhão vinho).")
+        self.search_edit.setMinimumWidth(120)
+        self.search_edit.setAccessibleName("Buscar modelo")
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self.apply_filters)
+        title_row = QHBoxLayout()
+        title_row.addWidget(title)
+        title_row.addStretch(1)
+        title_row.addWidget(self.search_edit, 1)
+        box.addLayout(title_row)
 
         filters = QFormLayout()
         self.layout_filter = self._filter_combo("Todos os estilos", [(l.name, l.id) for l in cover.LAYOUTS])
@@ -229,7 +243,14 @@ class CoverEditorDialog(QDialog):
         filters.addRow("Ti&pografia:", self.type_filter)
         self.image_only_check = QCheckBox("Só modelos com imagem")
         self.image_only_check.toggled.connect(self.apply_filters)
-        filters.addRow("", self.image_only_check)
+        self.recent_check = QCheckBox("Recentes")
+        self.recent_check.setAccessibleName("Só modelos usados recentemente")
+        self.recent_check.toggled.connect(self.apply_filters)
+        checks = QHBoxLayout()
+        checks.addWidget(self.image_only_check)
+        checks.addWidget(self.recent_check)
+        checks.addStretch(1)
+        filters.addRow(checks)  # linha inteira: com a coluna dos rotulos a galeria ficava larga demais
         box.addLayout(filters)
 
         self.count_label = QLabel()
@@ -526,14 +547,68 @@ class CoverEditorDialog(QDialog):
         palette_id = self.palette_filter.currentData()
         type_id = self.type_filter.currentData()
         image_only = self.image_only_check.isChecked()
+        query = self.search_edit.text()
+        if self.recent_check.isChecked():  # na ordem de uso, o mais recente primeiro
+            candidates = [cover.get_template(template_id) for template_id in self.recent_ids]
+        else:
+            candidates = cover.list_templates()
         return [
             template
-            for template in cover.list_templates()
+            for template in candidates
             if (not layout_id or template.layout.id == layout_id)
             and (not palette_id or template.palette.id == palette_id)
             and (not type_id or template.typepair.id == type_id)
             and (not image_only or template.layout.uses_image)
+            and cover.template_matches(template, query)
         ]
+
+    # Filtros lembrados entre uma abertura e outra (antes a galeria sempre voltava ao comeco).
+    _FILTER_KEYS = (("layout", "layout_filter"), ("palette", "palette_filter"), ("type", "type_filter"))
+
+    def gallery_state(self):
+        state = {key: getattr(self, combo).currentData() for key, combo in self._FILTER_KEYS}
+        state.update(image_only=self.image_only_check.isChecked(), recent_only=self.recent_check.isChecked(),
+                     search=self.search_edit.text(), recent=list(self.recent_ids))
+        return state
+
+    def _restore_gallery(self, state):
+        recent = state.get("recent")
+        self.recent_ids = list(dict.fromkeys(
+            template_id for template_id in (recent if isinstance(recent, list) else [])
+            if isinstance(template_id, str) and cover.get_template(template_id)))[:RECENT_LIMIT]
+        self.recent_check.setEnabled(bool(self.recent_ids))
+        self.recent_check.setToolTip("Os últimos modelos que você usou." if self.recent_ids
+                                     else "Nenhuma capa usada ainda.")
+        widgets = (self.layout_filter, self.palette_filter, self.type_filter, self.image_only_check,
+                   self.recent_check, self.search_edit)
+        for widget in widgets:
+            widget.blockSignals(True)
+        try:
+            for key, combo in self._FILTER_KEYS:
+                getattr(self, combo).setCurrentIndex(max(getattr(self, combo).findData(state.get(key) or ""), 0))
+            self.image_only_check.setChecked(state.get("image_only") is True)
+            self.recent_check.setChecked(state.get("recent_only") is True and bool(self.recent_ids))
+            search = state.get("search")
+            self.search_edit.setText(search if isinstance(search, str) else "")
+            if self.settings.template_id not in {t.id for t in self.filtered_templates()}:
+                self._clear_filters()  # a capa atual precisa estar a vista na galeria
+        finally:
+            for widget in widgets:
+                widget.blockSignals(False)
+        self.apply_filters()
+
+    def _clear_filters(self):
+        for _key, combo in self._FILTER_KEYS:
+            getattr(self, combo).setCurrentIndex(0)
+        self.image_only_check.setChecked(False)
+        self.recent_check.setChecked(False)
+        self.search_edit.clear()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Ao abrir, a galeria mostra o modelo atual (o scrollTo de antes do show nao tem efeito).
+        QTimer.singleShot(0, lambda: self.gallery.scrollTo(self.gallery.currentIndex(),
+                                                           QListView.ScrollHint.PositionAtCenter))
 
     def apply_filters(self, *_args):
         templates = self.filtered_templates()
@@ -696,6 +771,9 @@ class CoverEditorDialog(QDialog):
             return
         self.accepted_info = self.cover_text()
         self.accepted_settings = replace(self.settings)
+        self.recent_ids = [self.settings.template_id] + [
+            template_id for template_id in self.recent_ids if template_id != self.settings.template_id
+        ][: RECENT_LIMIT - 1]
         self.accept()
 
     def remove_cover(self):
