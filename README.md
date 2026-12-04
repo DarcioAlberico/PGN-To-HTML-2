@@ -186,6 +186,7 @@ A configuração fica em `pyproject.toml` e `tests/conftest.py`. Camadas:
 - **Visual:** largura em celular, contraste AA e PDF no Chromium do Qt (`tests/pagina_chromium.py`); são pulados sem Qt WebEngine.
 - **Lentos:** `PGN_TESTES_LENTOS=1` roda desempenho e instalação do wheel numa venv fora do repositório.
 - **Executável:** `PGN_TESTES_EXE=1` gera o executável e o testa sem Python no ambiente. Para reaproveitar um já gerado, aponte `PGN_EXE_DIR` para a pasta `PGN-To-HTML`.
+- **EPUB válido:** `PGN_EPUBCHECK=<caminho do epubcheck.jar>` (EPUBCheck 5.4.0, precisa de Java) valida o corpus em sete combinações, com as três fontes de diagrama; zero erros e zero advertências.
 
 ## Qualidade (ub-mode)
 
