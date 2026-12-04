@@ -42,12 +42,12 @@ from PySide6.QtWidgets import (
 try:
     from . import cover, cover_print
     from .ui_messages import number, plural
-    from .cover_raster import svg_to_image, write_cover_file
+    from .cover_raster import svg_to_image, text_contrasts, write_cover_file
 except ImportError:
     import cover
     from ui_messages import number, plural
     import cover_print
-    from cover_raster import svg_to_image, write_cover_file
+    from cover_raster import svg_to_image, text_contrasts, write_cover_file
 
 THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;Todos (*.*)"
@@ -611,19 +611,27 @@ class CoverEditorDialog(QDialog):
 
     def update_preview(self):
         template = self.current_template()
-        self.preview_label.set_svg(cover.render_cover_svg(self.settings, self._sample_text()))
+        svg = cover.render_cover_svg(self.settings, self._sample_text())
+        self.preview_label.set_svg(svg)
         self.template_name_label.setText(template.name)
         self.preview_label.setToolTip(cover.alt_text(self._sample_text()))
-        self.contrast_label.setText(self._contrast_warning(template))
+        self.contrast_label.setText(self._contrast_warning(template, svg))
 
-    def _contrast_warning(self, template):
-        if template.layout.uses_image or not (self.settings.bg or self.settings.fg):
+    def _contrast_warning(self, template, svg):
+        """Aviso quando algum texto fica ilegivel sobre o que esta atras dele (foto, cor, desenho).
+
+        Medido na capa de verdade (cover_raster.text_contrasts), e nao so nas cores escolhidas: texto
+        branco sobre foto clara sem escurecer passava sem aviso."""
+        low = [(ratio / minimum, content, ratio, minimum) for content, ratio, minimum in text_contrasts(svg)
+               if ratio < minimum]
+        if not low:
             return ""
-        palette = cover.resolve_palette(template, self.settings)
-        ratio = cover.contrast(palette.fg, palette.bg)
-        if ratio >= 4.5:
-            return ""
-        return f"Contraste do texto {ratio:.1f}:1, abaixo de 4,5:1: pode ficar difícil de ler.".replace(".", ",", 1)
+        _share, content, ratio, minimum = min(low)
+        hint = ("Aumente “Escurecer sob o texto”." if template.layout.uses_image and self.settings.show_text
+                else "Ajuste as cores.")
+        ratio_text = f"{ratio:.1f}".replace(".", ",")
+        minimum_text = f"{minimum:.1f}".replace(".", ",")
+        return f"Contraste baixo: “{content}” fica em {ratio_text}:1 (o mínimo é {minimum_text}:1). {hint}"
 
     # ------------------------------------------------------------ saida
 

@@ -223,3 +223,53 @@ def build_book_cover(settings, info, png_width=EBOOK_WIDTH_PX):
 # A quebra de linha das capas passa a medir com a fonte de verdade (antes: estimativa por
 # caractere, que deixava nomes longos em maiusculas passarem da margem).
 set_text_measurer(qt_text_width)
+
+
+# ---------------------------------------------------------------- contraste real dos textos
+
+_TEXT_ELEMENT = re.compile(r"<text\b[^>]*>.*?</text>", re.S)
+_TEXT_PARTS = re.compile(
+    r'<text x="([\d.]+)" y="([\d.]+)" font-family="([^"]*)" font-size="([\d.]+)"(?: font-weight="(\d+)")?'
+    r' fill="(#[0-9A-Fa-f]{6})" text-anchor="(\w+)"([^>]*)>([^<]*)</text>')
+LARGE_TEXT = 36  # 18 pt na folha A4 (1 unidade = 0,175 mm): texto grande da WCAG, minimo 3:1
+SAMPLE_WIDTH = 600
+
+
+def _luminance(red, green, blue):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+
+def text_contrasts(svg_text):
+    """[(texto, contraste, minimo)] de cada texto, medido sobre o que esta desenhado atras dele.
+
+    A capa e desenhada sem os textos; sob cada texto, o contraste e o do pixel de fundo no 10o
+    percentil (pior caso, sem se deixar levar por um ou outro pixel de borda). Minimo da WCAG:
+    3:1 para texto grande, 4,5:1 para o resto."""
+    background = svg_to_image(_TEXT_ELEMENT.sub("", svg_text), SAMPLE_WIDTH)
+    scale = SAMPLE_WIDTH / WIDTH
+    results = []
+    for x, y, family, size, weight, fill, anchor, rest, content in _TEXT_PARTS.findall(svg_text):
+        content = html.unescape(content).strip()
+        if not content:
+            continue
+        size, x, y = float(size), float(x), float(y)
+        spacing = re.search(r'letter-spacing="([\d.]+)"', rest)
+        width = qt_text_width(content, family, size, weight or "400", "italic" in rest)
+        width += float(spacing.group(1)) * len(content) if spacing else 0
+        left = {"start": x, "middle": x - width / 2, "end": x - width}.get(anchor, x)
+        text_luminance = _luminance(*(int(fill[i:i + 2], 16) for i in (1, 3, 5)))
+        ratios = []
+        for px in range(max(0, int(left * scale)), min(background.width(), int((left + width) * scale)), 2):
+            for py in range(max(0, int((y - size * 0.7) * scale)), min(background.height(), int(y * scale)), 2):
+                color = background.pixelColor(px, py)
+                bg_luminance = _luminance(color.red(), color.green(), color.blue())
+                high, low = max(text_luminance, bg_luminance), min(text_luminance, bg_luminance)
+                ratios.append((high + 0.05) / (low + 0.05))
+        if ratios:
+            ratios.sort()
+            results.append((content, round(ratios[len(ratios) // 10], 2), 3.0 if size >= LARGE_TEXT else 4.5))
+    return results
+

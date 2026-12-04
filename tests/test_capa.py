@@ -339,6 +339,37 @@ class RasterTests(unittest.TestCase):
                             problems.append(f"{template_id}: {content!r} passa {over:.0f} px")
         self.assertEqual(problems, [])
 
+    def light_photo(self, folder):
+        from PIL import Image
+
+        path = os.path.join(folder, "clara.png")
+        Image.new("RGB", (900, 1300), (245, 242, 235)).save(path)
+        return path
+
+    def test_contrast_is_measured_over_what_is_behind_the_text(self):
+        # Texto branco sobre foto clara, sem escurecer: o aviso antigo so olhava as cores escolhidas.
+        template = next(t for t in cover.list_templates() if t.layout.id == "foto-cheia")
+        with tempfile.TemporaryDirectory() as folder:
+            photo = self.light_photo(folder)
+            plain = cover.render_cover_svg(cover.CoverSettings(template_id=template.id, image_path=photo,
+                                                               overlay=0.0), TEXT)
+            darkened = cover.render_cover_svg(cover.CoverSettings(template_id=template.id, image_path=photo,
+                                                                  overlay=0.9), TEXT)
+        self.assertTrue(any(ratio < minimum for _text, ratio, minimum in cover_raster.text_contrasts(plain)))
+        self.assertFalse([item for item in cover_raster.text_contrasts(darkened) if item[1] < item[2]])
+
+    def test_templates_without_photo_have_readable_text(self):
+        # Todos os estilos sem foto em 4 paletas (clara, escura, branca, verde); a varredura das 14
+        # paletas (350 modelos, nenhum texto abaixo do minimo) foi feita a mao e leva 14 s.
+        for template in cover.list_templates():
+            if (template.layout.uses_image or template.typepair.id != "classica"
+                    or template.palette.id not in ("marfim", "noite", "papel", "torneio")):
+                continue
+            svg = cover.render_cover_svg(cover.CoverSettings(template_id=template.id), TEXT)
+            low = [item for item in cover_raster.text_contrasts(svg) if item[1] < item[2]]
+            with self.subTest(modelo=template.id):
+                self.assertEqual(low, [])
+
     def test_font_lists_become_one_installed_family_for_qt(self):
         installed = {"georgia": "Georgia", "arial": "Arial"}
         self.assertEqual(cover_raster.pick_family("'Palatino Linotype', Georgia, serif", installed), "Georgia")
@@ -711,6 +742,20 @@ class CoverEditorTests(unittest.TestCase):
         dialog.thumbnail(cover.list_templates()[-1])
         self.assertIn((oldest_kept.id, dialog._thumb_key()), dialog._thumbs)
         self.assertNotIn((templates[51].id, dialog._thumb_key()), dialog._thumbs)
+
+    def test_editor_warns_about_text_over_a_light_photo(self):
+        from PIL import Image
+
+        photo = os.path.join(self.folder, "clara.png")
+        Image.new("RGB", (900, 1300), (245, 242, 235)).save(photo)
+        dialog = self.dialog(BookInfo(title="Finais", author="Ana"))
+        dialog.set_image(photo)
+        dialog.overlay_slider.setValue(0)
+        dialog.update_preview()
+        self.assertIn("Escurecer sob o texto", dialog.contrast_label.text())
+        dialog.overlay_slider.setValue(90)
+        dialog.update_preview()
+        self.assertEqual(dialog.contrast_label.text(), "")
 
     def test_existing_cover_can_be_removed(self):
         dialog = self.dialog(BookInfo(title="Finais", author="Ana"),
