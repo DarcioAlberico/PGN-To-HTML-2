@@ -44,9 +44,11 @@ class FindMixin:
         self.find_count = QLabel("")
         self.find_count.setAccessibleName("Resultado da busca")
         self.find_buttons = []
+        # Anterior e Proximo so com a seta (icone recolorido pelo modo, appearance.refresh_icons):
+        # com texto, os tres botoes espremiam o campo na coluna estreita da Fonte.
         for text, name, tip, handler in (
-            ("Anterior", "Resultado anterior", "Resultado anterior (Shift+Enter)", lambda: self.find_next(True)),
-            ("Próximo", "Próximo resultado", "Próximo resultado (Enter)", lambda: self.find_next(False)),
+            ("", "Resultado anterior", "Resultado anterior (Shift+Enter)", lambda: self.find_next(True)),
+            ("", "Próximo resultado", "Próximo resultado (Enter)", lambda: self.find_next(False)),
             ("Fechar", "Fechar a busca", "Fechar a busca (Esc)", self.close_find),
         ):
             button = QToolButton()

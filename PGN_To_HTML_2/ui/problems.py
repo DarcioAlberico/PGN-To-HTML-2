@@ -149,8 +149,16 @@ class ProblemsMixin:
             selection.format.setUnderlineColor(QColor(color))
             selections.append(selection)
         self.txt_pgn.setExtraSelections(selections)
+        marks = {}
+        for problem in self.problems:
+            if problem.line:
+                line = problem.line + self._problem_offset - 1
+                if marks.get(line, ("warning",))[0] != "error":  # erro vence aviso na mesma linha
+                    marks[line] = (problem.severity, f"{problem.severity_label}: {problem.text}")
+        self.txt_pgn.set_line_marks(marks)
 
     def on_pgn_changed_for_problems(self):
         if self.problems and self.problems_stale_label.isHidden():
             self.problems_stale_label.show()
             self.txt_pgn.setExtraSelections([])  # as linhas podem ter mudado
+            self.txt_pgn.set_line_marks({})

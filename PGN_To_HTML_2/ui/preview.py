@@ -364,6 +364,26 @@ class PreviewMixin:
 
     # ------------------------------------------------------------ largura da janela (§4.2)
 
+    SPLIT_SHARES = {"split_source": 0.75, "split_preview": 0.25, "split_even": 0.5}
+
+    def split_source(self):
+        self._split("split_source")
+
+    def split_preview(self):
+        self._split("split_preview")
+
+    def split_even(self):
+        self._split("split_even")
+
+    def _split(self, action_id):
+        """Divisor pelo menu (UI-RF-03, 2.5.7): a parte da Fonte na largura do divisor."""
+        if self.preview_placement != "side":
+            self.notice("A prévia está numa aba da Fonte (janela estreita): não há divisor.")
+            return
+        total = sum(self.splitter.sizes())
+        source = round(total * self.SPLIT_SHARES[action_id])
+        self.splitter.setSizes([source, total - source])
+
     def set_preview_placement(self, placement):
         """'side': previa ao lado da Fonte; 'tab': previa como aba da Fonte (tela estreita).
         O foco que estava na previa continua nela (3.2.2)."""

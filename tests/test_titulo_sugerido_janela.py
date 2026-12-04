@@ -47,6 +47,7 @@ class TituloSugeridoTests(unittest.TestCase):
         self.assertEqual(self.app.settings_data()["book_title"], "Partidas Escolhidas")
         import json
 
+        self.app.flush_user_settings()  # a gravacao e adiada 500 ms (UI-RF-07)
         with open(self.app.settings_path, encoding="utf-8") as file_obj:
             saved = json.load(file_obj)
         self.assertEqual((saved["book_title"], saved["book_author"]), ("Partidas Escolhidas", "Morphy"))

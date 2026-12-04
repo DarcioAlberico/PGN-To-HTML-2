@@ -5,10 +5,12 @@ Mixin do App (pgn_qt_window). Saiu do arquivo unico na Interface Grafica 2.7."""
 import json
 import os
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog
 
 try:
-    from .. import book_suggest, cover, settings_schema, theme_presets
+    from .. import book_suggest, cover, settings_schema, theme_presets, ui_actions
+    from ..ui_messages import export_label
     from ..app_settings import ensure_settings_dir, get_settings_load_candidates, get_user_config_dir
     from ..game_html import INLINE_COMMENT_MAX
     from ..html_export import replace_cover_html
@@ -18,6 +20,8 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import cover
     import settings_schema
     import theme_presets
+    import ui_actions
+    from ui_messages import export_label
     from app_settings import ensure_settings_dir, get_settings_load_candidates, get_user_config_dir
     from game_html import INLINE_COMMENT_MAX
     from html_export import replace_cover_html
@@ -97,6 +101,22 @@ class SettingsMixin:
         self.apply_cover_choice(dialog.accepted_info, None if dialog.removed else dialog.accepted_settings)
         self.last_dir = self.resolve_existing_dir(dialog.last_dir)
         return True
+
+    # ------------------------------------------------------------ G7
+
+    def mark_next_generation_options(self):
+        """Dica nas opcoes que so valem na proxima geracao (UI-RF-11); o tema muda na hora."""
+        for widget in (self.book_title_edit, self.book_author_edit, self.book_footer_edit, self.inline_limit_spin,
+                       self.diagram_style_combo, self.exercise_mode_combo, self.engine_enabled_checkbox,
+                       self.engine_path_edit, self.engine_depth_spin):
+            tip = widget.toolTip().strip()
+            widget.setToolTip((tip.rstrip(".") + ". " if tip else "") + "Vale na próxima geração.")
+
+    def update_export_labels(self, *_args):
+        """Com o HTML editado, EPUB, DOCX e PDF dizem que as edicoes nao entram (UI-RF-06, D7)."""
+        edited = self.html_edited()
+        for action_id in ("export_epub", "export_docx", "export_pdf"):
+            self.actions[action_id].setText(export_label(ui_actions.by_id(action_id).text, edited))
 
     # ------------------------------------------------------------ titulo e autor sugeridos
 
@@ -237,6 +257,20 @@ class SettingsMixin:
         self.set_css_text(self.build_selected_preset_css())
 
     def save_user_settings(self, *_args):
+        """Grava 500 ms depois da ultima mudanca (UI-RF-07); flush_user_settings grava na hora."""
+        if not hasattr(self, "inline_limit_spin") or not hasattr(self, "auto_viewer_checkbox"):  # montando
+            return
+        if not hasattr(self, "settings_timer"):
+            self.settings_timer = QTimer()
+            self.settings_timer.setSingleShot(True)
+            self.settings_timer.setInterval(500)
+            self.settings_timer.timeout.connect(self.flush_user_settings)
+        self.settings_timer.start()
+
+    def flush_user_settings(self):
+        """Grava agora (ao fechar e quando um teste precisa ler o arquivo)."""
+        if hasattr(self, "settings_timer"):
+            self.settings_timer.stop()
         if not hasattr(self, "inline_limit_spin") or not hasattr(self, "auto_viewer_checkbox"):  # montando
             return
         data = settings_schema.dump(self.settings_data())

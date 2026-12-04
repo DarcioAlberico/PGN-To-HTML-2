@@ -7,9 +7,9 @@ import os
 from PySide6.QtWidgets import QDialog
 
 try:
-    from ..ui_messages import plural, problems_from_validation
+    from ..ui_messages import count_games, plural, problems_from_validation
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
-    from ui_messages import plural, problems_from_validation
+    from ui_messages import count_games, plural, problems_from_validation
 from .games_dialog import GamesDialog
 
 
@@ -32,6 +32,22 @@ class GamesMixin:
             self.status_lbl.setText("Validação: nenhum problema encontrado.")
         self.announce(self.status_lbl.text())
 
+    def set_game_selection(self, indexes, total):
+        """Partidas escolhidas e quantas o PGN tinha na escolha (7.3: se mudar, a escolha cai)."""
+        self.selected_game_indexes = indexes
+        self._selection_total = total
+
+    def check_game_count(self):
+        """Editar o PGN ate mudar o numero de partidas desfaz a escolha, com aviso (UI-RF-10, R1-12)."""
+        if self.selected_game_indexes is None:
+            return
+        before = getattr(self, "_selection_total", None)
+        now = count_games(self.txt_pgn.toPlainText())
+        if before is not None and now != before:
+            self.selected_game_indexes = None
+            self.update_games_chip()
+            self.notice(f"A escolha de partidas foi desfeita: o PGN passou de {before} para {now} partidas.")
+
     def selecionar_partidas(self):
         texto = self.txt_pgn.toPlainText().strip()
         if not texto:
@@ -51,7 +67,7 @@ class GamesMixin:
         if not accepted:
             return
 
-        self.selected_game_indexes = chosen_indexes
+        self.set_game_selection(chosen_indexes, total=len(summaries))
         total = len(summaries)
         chosen = len(self.selected_game_indexes)
         if chosen == total:

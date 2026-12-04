@@ -68,6 +68,9 @@ def install_qt_translation(qt_app):
 
 class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
           JobsMixin, AppearanceMixin):
+    ACTION_HANDLERS = {**LayoutMixin.ACTION_HANDLERS,  # G7 7.2: o layout esta no limite de linhas
+                       "split_source": "split_source", "split_preview": "split_preview", "split_even": "split_even"}
+
     def __init__(self, backend):
         self.backend = backend
         self.qt_app = QApplication.instance() or QApplication(sys.argv)
@@ -149,6 +152,17 @@ class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, Pro
         self.left_tabs.currentChanged.connect(self.sync_wrap_action)
         for widget in (self.export_button, self.games_chip):  # a barra nao entra no Tab (UI-RF-03)
             widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.mark_next_generation_options()  # 7.4
+        self._game_count_timer = QTimer()  # 7.3: a selecao segue o numero de partidas do PGN
+        self._game_count_timer.setSingleShot(True)
+        self._game_count_timer.timeout.connect(self.check_game_count)
+        self.txt_pgn.textChanged.connect(lambda: self._game_count_timer.start(500))
+        for action_id in ("export_html", "export_epub", "export_docx", "export_pdf"):  # 7.5
+            action = self.actions[action_id]
+            action.setIconText(action.iconText())  # fixa o rotulo curto da barra antes do texto mudar
+        self.txt_html.document().modificationChanged.connect(self.update_export_labels)
+        for menu in (self.menus["file"], self.export_menu):  # rotulos certos ao abrir o menu, sempre
+            menu.aboutToShow.connect(self.update_export_labels)
         self.init_book_info_suggestion()  # titulo e autor sugeridos ao abrir um PGN
         self._build_appearance()  # depois da janela montada: modo de cor, icones, tamanho do texto (G4)
         for document in (self.txt_pgn.document(), self.txt_html.document()):

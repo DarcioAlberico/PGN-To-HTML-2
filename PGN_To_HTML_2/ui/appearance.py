@@ -345,6 +345,9 @@ class AppearanceMixin:
         for action_id in ("export_html", "export_epub", "export_docx", "export_pdf"):
             self.actions[action_id].setIcon(export_icon)
         self.actions["open_browser"].setIcon(make_icon(icons["open_browser"], *plain))
+        if hasattr(self, "find_buttons"):  # setas da busca (UI-RF-09)
+            self.find_buttons[0].setIcon(make_icon(ui_theme.ARROW_ICONS["up"], *plain))
+            self.find_buttons[1].setIcon(make_icon(ui_theme.ARROW_ICONS["down"], *plain))
 
     def refresh_theme_swatches(self):
         """Amostra de cor de cada tema no combo (4.7): fundo e texto da pagina do tema."""

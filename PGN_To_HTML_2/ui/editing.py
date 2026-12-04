@@ -194,6 +194,10 @@ class EditingMixin:
         finally:
             self.suspend_html_modified = False
             self.html_highlighter.continue_progressive()
+        # setPlainText zera o "editado" sem avisar (modificationChanged nao dispara): os itens de
+        # exportacao voltam a nao dizer "(sem as edicoes do HTML)" (7.5).
+        if hasattr(self, "update_export_labels"):
+            self.update_export_labels()
 
         self.html_viewer_dirty = True
         if not formatted_html.strip():

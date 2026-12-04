@@ -3,9 +3,9 @@
 realce em lotes (UI-RNF-03) comum ao HTML e ao PGN, com o realce do PGN."""
 import re
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QSyntaxHighlighter, QTextCharFormat
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPolygonF, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtWidgets import QPlainTextEdit, QToolTip, QWidget
 
 try:
     from .. import ui_theme
@@ -156,15 +156,30 @@ class LineNumberArea(QWidget):
     def paintEvent(self, event):
         self.editor.paint_line_numbers(event)
 
+    def event(self, event):
+        """Dica com o problema da linha ao parar o mouse na marca (UI-RF-05)."""
+        if event.type() == QEvent.Type.ToolTip:
+            mark = self.editor.mark_at(event.pos().y())
+            if mark:
+                QToolTip.showText(event.globalPos(), mark[1], self)
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().event(event)
+
 
 class CodeEditor(QPlainTextEdit):
     """Editor da Fonte: numeros de linha na margem e a linha do cursor destacada (UI-RF-09)."""
 
     GUTTER_PADDING = 6
+    MARK_WIDTH = 12  # coluna das marcas de problema (so no editor com show_marks)
+    show_marks = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.scheme = ui_theme.LIGHT
+        self.line_marks = {}  # linha (0 = primeira) -> (gravidade, texto)
         self.line_number_area = LineNumberArea(self)
         self.blockCountChanged.connect(self._update_margin)
         self.updateRequest.connect(self._update_area)
@@ -178,7 +193,19 @@ class CodeEditor(QPlainTextEdit):
 
     def line_number_width(self):
         digits = max(2, len(str(max(1, self.blockCount()))))
-        return 2 * self.GUTTER_PADDING + self.fontMetrics().horizontalAdvance("9") * digits
+        marks = self.MARK_WIDTH if self.show_marks else 0
+        return marks + 2 * self.GUTTER_PADDING + self.fontMetrics().horizontalAdvance("9") * digits
+
+    def set_line_marks(self, marks):
+        """Marcas de problema na margem (UI-RF-05): {linha: (gravidade, texto)}; {} apaga."""
+        self.line_marks = dict(marks)
+        self.line_number_area.update()
+
+    def mark_at(self, y):
+        """(gravidade, texto) da marca na altura y da margem, ou None. A margem e a area do texto
+        comecam na mesma altura, entao o y da margem e o y do texto."""
+        block = self.cursorForPosition(QPoint(0, y)).block()
+        return self.line_marks.get(block.blockNumber())
 
     def _update_margin(self, *_args):
         self.setViewportMargins(self.line_number_width(), 0, 0, 0)
@@ -233,6 +260,8 @@ class CodeEditor(QPlainTextEdit):
         height = self.fontMetrics().height()
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
+                if number in self.line_marks:
+                    self._paint_mark(painter, self.line_marks[number][0], top, height)
                 painter.setPen(QColor(self.scheme["text.primary" if number == current else "editor.gutter.fg"]))
                 painter.drawText(0, top, right - self.GUTTER_PADDING + 1, height,
                                  Qt.AlignmentFlag.AlignRight, str(number + 1))
@@ -241,3 +270,19 @@ class CodeEditor(QPlainTextEdit):
             bottom = top + round(self.blockBoundingRect(block).height())
             number += 1
         painter.end()
+
+    def _paint_mark(self, painter, severity, top, height):
+        """Erro: circulo; aviso: triangulo (forma diferente, nao so cor). Cores danger/warning.fg."""
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(self.scheme["danger.fg" if severity == "error" else "warning.fg"]))
+        size = min(self.MARK_WIDTH - 4, height - 4)
+        left, middle = 3, top + height / 2
+        if severity == "error":
+            painter.drawEllipse(QPointF(left + size / 2, middle), size / 2, size / 2)
+        else:
+            painter.drawPolygon(QPolygonF([QPointF(left + size / 2, middle - size / 2),
+                                           QPointF(left + size, middle + size / 2),
+                                           QPointF(left, middle + size / 2)]))
+        painter.restore()

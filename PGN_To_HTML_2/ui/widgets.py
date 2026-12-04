@@ -294,6 +294,7 @@ class PgnEditor(CodeEditor):
     """Editor do PGN: arquivo solto sobre ele abre o arquivo, em vez de colar o caminho."""
 
     files_dropped = None
+    show_marks = True  # problemas na margem (UI-RF-05)
 
     def canInsertFromMimeData(self, source):
         return source.hasUrls() or super().canInsertFromMimeData(source)

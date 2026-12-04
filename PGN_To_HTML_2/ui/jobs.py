@@ -9,10 +9,12 @@ from PySide6.QtWidgets import QMessageBox
 
 try:
     from ..models import ExportCancelled
-    from ..ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
+    from ..ui_messages import (error_message, parse_progress, problems_from_result, result_message, status_text,
+                               with_elapsed)
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from models import ExportCancelled
-    from ui_messages import error_message, parse_progress, problems_from_result, result_message, status_text
+    from ui_messages import (error_message, parse_progress, problems_from_result, result_message, status_text,
+                             with_elapsed)
 
 EXPORT_CANCELLED = object()  # resultado da exportacao cancelada (3.7): nada gravado, sem caixa de erro
 
@@ -57,6 +59,7 @@ class JobsMixin:
             self.notice("Já existe uma tarefa em andamento. Esc cancela.")
             return False
         self.set_busy(True)
+        self._progress_text = status
         self.status_lbl.setText(status)
         self._job_handlers[self.worker.submit(fn)] = on_done
         self.queue_timer.start(100)
@@ -75,12 +78,21 @@ class JobsMixin:
                 self.show_error(error_message("task", "", data))
             elif handler is not None:
                 handler(data)
+        if self.worker.busy:
+            self.refresh_elapsed()
         if not self.worker.busy and not self._job_handlers:
             self.queue_timer.stop()
 
+    def refresh_elapsed(self):
+        """Status do trabalho com o tempo decorrido depois de 1 s (UI-RF-04)."""
+        text = with_elapsed(getattr(self, "_progress_text", ""), time.monotonic() - self._busy_since)
+        if text and text != self.status_lbl.text():
+            self.status_lbl.setText(text)
+
     def show_progress(self, text):
         """Texto do worker no status; com "N/M", barra determinada (A07) e anuncio a cada 25%."""
-        self.status_lbl.setText(text)
+        self._progress_text = text
+        self.status_lbl.setText(with_elapsed(text, time.monotonic() - self._busy_since))
         counts = parse_progress(text)
         if not counts:
             self.progress_bar.setRange(0, 0)  # etapa sem contagem (gravar o PDF): indeterminada
@@ -238,7 +250,9 @@ class JobsMixin:
             self.export_button.setDefaultAction(action)
 
     def close_session(self):
-        """Encerra o worker e apaga as pastas temporarias da sessao (C3, M21)."""
+        """Encerra o worker e apaga as pastas temporarias da sessao (C3, M21); grava as
+        preferencias que estavam esperando (7.8)."""
+        self.flush_user_settings()
         self.worker.shutdown()
         for temp in (self.session_temp, self.manual_diagram_temp):
             temp.cleanup()

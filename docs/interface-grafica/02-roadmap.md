@@ -162,14 +162,14 @@ Ordem: o G1 resolve o que exclui usuários e o que perde trabalho; o G5 vem logo
 
 | # | Requisito | O que faltava | Estado |
 |---|---|---|---|
-| 7.1 | UI-RF-09 Editores | Números de linha, linha atual destacada, Localizar numa barra embutida com "3 de 12" (era uma caixa de diálogo), Quebrar linhas por editor e lembrado, realce do PGN (tags, comentários, NAGs, números) | Feita (PR do G7 editores) |
-| 7.2 | UI-RF-03 Teclado | Alternativa ao arrasto do divisor: Ver ▸ Ampliar a fonte / Ampliar a prévia / Dividir igualmente; a barra de ferramentas fora do Tab (Exportar e o chip recebiam o foco inicial) | A barra fora do Tab feita com a 7.1; o resto pendente |
-| 7.3 | UI-RF-10 Abrir | Vários arquivos soltos são juntados na ordem, com aviso (hoje só o primeiro abre); editar o PGN até mudar o número de partidas desfaz a seleção, com aviso | Pendente |
-| 7.4 | UI-RF-11 Painel Livro | Dica "Vale na próxima geração" nas opções que só valem ao gerar | Pendente |
-| 7.5 | UI-RF-06 Não perder trabalho | Com o HTML editado, os itens EPUB, DOCX e PDF dizem "(sem as edições do HTML)" | Pendente |
-| 7.6 | UI-RF-04 Progresso | Tempo decorrido depois de 1 s | Pendente |
-| 7.7 | UI-RF-05 Problemas | Marca na margem do editor PGN, na linha do problema | Pendente |
-| 7.8 | UI-RF-07 Preferências | Gravação adiada 500 ms | Pendente |
+| 7.1 | UI-RF-09 Editores | Números de linha, linha atual destacada, Localizar numa barra embutida com "3 de 12" (era uma caixa de diálogo), Quebrar linhas por editor e lembrado, realce do PGN (tags, comentários, NAGs, números) | Feita (PR #40) |
+| 7.2 | UI-RF-03 Teclado | Alternativa ao arrasto do divisor: Ver ▸ Ampliar a fonte / Ampliar a prévia / Dividir igualmente; a barra de ferramentas fora do Tab (Exportar e o chip recebiam o foco inicial) | Feita: Ver ▸ Ampliar a fonte, Ampliar a prévia, Dividir igualmente; a barra fora do Tab veio com a 7.1 |
+| 7.3 | UI-RF-10 Abrir | Vários arquivos soltos são juntados na ordem, com aviso (hoje só o primeiro abre); editar o PGN até mudar o número de partidas desfaz a seleção, com aviso | Feita |
+| 7.4 | UI-RF-11 Painel Livro | Dica "Vale na próxima geração" nas opções que só valem ao gerar | Feita |
+| 7.5 | UI-RF-06 Não perder trabalho | Com o HTML editado, os itens EPUB, DOCX e PDF dizem "(sem as edições do HTML)" | Feita (a barra continua "Exportar PDF") |
+| 7.6 | UI-RF-04 Progresso | Tempo decorrido depois de 1 s | Feita ("· 5 s", "· 1 min 15 s") |
+| 7.7 | UI-RF-05 Problemas | Marca na margem do editor PGN, na linha do problema | Feita: círculo para erro, triângulo para aviso, dica com o problema; some ao editar |
+| 7.8 | UI-RF-07 Preferências | Gravação adiada 500 ms | Feita, e sempre ao fechar |
 
 ## Esforço
 
