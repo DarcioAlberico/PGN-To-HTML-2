@@ -109,6 +109,16 @@ class TemplateModel(QAbstractListModel):
         return -1
 
 
+PREFERRED_SIZE = (1320, 800)
+SCREEN_SHARE = 0.95  # deixa a borda da tela e a barra de tarefas a vista
+
+
+def fit_dialog_size(preferred, available, minimum):
+    """Tamanho de abertura: o preferido, limitado a 95% da area livre da tela, nunca abaixo do minimo."""
+    return tuple(max(low, min(want, round(free * SCREEN_SHARE)))
+                 for want, free, low in zip(preferred, available, minimum, strict=True))
+
+
 class CoverPreview(QLabel):
     """Previa da capa no tamanho do espaco que tem, sem cortar e na proporcao da capa.
 
@@ -147,7 +157,6 @@ class CoverEditorDialog(QDialog):
     def __init__(self, parent, info, settings=None, last_dir="", image_store_dir=""):
         super().__init__(parent)
         self.setWindowTitle("Capa do livro")
-        self.resize(1320, 800)
         self.last_dir = last_dir or os.path.expanduser("~")
         self.image_store_dir = image_store_dir
         self.had_cover = settings is not None
@@ -175,6 +184,14 @@ class CoverEditorDialog(QDialog):
         self.sync_controls()
         self.validate()
         self.update_preview()
+        self._fit_to_screen()
+
+    def _fit_to_screen(self):
+        """Abre dentro da tela: em 1093 x 650 o editor abria com 1320 x 800 e passava das bordas."""
+        free = self.screen().availableGeometry()
+        minimum = self.minimumSizeHint()
+        self.resize(*fit_dialog_size(PREFERRED_SIZE, (free.width(), free.height()),
+                                     (minimum.width(), minimum.height())))
 
     # ------------------------------------------------------------ montagem
 
