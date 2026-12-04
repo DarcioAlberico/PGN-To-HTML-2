@@ -689,7 +689,8 @@ def cover_html(cover):
     """Capa no inicio do livro, com o proprio CSS (vale com CSS embutido ou style.css)."""
     if cover is None:
         return ""
-    svg = re.sub(r"^\s*<\?xml[^>]*>\s*", "", cover.svg)
+    # Textos em contornos (cover_raster.outline_text): a fonte do titulo nao muda em outro computador.
+    svg = re.sub(r"^\s*<\?xml[^>]*>\s*", "", getattr(cover, "html_svg", "") or cover.svg)
     return f'<style>{COVER_CSS}</style><section class="book-cover">\n{svg}\n</section>\n'
 
 

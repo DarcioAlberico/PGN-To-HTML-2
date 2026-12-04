@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -415,6 +416,61 @@ class RasterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cover_raster.write_cover_file(svg, os.path.join(folder, "c.gif"))
 
+    # ------------------------------------------------ textos em contornos (capa no HTML)
+
+    def text_svg(self, *texts):
+        body = "".join(texts)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cover.WIDTH} {cover.HEIGHT}" role="img" '
+                f'aria-label="Capa"><title>Capa</title>{body}</svg>')
+
+    def path_xs(self, outlined):
+        data = re.search(r'<path d="([^"]*)"', outlined).group(1)
+        numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", data)]
+        return numbers[0::2]
+
+    def test_outlined_cover_looks_like_the_text_version(self):
+        from PIL import Image, ImageChops, ImageStat
+
+        for layout_id in ("classico", "cartaz", "foto-cheia"):
+            template = next(t for t in cover.list_templates() if t.layout.id == layout_id)
+            # Sem letter-spacing: o QtSvg o ignora (os navegadores, nao), e o contorno o respeita.
+            svg = re.sub(r' letter-spacing="[^"]*"', "", cover.render_cover_svg(cover.CoverSettings(template.id), TEXT))
+            outlined = cover_raster.outline_text(svg)
+            self.assertNotIn("<text", outlined)
+            self.assertIn("<title>", outlined)
+            before, after = (Image.open(io.BytesIO(cover_raster.svg_to_png_bytes(s, 600))).convert("L")
+                             for s in (svg, outlined))
+            self.assertLess(ImageStat.Stat(ImageChops.difference(before, after)).mean[0], 3, layout_id)
+
+    def test_outline_follows_anchor_spacing_and_attributes(self):
+        def text(anchor, extra=""):
+            return (f'<text x="600" y="800" font-family="Georgia, serif" font-size="80" fill="#123456" '
+                    f'text-anchor="{anchor}"{extra}>Xadrez &amp; Cia</text>')
+
+        start = self.path_xs(cover_raster.outline_text(self.text_svg(text("start"))))
+        end = self.path_xs(cover_raster.outline_text(self.text_svg(text("end"))))
+        middle = self.path_xs(cover_raster.outline_text(self.text_svg(text("middle"))))
+        self.assertAlmostEqual(min(start), 600, delta=10)
+        self.assertAlmostEqual(max(end), 600, delta=10)
+        self.assertAlmostEqual((min(middle) + max(middle)) / 2, 600, delta=10)
+        spaced = self.path_xs(cover_raster.outline_text(self.text_svg(text("start", ' letter-spacing="10"'))))
+        self.assertGreater(max(spaced) - min(spaced), max(start) - min(start) + 100)  # 13 espacos de 10
+        outlined = cover_raster.outline_text(self.text_svg(text("start", ' opacity="0.5"')))
+        self.assertRegex(outlined, r'<path d="M[^"]+" fill="#123456" opacity="0.5"/>')
+
+    def test_text_that_cannot_be_outlined_stays(self):
+        broken = '<text x="10" y="20" fill="#000000">sem tamanho</text>'
+        self.assertIn(broken, cover_raster.outline_text(self.text_svg(broken)))
+
+    def test_book_cover_carries_the_outlined_svg_for_html(self):
+        from models import BookInfo as Info
+
+        book = cover_raster.build_book_cover(cover.CoverSettings(cover.default_template_id()),
+                                             Info(title="Finais", author="Ana Souza"))
+        self.assertIn("<text", book.svg)  # o SVG exportado continua editavel
+        self.assertNotIn("<text", book.html_svg)
+        self.assertIn(book.html_svg, html_export.cover_html(book))
+
 
 @unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
 class PrintPdfTests(unittest.TestCase):
@@ -524,6 +580,9 @@ class ExportCoverTests(unittest.TestCase):
             page = file_obj.read()
         self.assertIn('<section class="book-cover">', page)
         self.assertIn("data:image/jpeg;base64,", page)
+        cover_part = page[page.index('<section class="book-cover">'):page.index("</section>")]
+        self.assertNotIn("<text", cover_part)  # textos em contornos: a fonte nao muda em outro computador
+        self.assertIn('aria-label="Capa: Finais', cover_part)
         with zipfile.ZipFile(os.path.join(self.folder, "l.epub")) as archive:
             opf = archive.read("EPUB/content.opf").decode("utf-8")
             self.assertIn("EPUB/cover.png", archive.namelist())
