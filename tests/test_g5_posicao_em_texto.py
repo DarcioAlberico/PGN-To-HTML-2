@@ -101,7 +101,7 @@ class DocxDescriptionTests(unittest.TestCase):
         self.assertTrue(description.endswith("Brancas: rei e1; peão e2. Pretas: rei e5."))
         # Ordem do esquema: tblCaption e tblDescription sao os ultimos filhos de w:tblPr.
         self.assertEqual([child.tag for child in tbl_pr][-2:], [w + "tblCaption", w + "tblDescription"])
-        self.assertEqual(table.cell(0, 0).paragraphs[0].runs[0].font.name, "Chess Merida")
+        self.assertEqual(table.cell(0, 0).paragraphs[0].runs[0].font.name, "ChessCuernavaca")
 
 
 if __name__ == "__main__":

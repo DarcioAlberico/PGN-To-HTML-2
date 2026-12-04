@@ -229,12 +229,21 @@ class SettingsMixin:
             "closed_sections": [title for title, (button, _content) in self.sections.items() if not button.isChecked()],
         }
 
+    def _saved_diagram_style(self, value):
+        """Estilo gravado, passado pelo normalizador: uma fonte que saiu do pacote
+        ('font:chessmerida.ttf') vira a que ficou no lugar. Estilo desconhecido fica como
+        esta, e o combo mantem o padrao."""
+        try:
+            return self.backend.chess_diagrams.normalize_diagram_style(value)
+        except (ValueError, RuntimeError):
+            return value
+
     def apply_user_settings(self, settings):
         """Poe nos controles as preferencias ja validadas por settings_schema.load (UI-RF-07)."""
         for combo, value in (
             (self.css_preset_combo, settings["theme"]),
             (self.comments_combo, settings["comments"]),
-            (self.diagram_style_combo, settings["diagram_style"]),
+            (self.diagram_style_combo, self._saved_diagram_style(settings["diagram_style"])),
             (self.exercise_mode_combo, settings["content"]),
             (self.viewer_mode_combo, settings["preview_mode"]),
             (self.viewer_zoom_combo, settings["preview_zoom"]),

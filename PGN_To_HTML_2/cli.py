@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Linha de comando: PGN -> livro em HTML, EPUB, DOCX ou PDF, sem interface.
 
-    python PGN_To_HTML_2/cli.py partidas.pgn -o livro.html [--style merida]
+    python PGN_To_HTML_2/cli.py partidas.pgn -o livro.html [--style fonte]
         [--title "Meu livro"] [--author "Nome"] [--footer "Texto"] [--inline-limit 120]
         [--exercise-mode book|exercises|both] [--no-timestamp]
         [--subtitle "Texto"] [--publisher "Editora"] [--cover MODELO] [--cover-image capa.jpg]
@@ -118,7 +118,7 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="pgn-to-html", description="Converte PGN em livro de xadrez.")
     parser.add_argument("entrada", nargs="?", help="arquivo PGN")
     parser.add_argument("-o", "--output", help="arquivo de saída (.html, .epub, .docx ou .pdf)")
-    parser.add_argument("--style", default="classic", help="estilo de diagrama: classic, merida ou font:<arquivo>")
+    parser.add_argument("--style", default="classic", help="estilo de diagrama: classic, fonte (a fonte de diagrama padrão; merida também vale) ou font:<arquivo>")
     parser.add_argument("--title", default=BookInfo.title, help="título do livro")
     parser.add_argument("--author", default="", help="autor do livro (metadados do HTML, EPUB, DOCX e PDF)")
     parser.add_argument("--footer", default="", help="texto no fim do livro, antes da data de geração")

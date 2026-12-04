@@ -244,7 +244,7 @@ class PreferenciasTests(unittest.TestCase):
         app = self.app
         self.select(app.css_preset_combo, "modern")
         self.select(app.comments_combo, "plain")
-        self.select(app.diagram_style_combo, "font:chessmerida.ttf")
+        self.select(app.diagram_style_combo, "font:chesscuernavaca.ttf")
         self.select(app.exercise_mode_combo, "both")
         self.select(app.viewer_mode_combo, "a4")
         self.select(app.viewer_zoom_combo, 1.5)
@@ -252,7 +252,7 @@ class PreferenciasTests(unittest.TestCase):
         app.flush_user_settings()  # gravacao adiada (UI-RF-07): grava agora
         saved = settings_schema.load(app.load_user_settings())
         self.assertEqual(saved["version"], 2)
-        expected = {"theme": "modern", "comments": "plain", "diagram_style": "font:chessmerida.ttf", "content": "both",
+        expected = {"theme": "modern", "comments": "plain", "diagram_style": "font:chesscuernavaca.ttf", "content": "both",
                     "preview_mode": "a4", "preview_zoom": 1.5, "preview_auto": False}
         self.assertEqual({key: saved[key] for key in expected}, expected)
         self.assertTrue(saved["window_geometry"])
@@ -261,14 +261,27 @@ class PreferenciasTests(unittest.TestCase):
         app.auto_viewer_checkbox.setChecked(True)
         app.apply_user_settings(saved)
         self.assertEqual(app.get_selected_css_preset(), "modern-plain")
-        self.assertEqual(app.get_selected_diagram_style(), "font:chessmerida.ttf")
+        self.assertEqual(app.get_selected_diagram_style(), "font:chesscuernavaca.ttf")
         self.assertEqual(app.get_selected_exercise_mode(), "both")
         self.assertEqual(app.viewer_mode_combo.currentData(), "a4")
         self.assertEqual(app.viewer_zoom_combo.currentData(), 1.5)
         self.assertFalse(app.auto_viewer_checkbox.isChecked())
         # CSS do tema restaurado:
         self.assertEqual(app.txt_css.toPlainText(),
-                         app.backend.load_css_preset("modern-plain", diagram_style="font:chessmerida.ttf"))
+                         app.backend.load_css_preset("modern-plain", diagram_style="font:chesscuernavaca.ttf"))
+
+    def test_preferencia_com_fonte_que_saiu_abre_na_que_ficou_no_lugar(self):
+        # D6: Merida, Leipzig e Adventurer sairam do pacote; a preferencia gravada com elas
+        # abre na fonte que ficou no lugar, e nao cai no padrao em silencio.
+        app = self.app
+        for old, new in (("font:chessmerida.ttf", "font:chesscuernavaca.ttf"),
+                         ("font:chessleipzig.ttf", "font:chesstepoztlan.ttf"),
+                         ("font:chessadventurer.ttf", "font:chessjiutepec.ttf")):
+            with self.subTest(preferencia=old):
+                conftest.reset_window(app)
+                saved = settings_schema.load({"version": 2, "diagram_style": old})
+                app.apply_user_settings(saved)
+                self.assertEqual(app.get_selected_diagram_style(), new)
 
     def test_arquivo_corrompido_ou_v1_abre_sem_erro(self):
         # A gravacao e adiada (UI-RF-07): a pasta pode ainda nao existir neste ponto.
@@ -463,7 +476,7 @@ class EstruturaTests(unittest.TestCase):
     def test_rotulos_dos_diagramas_seguem_o_glossario(self):
         labels = [self.app.diagram_style_combo.itemText(i) for i in range(self.app.diagram_style_combo.count())]
         self.assertEqual(labels[0], "Imagem (padrão)")
-        self.assertIn("Fonte Merida", labels)
+        self.assertEqual(labels[1:4], ["Fonte Cuernavaca", "Fonte Jiutepec", "Fonte Tepoztlan"])
         self.assertFalse([label for label in labels if "Chess" in label or "padrao" in label])
 
     def test_painel_recolhido_tem_botao_visivel_para_voltar(self):
@@ -572,7 +585,7 @@ class EstruturaTests(unittest.TestCase):
         self.assertFalse(banner.isHidden())
         self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título mudou.")
         self.assertFalse(self.app.preview_banner_button.isHidden())
-        index = self.app.diagram_style_combo.findData("font:chessmerida.ttf")
+        index = self.app.diagram_style_combo.findData("font:chesscuernavaca.ttf")
         self.app.diagram_style_combo.setCurrentIndex(index)
         self.assertEqual(self.app.preview_banner_label.text(), "Prévia desatualizada: título e diagramas mudaram.")
         self.app.preview_banner_button.click()

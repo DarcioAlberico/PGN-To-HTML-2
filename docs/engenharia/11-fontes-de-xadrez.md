@@ -1,5 +1,7 @@
 # Fontes de xadrez com licença conhecida: pesquisa
 
+> **Status (2026-12-04):** troca feita, a pedido do usuário. Cuernavaca no lugar da Merida (padrão), Tepoztlan no da Leipzig, Jiutepec no da Adventurer. Detalhes em [Feito](#feito).
+
 Data: 2026-12-04. Pendência de [10-pendencias.md](10-pendencias.md): as fontes de diagrama (`ChessMerida.ttf`, `ChessLeipzig.ttf`, `ChessAdventurer.ttf`) não têm termos de redistribuição confirmados, e isso bloqueia distribuir o executável (D6, unidade 6.5 do roadmap da interface).
 
 ## Resumo
@@ -52,6 +54,18 @@ No navegador, com o mesmo CSS do livro (`line-height: 1em`), as três ficam na c
 3. Corrigir `render_merida_glyph` para escalar pelo em da fonte (necessário para as fontes novas; corrige também a Merida).
 4. Atualizar golden do HTML, EPUB e DOCX no estilo de fonte, o `THIRD_PARTY_NOTICES.md` (com o `COPYING.md` junto das fontes) e as capturas do README.
 5. Com isso, a D6 fica resolvida para os diagramas. Os figurinos dos lances já usam a `SkakNew.otf` (LPPL 1.2).
+
+## Feito
+
+| Item | Como ficou |
+|---|---|
+| Arquivos | `ChessCuernavaca.ttf`, `ChessTepoztlan.ttf` e `ChessJiutepec.ttf` (commit `404a316` de samboy/ChessGraphics) e `ChessGraphics-COPYING.md` em `PGN_To_HTML_2/Fonts/`, no wheel e no executável. As três antigas saíram e estão no `.gitignore`: quem tiver uma pode usá-la localmente |
+| Padrão | `DEFAULT_FONT_FILENAME = "ChessCuernavaca.ttf"`. Os estilos `fonte`, `font` e `merida` (o nome antigo) pedem a padrão |
+| Migração | `REPLACED_FONT_FILENAMES`: `font:chessmerida.ttf` vira `font:chesscuernavaca.ttf`, Leipzig vira Tepoztlan, Adventurer vira Jiutepec, quando a antiga não está na pasta. Vale nas preferências (`apply_user_settings`), na linha de comando e na conversão. Se a antiga estiver na pasta, ela é usada |
+| PNG | `render_merida_glyph` escala pelo em da fonte e põe o topo na ascendente (`hhea`). Testes novos: cada glifo dentro da própria casa, e canto e beira da moldura ocupam uma fração da casa (canto < 5%, beira < 15%). O teste antigo exigia mais de 20 pixels escuros em cada casa da moldura, e só passava por causa do defeito |
+| Golden | HTML e DOCX no estilo de fonte mudam só no nome da fonte; os caracteres do diagrama são os mesmos |
+| Verificação | 878 testes (suíte rápida), 27 lentos e do executável refeito (wheel, conversão do corpus pelo `.exe`, DLLs); PDF gerado com `--style merida` traz a `ChessCuernavaca` embutida e o diagrama certo. O `epubcheck` não foi rodado de novo (o `.jar` não está nesta máquina); o EPUB só troca o nome do arquivo de fonte, com o mesmo tipo `font/ttf` |
+| Pillow (reserva da reserva) | Margens do PNG de 69/18/69/69 px para 79/48/79/48 (mais simétrico); nada cortado |
 
 ## Fontes consultadas
 

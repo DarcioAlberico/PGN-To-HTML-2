@@ -633,13 +633,13 @@ class ConversionTests(unittest.TestCase):
             self.assertTrue(chess_diagrams.uses_merida_style(result.diagram_style))
             self.assertIn("chess-merida-diagram", result.blocks[0])
             self.assertFalse(result.diagram_assets)
-            self.assertTrue(os.path.exists(os.path.join(temp_dir, "Fonts", "ChessMerida.ttf")))
+            self.assertTrue(os.path.exists(os.path.join(temp_dir, "Fonts", "ChessCuernavaca.ttf")))
 
             css_path = os.path.join(temp_dir, "style.css")
             with open(css_path, "r", encoding="utf-8") as file_obj:
                 css_text = file_obj.read()
             self.assertIn("@font-face", css_text)
-            self.assertIn("ChessMerida.ttf", css_text)
+            self.assertIn("ChessCuernavaca.ttf", css_text)
 
     def test_docx_export_writes_merida_diagram_as_font(self):
         pgn = """[Event "Docx"]
@@ -668,7 +668,7 @@ class ConversionTests(unittest.TestCase):
                 document_xml = archive.read("word/document.xml").decode("utf-8", errors="ignore")
 
             self.assertIn("word/document.xml", names)
-            self.assertIn("Chess Merida", document_xml)
+            self.assertIn("ChessCuernavaca", document_xml)
             self.assertIn('!""""""""#', document_xml)
             self.assertFalse(any(name.startswith("word/media/") for name in names))
 

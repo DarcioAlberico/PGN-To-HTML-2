@@ -148,7 +148,7 @@ class CssTests(unittest.TestCase):
         self.assertIn('url("a&quot;b.ttf")', css)
 
     def test_default_font_href_is_the_font_file_name(self):
-        self.assertIn('url("ChessMerida.ttf")', chess_diagrams.get_additional_css("merida", font_href=None))
+        self.assertIn('url("ChessCuernavaca.ttf")', chess_diagrams.get_additional_css("merida", font_href=None))
 
     def test_missing_css_becomes_empty_for_classic(self):
         self.assertEqual(html_export.ensure_diagram_font_css(None, "classic"), "")
@@ -178,16 +178,35 @@ class CssTests(unittest.TestCase):
 # ---------------------------------------------------------------- fontes
 
 class FontDiscoveryTests(unittest.TestCase):
-    def test_bundled_fonts_are_found_with_merida_first(self):
+    def test_bundled_fonts_are_found_with_the_default_first(self):
+        # As fontes de Sam Trenholme (Unlicense ou BSD0) seguem o mapeamento da Merida.
         specs = chess_diagrams.get_diagram_font_specs()
         self.assertEqual(
             [(s["font_filename"], s["font_family"], s["display_name"], s["encoding"]) for s in specs[:3]],
             [
-                ("ChessMerida.ttf", "Chess Merida", "ChessMerida", "merida"),
-                ("ChessAdventurer.ttf", "Chess Adventurer", "ChessAdventurer", "adventurer"),
-                ("ChessLeipzig.ttf", "Chess Leipzig", "ChessLeipzig", "leipzig"),
+                ("ChessCuernavaca.ttf", "ChessCuernavaca", "ChessCuernavaca", "merida"),
+                ("ChessJiutepec.ttf", "ChessJiutepec", "ChessJiutepec", "merida"),
+                ("ChessTepoztlan.ttf", "ChessTepoztlan", "ChessTepoztlan", "merida"),
             ],
         )
+
+    def test_styles_of_the_replaced_fonts_move_to_their_replacements(self):
+        # Preferencias e linha de comando gravadas com as fontes que sairam (D6).
+        for old, new in (("font:chessmerida.ttf", "font:chesscuernavaca.ttf"),
+                         ("font:ChessLeipzig.ttf", "font:chesstepoztlan.ttf"),
+                         ("font:chessadventurer.ttf", "font:chessjiutepec.ttf"),
+                         ("merida", "font:chesscuernavaca.ttf"),
+                         ("fonte", "font:chesscuernavaca.ttf")):
+            with self.subTest(estilo=old):
+                self.assertEqual(chess_diagrams.normalize_diagram_style(old), new)
+        with self.assertRaises(ValueError):
+            chess_diagrams.normalize_diagram_style("font:chessoutra.ttf")
+
+    def test_a_replaced_font_put_back_in_the_folder_is_used(self):
+        fake = [{"style": "font:chessmerida.ttf"}, {"style": "font:chesscuernavaca.ttf"}]
+        with mock.patch.object(chess_diagrams, "get_diagram_font_specs", return_value=fake), \
+             mock.patch.object(chess_diagrams, "_get_default_font_style", return_value="font:chesscuernavaca.ttf"):
+            self.assertEqual(chess_diagrams.normalize_diagram_style("font:chessmerida.ttf"), "font:chessmerida.ttf")
 
     def test_display_name_keeps_names_outside_the_chess_prefix(self):
         self.assertEqual(chess_diagrams._display_name_from_path("Leipzig2.ttf"), "Leipzig2")
@@ -197,7 +216,7 @@ class FontDiscoveryTests(unittest.TestCase):
     def test_merida_font_without_chess_in_the_name_is_recognised(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = os.path.join(directory, "Merida.ttf")
-            shutil.copyfile(os.path.join(FONTS_DIR, "ChessMerida.ttf"), copy)
+            shutil.copyfile(os.path.join(FONTS_DIR, chess_diagrams.DEFAULT_FONT_FILENAME), copy)
             with mock.patch.object(chess_diagrams, "_read_font_family", return_value="Merida"):
                 self.assertEqual(chess_diagrams._detect_font_encoding(copy), "merida")
 
@@ -223,7 +242,7 @@ class FontDiscoveryTests(unittest.TestCase):
                 chess_diagrams.require_merida_font_source_path()
         self.assertEqual(
             str(raised.exception),
-            f"A fonte ChessMerida.ttf não foi encontrada. Coloque-a em '{chess_diagrams.FONT_OUTPUT_DIRNAME}/ChessMerida.ttf'.",
+            f"A fonte ChessCuernavaca.ttf não foi encontrada. Coloque-a em '{chess_diagrams.FONT_OUTPUT_DIRNAME}/ChessCuernavaca.ttf'.",
         )
 
     def test_support_file_types_follow_the_extension(self):
@@ -235,7 +254,7 @@ class FontDiscoveryTests(unittest.TestCase):
 
 # ---------------------------------------------------------------- PNG Merida
 
-def dark_pixels_per_cell(png_path, rows, cols, square=62, margin=10):
+def dark_pixels_per_cell(png_path, rows, cols, square=62, margin=10, inset=2):
     from PIL import Image
 
     image = Image.open(png_path).convert("L")
@@ -247,8 +266,8 @@ def dark_pixels_per_cell(png_path, rows, cols, square=62, margin=10):
             x0, y0 = margin + col * square, margin + row * square
             line.append(sum(
                 1
-                for y in range(y0 + 2, y0 + square - 2)
-                for x in range(x0 + 2, x0 + square - 2)
+                for y in range(y0 + inset, y0 + square - inset)
+                for x in range(x0 + inset, x0 + square - inset)
                 if pixels[x, y] < 128
             ))
         counts.append(line)
@@ -263,27 +282,50 @@ class MeridaPngGeometryTests(unittest.TestCase):
             self.skipTest("Qt indisponivel")
         text = chess_diagrams.build_merida_diagram_text(self.FEN)
         rows = text.splitlines()
+        frame = set(chess_diagrams.MERIDA_BORDER.values())
         with tempfile.TemporaryDirectory() as directory:
             png = os.path.join(directory, "d.png")
             chess_diagrams.render_merida_diagram_png_qt(text, png)
             size, counts = dark_pixels_per_cell(png, len(rows), len(rows[0]))
+            _size, whole = dark_pixels_per_cell(png, len(rows), len(rows[0]), inset=0)
         self.assertEqual(size, (len(rows[0]) * 62 + 20, len(rows) * 62 + 20))
         for r, line in enumerate(rows):
             for c, char in enumerate(line):
                 with self.subTest(linha=r, coluna=c, caractere=char):
                     if char == " ":
                         self.assertEqual(counts[r][c], 0)  # casa clara vazia: nada vaza para ela
+                    elif char in frame:
+                        self.assertGreater(whole[r][c], 0)  # a moldura e uma linha na beira da casa
                     else:
                         self.assertGreater(counts[r][c], 20)
 
+    def test_qt_scales_by_the_font_em_not_by_each_glyph(self):
+        """Regressao: escalar cada glifo pela propria caixa esticava os cantos da moldura
+        (um quadradinho no canto da casa) ate a casa inteira, e o PNG saia com quadrados
+        pretos nos cantos. Pelo em da fonte, canto e beira ocupam uma fracao da casa."""
+        if chess_diagrams.QPainter is None:
+            self.skipTest("Qt indisponivel")
+        text = chess_diagrams.build_merida_diagram_text(self.FEN)
+        rows = text.splitlines()
+        with tempfile.TemporaryDirectory() as directory:
+            png = os.path.join(directory, "d.png")
+            chess_diagrams.render_merida_diagram_png_qt(text, png)
+            _size, whole = dark_pixels_per_cell(png, len(rows), len(rows[0]), inset=0)
+        cell = 62 * 62
+        for r, c in ((0, 0), (0, 9), (9, 0), (9, 9)):
+            with self.subTest(canto=(r, c)):
+                self.assertLess(whole[r][c], cell * 0.05)
+        with self.subTest(beira="topo"):
+            self.assertLess(whole[0][4], cell * 0.15)
+
     def test_qt_needs_the_font_tools(self):
         with mock.patch.object(chess_diagrams, "QtPen", None):
-            self.assertEqual(chess_diagrams.load_merida_font_data(os.path.join(FONTS_DIR, "ChessMerida.ttf")), (None, None))
+            self.assertEqual(chess_diagrams.load_merida_font_data(chess_diagrams.get_merida_font_source_path()), (None, None, None))
         with mock.patch.object(chess_diagrams, "QPainterPath", None):
-            self.assertEqual(chess_diagrams.load_merida_font_data(os.path.join(FONTS_DIR, "ChessMerida.ttf")), (None, None))
+            self.assertEqual(chess_diagrams.load_merida_font_data(chess_diagrams.get_merida_font_source_path()), (None, None, None))
 
     def test_qt_without_character_map_fails_clearly(self):
-        with mock.patch.object(chess_diagrams, "load_merida_font_data", return_value=({"glifo": object()}, {})), \
+        with mock.patch.object(chess_diagrams, "load_merida_font_data", return_value=({"glifo": object()}, {}, (1000, 500))), \
              tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RuntimeError):
                 chess_diagrams.render_merida_diagram_png_qt("!#", os.path.join(directory, "x.png"))
@@ -307,8 +349,9 @@ class MeridaPngGeometryTests(unittest.TestCase):
 
     def test_pillow_diagram_geometry_is_stable(self):
         """Caracterizacao: o Pillow mede o texto pelas metricas da fonte, nao pela
-        tinta. Com padding 18, o diagrama sai centralizado, com margens observadas
-        de 69/18/69/69 px (esq./topo/dir./base) e nada cortado."""
+        tinta. Com padding 18 e a fonte padrao (Cuernavaca, de -500 a 500 no em), o
+        diagrama sai centralizado, com margens observadas de 79/48/79/48 px
+        (esq./topo/dir./base) e nada cortado. Com a Merida eram 69/18/69/69."""
         from PIL import Image
 
         with mock.patch.object(chess_diagrams, "render_merida_diagram_png_qt", side_effect=RuntimeError("sem qt")), \
@@ -319,7 +362,7 @@ class MeridaPngGeometryTests(unittest.TestCase):
             width, height = image.size
             left, top, right, bottom = image.point(lambda v: 255 if v < 128 else 0).getbbox()
         margins = {"esquerda": left, "topo": top, "direita": width - right, "base": height - bottom}
-        expected = {"esquerda": 69, "topo": 18, "direita": 69, "base": 69}
+        expected = {"esquerda": 79, "topo": 48, "direita": 79, "base": 48}
         for side, margin in margins.items():
             with self.subTest(lado=side):
                 self.assertAlmostEqual(margin, expected[side], delta=3)

@@ -44,9 +44,19 @@ except ImportError:
 
 
 CLASSIC_DIAGRAM_STYLE = "classic"
+# "fonte" e "merida" (o nome antigo) pedem a fonte de diagrama padrao. O mapeamento de
+# caracteres continua se chamando Merida: e o da Chess Merida, seguido pelas outras.
+FONT_DIAGRAM_STYLE = "fonte"
 MERIDA_DIAGRAM_STYLE = "merida"
-MERIDA_FONT_FILENAME = "ChessMerida.ttf"
-MERIDA_FONT_FAMILY = "Chess Merida"
+DEFAULT_FONT_FILENAME = "ChessCuernavaca.ttf"
+# Fontes que saíram do pacote (licença não confirmada, D6) e a que ficou no lugar de cada
+# uma. Um estilo gravado com a antiga (preferências, linha de comando) passa para a nova
+# quando a antiga não está na pasta de fontes.
+REPLACED_FONT_FILENAMES = {
+    "chessmerida.ttf": "chesscuernavaca.ttf",
+    "chessleipzig.ttf": "chesstepoztlan.ttf",
+    "chessadventurer.ttf": "chessjiutepec.ttf",
+}
 FONT_DIAGRAM_STYLE_PREFIX = "font:"
 FONT_OUTPUT_DIRNAME = "Fonts"
 EMBEDDED_FONT_FAMILY_PREFIX = "PGNToHTMLDiagramFont"
@@ -181,8 +191,8 @@ def _iter_font_search_dirs():
 def _font_sort_key(spec):
     filename = spec["font_filename"].lower()
     display_name = spec["display_name"].lower()
-    is_default_merida = filename == MERIDA_FONT_FILENAME.lower()
-    return (0 if is_default_merida else 1, display_name, filename)
+    is_default = filename == DEFAULT_FONT_FILENAME.lower()
+    return (0 if is_default else 1, display_name, filename)
 
 
 @lru_cache(maxsize=1)
@@ -289,7 +299,7 @@ def get_support_file_css_format(file_name):
 def _get_default_font_style():
     specs = get_diagram_font_specs()
     for spec in specs:
-        if spec["font_filename"].lower() == MERIDA_FONT_FILENAME.lower():
+        if spec["font_filename"].lower() == DEFAULT_FONT_FILENAME.lower():
             return spec["style"]
     return specs[0]["style"] if specs else None
 
@@ -302,6 +312,8 @@ def normalize_diagram_style(style):
         "svg": CLASSIC_DIAGRAM_STYLE,
         "image": CLASSIC_DIAGRAM_STYLE,
         "images": CLASSIC_DIAGRAM_STYLE,
+        FONT_DIAGRAM_STYLE: _get_default_font_style(),
+        "font": _get_default_font_style(),
         MERIDA_DIAGRAM_STYLE: _get_default_font_style(),
         "chessmerida": _get_default_font_style(),
         "chess_merida": _get_default_font_style(),
@@ -314,9 +326,13 @@ def normalize_diagram_style(style):
     if normalized_input in aliases and aliases[normalized_input]:
         return aliases[normalized_input]
 
-    for spec in get_diagram_font_specs():
-        if spec["style"] == normalized_input:
-            return spec["style"]
+    styles = {spec["style"] for spec in get_diagram_font_specs()}
+    if normalized_input in styles:
+        return normalized_input
+
+    replaced = REPLACED_FONT_FILENAMES.get(normalized_input[len(FONT_DIAGRAM_STYLE_PREFIX):])         if normalized_input.startswith(FONT_DIAGRAM_STYLE_PREFIX) else None
+    if replaced and FONT_DIAGRAM_STYLE_PREFIX + replaced in styles:
+        return FONT_DIAGRAM_STYLE_PREFIX + replaced
 
     raise ValueError(f"Estilo de diagrama desconhecido: {style}")
 
@@ -422,7 +438,7 @@ def require_merida_font_source_path():
     font_path = get_merida_font_source_path()
     if font_path is None:
         raise RuntimeError(
-            f"A fonte ChessMerida.ttf não foi encontrada. Coloque-a em '{FONT_OUTPUT_DIRNAME}/ChessMerida.ttf'."
+            f"A fonte {DEFAULT_FONT_FILENAME} não foi encontrada. Coloque-a em '{FONT_OUTPUT_DIRNAME}/{DEFAULT_FONT_FILENAME}'."
         )
     return font_path
 
@@ -606,8 +622,9 @@ def build_font_diagram_text(fen, style):
 
 
 def load_merida_font_data(font_path):
+    """(glyphset, cmap Apple Roman, metricas) da fonte de diagrama, ou (None, None, None) sem Qt."""
     if TTFont is None or QtPen is None or QPainterPath is None:
-        return None, None
+        return None, None, None
 
     tt_font = TTFont(font_path)
     glyphset = tt_font.getGlyphSet()
@@ -615,10 +632,17 @@ def load_merida_font_data(font_path):
     for table in tt_font["cmap"].tables:
         if table.platformID == 1:
             mac_cmap.update(table.cmap)
-    return glyphset, mac_cmap
+    # A casa e o em da fonte, com o topo na ascendente: e assim que o navegador e o Word
+    # poem o caractere na linha. A Merida vai de 0 a 2048; as fontes de Sam Trenholme,
+    # de -500 a 500.
+    metrics = (tt_font["head"].unitsPerEm, tt_font["hhea"].ascent)
+    return glyphset, mac_cmap, metrics
 
 
-def render_merida_glyph(painter, glyphset, mac_cmap, merida_char, x, y, square):
+def render_merida_glyph(painter, glyphset, mac_cmap, merida_char, x, y, square, metrics):
+    """Desenha o caractere na casa (x, y). A escala vem do em da fonte, nao do glifo:
+    escalar pelo glifo esticava os cantos da moldura (um quinto da casa) ate a casa
+    inteira."""
     glyph_name = mac_cmap.get(ord(merida_char))
     if not glyph_name:
         return
@@ -626,16 +650,14 @@ def render_merida_glyph(painter, glyphset, mac_cmap, merida_char, x, y, square):
     path = QPainterPath()
     pen = QtPen(glyphset, path)
     glyphset[glyph_name].draw(pen)
-
-    bounds = path.boundingRect()
-    if bounds.isEmpty():
+    if path.isEmpty():
         return
 
-    scale = square / max(bounds.width(), bounds.height())
+    units_per_em, ascent = metrics
+    scale = square / units_per_em
     transform = QTransform()
-    transform.translate(x, y + square)
+    transform.translate(x, y + ascent * scale)
     transform.scale(scale, -scale)
-    transform.translate(-bounds.x(), -bounds.y())
     painter.drawPath(transform.map(path))
 
 
@@ -650,9 +672,9 @@ def render_merida_diagram_png_qt(
         raise RuntimeError("Dependencias Qt/fontTools indisponiveis para renderizar com Merida.")
 
     font_path = font_path or require_merida_font_source_path()
-    glyphset, mac_cmap = load_merida_font_data(font_path)
+    glyphset, mac_cmap, metrics = load_merida_font_data(font_path)
     if glyphset is None or not mac_cmap:
-        raise RuntimeError("Nao foi possivel carregar os glyphs da Chess Merida.")
+        raise RuntimeError("Nao foi possivel carregar os glyphs da fonte de diagrama.")
 
     rows = [row for row in diagram_text.splitlines() if row]
     if not rows:
@@ -675,7 +697,7 @@ def render_merida_diagram_png_qt(
         for col_index, merida_char in enumerate(padded_row):
             x = margin + col_index * square
             y = margin + row_index * square
-            render_merida_glyph(painter, glyphset, mac_cmap, merida_char, x, y, square)
+            render_merida_glyph(painter, glyphset, mac_cmap, merida_char, x, y, square, metrics)
     painter.end()
 
     data = QByteArray()
@@ -710,7 +732,7 @@ def render_merida_diagram_png(
 
     if Image is None or ImageDraw is None or ImageFont is None:
         raise RuntimeError(
-            "Nao foi possivel renderizar Chess Merida em PNG: "
+            "Nao foi possivel renderizar a fonte de diagrama em PNG: "
             f"Qt falhou ({qt_error}) e o Pillow nao esta instalado."
         ) from qt_error
 

@@ -46,7 +46,7 @@ Data: 2026-12-02. Ramo: `melhorias/pendencias`. Itens que ficaram abertos nos re
 
 ## Pendências
 
-- **Fontes de xadrez:** confirmar a licença ou trocar por fontes com licença conhecida. Pesquisa em [11-fontes-de-xadrez.md](11-fontes-de-xadrez.md): as fontes de Sam Trenholme (Unlicense ou BSD0) servem sem mudar o mapeamento; falta decidir a troca.
+- ~~**Fontes de xadrez:** confirmar a licença ou trocar por fontes com licença conhecida.~~ Resolvida em 2026-12-04: trocadas pelas de Sam Trenholme (Unlicense ou BSD0); veja [11-fontes-de-xadrez.md](11-fontes-de-xadrez.md).
 - **Executável sem assinatura** (SmartScreen).
 - ~~**DOCX em estilo Merida:** o diagrama é texto na fonte de xadrez, sem texto alternativo possível.~~ Resolvida em 2026-12-04 (veja abaixo).
 - **Máquina sem Python:** reduzida em 2026-12-04 (veja abaixo). Falta abrir o `.exe` numa máquina limpa de verdade; esta não tem o Windows Sandbox.

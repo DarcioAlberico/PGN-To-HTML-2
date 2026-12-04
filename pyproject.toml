@@ -36,7 +36,7 @@ pgn-to-html-gui = "PGN_To_HTML_2.PGN_para_Livro_PERFEITO8:main"
 packages = ["PGN_To_HTML_2", "PGN_To_HTML_2.ui"]  # ui/: a janela (Interface Grafica 2.7)
 
 [tool.setuptools.package-data]
-PGN_To_HTML_2 = ["Fonts/*.ttf", "Fonts/*.otf", "styles/*.css", "exemplos/*.pgn", "icons/*.svg", "icons/*.txt"]
+PGN_To_HTML_2 = ["Fonts/*.ttf", "Fonts/*.otf", "Fonts/*.md", "styles/*.css", "exemplos/*.pgn", "icons/*.svg", "icons/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,6 +1,6 @@
 # PGN To HTML 2
 
-Converte arquivos PGN em livros de xadrez: HTML, EPUB, DOCX e PDF. Lê as partidas com `python-chess`, desenha diagramas (SVG clássico ou fonte de xadrez Merida, Leipzig, Adventurer) e tem uma janela Qt com preview do livro.
+Converte arquivos PGN em livros de xadrez: HTML, EPUB, DOCX e PDF. Lê as partidas com `python-chess`, desenha diagramas (SVG clássico ou fonte de xadrez Cuernavaca, Tepoztlan, Jiutepec, de licença aberta) e tem uma janela Qt com preview do livro.
 
 ## Instalação
 
@@ -81,11 +81,11 @@ Novos: **Salvar PGN** (Ctrl+S), **Abrir exemplo**, **Abrir pasta da última expo
 O formato vem da extensão do arquivo de saída: `.html`, `.epub`, `.docx` ou `.pdf`.
 
 ```powershell
-pgn-to-html partidas.pgn -o livro.html --title "Meu livro" --style merida
+pgn-to-html partidas.pgn -o livro.html --title "Meu livro" --style fonte
 pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
-- `--style`: `classic` (padrão), `merida` ou `font:<arquivo>`.
+- `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`.
 - `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
 - `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
@@ -105,7 +105,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Folha de rosto** com título, subtítulo, autor, número de partidas e editora (linhas vazias saem): no HTML e no EPUB, numa página própria no PDF e antes do sumário no DOCX.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
 - **Títulos de verdade:** o livro é `h1`, cada partida um `h2` (o leitor de tela navega por elas) e cada exercício um `h3`.
-- **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX em estilo Merida, o diagrama é texto na fonte de xadrez, e o Word não tem texto alternativo para texto.
+- **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX com diagrama em fonte, o diagrama vai numa tabela sem bordas, e o texto alternativo fica na tabela.
 
 ### Marcadores de diagrama
 
@@ -159,7 +159,7 @@ O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, ma
 
 A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo e **Noturno**) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 33 combinações.
 
-**Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama Merida encolhe para caber.
+**Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama em fonte encolhe para caber.
 
 O CSS do livro é feito sobre variáveis `--book-*` declaradas em `:root` (fundo, texto, filetes, comentários, variantes, exercícios, avisos, fontes, largura e espaçamentos). Um tema só redefine as que muda, por exemplo `:root { --book-bg: #ffffff; --book-ink: #1f2933; }`. O EPUB recebe o CSS com as variáveis já resolvidas, porque nem todo leitor de e-book as entende. CSS salvo antes continua funcionando.
 
