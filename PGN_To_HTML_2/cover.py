@@ -118,6 +118,10 @@ class CoverSettings:
     align: str = ""
     overlay: float = 0.55  # escurecimento da imagem sob o texto (0 a 0,9)
     show_text: bool = True
+    # Ponto da foto que fica dentro do recorte (0 = borda esquerda/topo, 1 = direita/base). Antes o
+    # recorte era sempre pelo centro e podia cortar o assunto da foto.
+    focus_x: float = 0.5
+    focus_y: float = 0.5
 
     def to_dict(self):
         return asdict(self)
@@ -133,6 +137,8 @@ class CoverSettings:
             setattr(settings, item.name, _coerce(data.get(item.name, default), default))
         settings.title_scale = min(max(settings.title_scale, 0.5), 1.6)
         settings.overlay = min(max(settings.overlay, 0.0), 0.9)
+        settings.focus_x = min(max(settings.focus_x, 0.0), 1.0)
+        settings.focus_y = min(max(settings.focus_y, 0.0), 1.0)
         for name in ("bg", "fg", "accent"):
             if getattr(settings, name) and not is_color(getattr(settings, name)):
                 setattr(settings, name, "")
@@ -273,21 +279,24 @@ def piece(symbol, x, y, size, fill, detail, opacity=1.0):
 
 
 @lru_cache(maxsize=64)
-def _image_data_uri(path, mtime, box_w, box_h):
+def _image_data_uri(path, mtime, box_w, box_h, focus):
     from PIL import Image, ImageOps
 
     with Image.open(path) as image:
         image = ImageOps.exif_transpose(image).convert("RGB")
-        fitted = ImageOps.fit(image, (box_w, box_h), method=Image.Resampling.LANCZOS)
+        fitted = ImageOps.fit(image, (box_w, box_h), method=Image.Resampling.LANCZOS, centering=focus)
     buffer = io.BytesIO()
     fitted.save(buffer, format="JPEG", quality=88, optimize=True)
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def image_data_uri(path, box_w, box_h):
-    """Imagem recortada (como object-fit: cover) no tamanho da caixa, ou "" se nao abrir."""
+def image_data_uri(path, box_w, box_h, focus=(0.5, 0.5)):
+    """Imagem recortada (como object-fit: cover) no tamanho da caixa, ou "" se nao abrir.
+
+    focus: ponto (x, y) da imagem, de 0 a 1, que o recorte mantem (como object-position)."""
+    focus = tuple(round(min(max(float(value), 0.0), 1.0), 2) for value in focus)
     try:
-        return _image_data_uri(os.path.abspath(path), os.path.getmtime(path), int(box_w), int(box_h))
+        return _image_data_uri(os.path.abspath(path), os.path.getmtime(path), int(box_w), int(box_h), focus)
     except (OSError, ValueError):
         return ""
 
@@ -466,7 +475,8 @@ class Canvas:
 
     def image(self, x, y, w, h):
         """Imagem do usuario na caixa; sem imagem, um fundo de exemplo."""
-        uri = image_data_uri(self.settings.image_path, w, h) if self.settings.image_path else ""
+        focus = (self.settings.focus_x, self.settings.focus_y)
+        uri = image_data_uri(self.settings.image_path, w, h, focus) if self.settings.image_path else ""
         if uri:
             self.add(f'<image x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" xlink:href="{uri}"/>')
             return

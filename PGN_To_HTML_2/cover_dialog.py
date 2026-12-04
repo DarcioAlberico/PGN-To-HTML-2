@@ -335,6 +335,22 @@ class CoverEditorDialog(QDialog):
         self.overlay_slider.valueChanged.connect(self.on_adjustment_changed)
         overlay_row.addWidget(self.overlay_slider)
         image_layout.addLayout(overlay_row)
+        # Enquadramento: que parte da foto fica quando ela e recortada para caber na caixa do modelo.
+        # Uma linha so: o editor precisa caber em 1093 x 650.
+        self.focus_sliders = {}
+        focus_row = QHBoxLayout()
+        focus_row.addWidget(QLabel("Enquadrar:"))
+        for field, arrow, accessible in (("focus_x", "↔", "Enquadramento horizontal da imagem"),
+                                         ("focus_y", "↕", "Enquadramento vertical da imagem")):
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(0, 100)
+            slider.setAccessibleName(accessible)
+            slider.setToolTip("Escolhe a parte da imagem que aparece quando ela é recortada para o modelo.")
+            slider.valueChanged.connect(self.on_adjustment_changed)
+            focus_row.addWidget(QLabel(arrow))
+            focus_row.addWidget(slider, 1)
+            self.focus_sliders[field] = slider
+        image_layout.addLayout(focus_row)
         box.addWidget(image_box)
 
         custom = QGroupBox("Personalizar")
@@ -420,12 +436,15 @@ class CoverEditorDialog(QDialog):
 
     def sync_controls(self):
         """Controles a partir de self.settings (sem disparar redesenhos em cascata)."""
-        widgets = (self.show_text_check, self.overlay_slider, self.font_combo, self.scale_slider, self.align_combo)
+        widgets = (self.show_text_check, self.overlay_slider, self.font_combo, self.scale_slider, self.align_combo,
+                   *self.focus_sliders.values())
         for widget in widgets:
             widget.blockSignals(True)
         try:
             self.show_text_check.setChecked(self.settings.show_text)
             self.overlay_slider.setValue(round(self.settings.overlay * 100))
+            for field, slider in self.focus_sliders.items():
+                slider.setValue(round(getattr(self.settings, field) * 100))
             index = self.font_combo.findData(self.settings.title_family)
             self.font_combo.setCurrentIndex(max(index, 0))
             self.scale_slider.setValue(round(self.settings.title_scale * 100))
@@ -445,6 +464,8 @@ class CoverEditorDialog(QDialog):
         uses_image = self.current_template().layout.uses_image
         self.show_text_check.setEnabled(uses_image)
         self.overlay_slider.setEnabled(uses_image and self.settings.show_text)
+        for slider in self.focus_sliders.values():
+            slider.setEnabled(uses_image and has_image)
 
     def _sync_color_buttons(self):
         palette = cover.resolve_palette(self.current_template(), self.settings)
@@ -479,7 +500,8 @@ class CoverEditorDialog(QDialog):
         if icon is not None:
             self._thumbs.move_to_end(key)
         else:
-            settings = cover.CoverSettings(template_id=template.id, image_path=self.settings.image_path)
+            settings = cover.CoverSettings(template_id=template.id, image_path=self.settings.image_path,
+                                           focus_x=self.settings.focus_x, focus_y=self.settings.focus_y)
             svg = cover.render_cover_svg(settings, self._sample_text())
             image = svg_to_image(svg, THUMB_W * 2)
             pixmap = QPixmap.fromImage(image)
@@ -492,7 +514,7 @@ class CoverEditorDialog(QDialog):
         return icon
 
     def _thumb_key(self):
-        return (self._sample_text(), self.settings.image_path)
+        return (self._sample_text(), self.settings.image_path, self.settings.focus_x, self.settings.focus_y)
 
     def refresh_thumbnails(self):
         key = self._thumb_key()
@@ -563,6 +585,7 @@ class CoverEditorDialog(QDialog):
         self.thumbs_timer.start()
 
     def on_adjustment_changed(self, *_args):
+        focus = (self.settings.focus_x, self.settings.focus_y)
         self.settings = replace(
             self.settings,
             show_text=self.show_text_check.isChecked(),
@@ -570,10 +593,14 @@ class CoverEditorDialog(QDialog):
             title_family=self.font_combo.currentData() or "",
             title_scale=self.scale_slider.value() / 100,
             align=self.align_combo.currentData() or "",
+            focus_x=self.focus_sliders["focus_x"].value() / 100,
+            focus_y=self.focus_sliders["focus_y"].value() / 100,
         )
         self.scale_label.setText(f"{self.scale_slider.value()}%")
         self._sync_image_controls()
         self.preview_timer.start()
+        if focus != (self.settings.focus_x, self.settings.focus_y):
+            self.thumbs_timer.start()  # as miniaturas com foto usam o mesmo enquadramento
 
     def choose_color(self, field, label):
         palette = cover.resolve_palette(self.current_template(), self.settings)
@@ -585,7 +612,8 @@ class CoverEditorDialog(QDialog):
         self.preview_timer.start()
 
     def reset_adjustments(self):
-        self.settings = cover.CoverSettings(template_id=self.settings.template_id, image_path=self.settings.image_path)
+        self.settings = cover.CoverSettings(template_id=self.settings.template_id, image_path=self.settings.image_path,
+                                            focus_x=self.settings.focus_x, focus_y=self.settings.focus_y)
         self.sync_controls()
         self.preview_timer.start()
 
@@ -607,7 +635,7 @@ class CoverEditorDialog(QDialog):
             template_id = f"foto-cheia.{template.palette.id}.{template.typepair.id}"
             self.settings = replace(self.settings, template_id=template_id)  # mesma paleta: cores ficam
             self.select_in_gallery(template_id)
-        self.settings = replace(self.settings, image_path=stored)
+        self.settings = replace(self.settings, image_path=stored, focus_x=0.5, focus_y=0.5)  # outra foto: centro
         self.status_label.setText("Imagem importada: os modelos com foto usam a sua imagem.")
         self.sync_controls()
         self.refresh_thumbnails()
