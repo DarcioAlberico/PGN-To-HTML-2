@@ -48,5 +48,12 @@ Data: 2026-12-02. Ramo: `melhorias/pendencias`. Itens que ficaram abertos nos re
 
 - **Fontes de xadrez:** confirmar a licença ou trocar por fontes com licença conhecida.
 - **Executável sem assinatura** (SmartScreen).
-- **DOCX em estilo Merida:** o diagrama é texto na fonte de xadrez, sem texto alternativo possível.
-- **Máquina sem Python:** o executável continua testado só com o Python tirado do ambiente.
+- ~~**DOCX em estilo Merida:** o diagrama é texto na fonte de xadrez, sem texto alternativo possível.~~ Resolvida em 2026-12-04 (veja abaixo).
+- **Máquina sem Python:** reduzida em 2026-12-04 (veja abaixo). Falta abrir o `.exe` numa máquina limpa de verdade; esta não tem o Windows Sandbox.
+
+## 2026-12-04: Merida no DOCX e DLLs do executável
+
+| Item | O que mudou | Como foi provado |
+|---|---|---|
+| DOCX em estilo Merida | O diagrama em fonte vai numa tabela 1×1 sem bordas, centrada. Parágrafo não tem texto alternativo no Word; tabela tem (`w:tblCaption` e `w:tblDescription`, em Propriedades da tabela ▸ Texto Alt). Título = o `alt` do HTML; descrição = o mesmo texto seguido da posição em texto, igual à imagem do estilo clássico. O desenho em PNG de reserva também ganhou a descrição | `test_font_diagram_table_has_alt_text`, que falha sem a mudança. Aberto no Word: `Title` e `Descr` lidos de cada tabela, sem bordas, centrada, 10 linhas (o tabuleiro não quebra). Os três golden `.merida.docx.txt` mudam só pela linha `[tabela] alt=…` e pelos dois espaços que marcam o parágrafo dentro da tabela; o parágrafo é o mesmo |
+| Máquina sem Python | Tirar o Python do `PATH` não prova o que falta numa máquina limpa, porque o `System32` daqui tem o que o Visual C++ e o Python instalaram. `test_every_dll_is_bundled_or_part_of_windows` lê a tabela de importação (e a adiada) dos 416 `.exe`, `.dll` e `.pyd` do executável e exige que cada DLL esteja onde o Windows a procura dentro do pacote (a pasta do binário, `_internal`, a pasta do executável e, para os binários do PySide6, as pastas que ele registra) ou seja do próprio Windows, e nunca do Visual C++ ou do Python vindos de fora | Passa no executável atual. Escondendo `_internal/VCRUNTIME140.dll`, falha e aponta `libcrypto-3.dll` e os outros que a usam (a cópia do PySide6 não vale para eles, que carregam antes) |
