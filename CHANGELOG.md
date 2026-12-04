@@ -2,6 +2,9 @@
 
 ## Atual
 
+- DOCX com diagrama em fonte leva a fonte embutida (ofuscada, como o Word faz): o tabuleiro aparece em qualquer computador, sem instalar a fonte. As fontes Cuernavaca, Tepoztlan e Jiutepec tiveram o espaço entre linhas (`sTypoLineGap`) zerado: com ele, o Word separava as fileiras do tabuleiro.
+- Executável e wheel levam só as fontes de licença conhecida, listadas uma a uma no `pyproject.toml`. Uma fonte só local (`SemFign.TTF`) fica fora, com aviso no build.
+
 - Fontes de diagrama com licença aberta: Cuernavaca (padrão), Tepoztlan e Jiutepec, de Sam Trenholme (Unlicense ou BSD0), no lugar de Merida, Leipzig e Adventurer, que eram só "freeware". O mapeamento é o mesmo; preferências e `--style` gravados com as fontes antigas passam para a que ficou no lugar. `--style fonte` pede a padrão (`merida` continua valendo).
 - PNG do diagrama em fonte (reserva do DOCX) desenhado pelo em da fonte: os cantos da moldura não saem mais esticados até a casa inteira.
 - DOCX com diagrama em fonte: o diagrama vai numa tabela com texto alternativo (título e posição em texto).

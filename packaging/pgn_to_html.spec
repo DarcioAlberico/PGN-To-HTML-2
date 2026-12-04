@@ -4,11 +4,16 @@
 #   pgn-to-html-cli.exe  linha de comando e filho da impressao em PDF
 # Gerar: python tools/build_exe.py
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
 REPO = os.path.dirname(SPECPATH)
-DATAS = collect_data_files("PGN_To_HTML_2")  # Fonts/*.ttf e styles/*.css
+sys.path.insert(0, os.path.join(REPO, "tools"))
+from build_exe import keep_distributable_fonts  # noqa: E402
+
+# Fonts/ e styles/*.css; das fontes, so as de licenca conhecida (lista do pyproject).
+DATAS = keep_distributable_fonts(collect_data_files("PGN_To_HTML_2"))
 # Licenca do projeto e avisos de terceiros (GPL/AGPL/LGPL das bibliotecas, fontes) vao junto.
 DATAS += [(os.path.join(REPO, name), ".") for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")]
 

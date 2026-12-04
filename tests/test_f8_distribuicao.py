@@ -270,6 +270,17 @@ class ExecutableTests(unittest.TestCase):
         self.assertEqual(missing, {}, "DLLs que nem o pacote nem o Windows tem")
         self.assertEqual(redistributable, {}, "DLLs do Visual C++ ou do Python vindas de fora do pacote")
 
+    def test_only_fonts_with_a_known_license_are_bundled(self):
+        """SemFign.TTF (so local, sem licenca) e as fontes que sairam nao vao no executavel,
+        mesmo quando estao na pasta Fonts/ de quem gera."""
+        sys.path.insert(0, os.path.join(REPO_DIR, "tools"))
+        import build_exe
+
+        fonts = os.path.join(self.app_dir, "_internal", "PGN_To_HTML_2", "Fonts")
+        bundled = {name.lower() for name in os.listdir(fonts) if name.lower().endswith(build_exe.FONT_EXTENSIONS)}
+        self.assertEqual(bundled, build_exe.distributable_fonts())
+        self.assertTrue(os.path.isfile(os.path.join(fonts, "ChessGraphics-COPYING.md")))
+
     def test_icons_license_and_svg_plugin_are_bundled(self):
         """G4 (4.5): os icones Lucide, a licenca deles e o plugin que desenha SVG vao no executavel."""
         import glob

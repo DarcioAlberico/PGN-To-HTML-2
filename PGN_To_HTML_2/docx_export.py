@@ -11,7 +11,7 @@ import re
 import tempfile
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, docx_fonts
     from .html_export import footer_lines, title_page_lines, toc_meta_parts
     from .models import BookInfo
     from .qt_pdf import PAGE_MARGIN_MM
@@ -36,6 +36,7 @@ try:
     from .figurines import figurine_parts
 except ImportError:
     import chess_diagrams
+    import docx_fonts
     from html_export import footer_lines, title_page_lines, toc_meta_parts
     from models import BookInfo
     from qt_pdf import PAGE_MARGIN_MM
@@ -73,6 +74,7 @@ except ImportError:
     HAS_DOCX = False
 
 PICTURE_WIDTH_INCHES = 4.6
+DIAGRAM_FONT_SIZE_PT = 28  # diagrama em fonte no DOCX: 10 casas de 28 pt, quase a largura da imagem
 
 
 # Fonte do Windows com os figurinos Unicode (U+2654-U+2659); outros sistemas trocam por uma equivalente.
@@ -232,8 +234,13 @@ class DocxWriter:
             fmt = paragraph.paragraph_format
             fmt.space_before = Pt(6)
             fmt.space_after = Pt(6)
+            # Entrelinha simples: a linha tem a altura que a fonte declara (um em, a casa do
+            # tabuleiro; o espaco entre linhas da fonte foi zerado, veja THIRD_PARTY_NOTICES).
+            # A marca de paragrafo tambem leva a fonte: com a Georgia nela, a linha ficava
+            # mais alta e as fileiras se separavam.
             fmt.line_spacing = 1.0
-            self._set_run_font(paragraph.add_run(diagram_text), font["font_family"], 28)
+            self._set_run_font(paragraph.add_run(diagram_text), font["font_family"], DIAGRAM_FONT_SIZE_PT)
+            _set_paragraph_mark_font(paragraph, font["font_family"], DIAGRAM_FONT_SIZE_PT)
         except Exception:
             self._font_diagram_as_picture(diagram_text, font["font_path"], description)
 
@@ -295,6 +302,23 @@ class DocxWriter:
         paragraph = self._paragraph("body")
         paragraph.add_run("Solução: ")
         self._add_san(paragraph, exercise.solution)
+
+
+def _set_paragraph_mark_font(paragraph, font_name, size_pt):
+    """Fonte da marca de paragrafo (w:pPr/w:rPr). O Word mede a altura da linha por
+    todas as fontes dela, inclusive a da marca: com a Georgia (1,14 em), as fileiras do
+    tabuleiro ficavam separadas."""
+    p_pr = paragraph._p.get_or_add_pPr()
+    r_pr = OxmlElement("w:rPr")
+    r_fonts = OxmlElement("w:rFonts")
+    for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        r_fonts.set(qn(attr), font_name)
+    r_pr.append(r_fonts)
+    for tag in ("w:sz", "w:szCs"):
+        size = OxmlElement(tag)
+        size.set(qn("w:val"), str(int(size_pt * 2)))  # meios-pontos
+        r_pr.append(size)
+    p_pr.append(r_pr)
 
 
 def _set_table_alt_text(table, title, description):
@@ -421,6 +445,16 @@ def _write_footer(document, lines):
         footer.runs[0].italic = True
 
 
+def _embed_diagram_font(docx_path, conversion_result):
+    """Diagrama em fonte: a fonte vai dentro do DOCX, para o tabuleiro aparecer num
+    computador que nao a tem instalada (docx_fonts)."""
+    font = chess_diagrams.get_diagram_font_spec(conversion_result.diagram_style)
+    has_font_diagram = any(isinstance(element, Figure) and element.text and not element.png_path
+                           for elements in conversion_result.block_elements for element in elements)
+    if font and has_font_diagram:
+        docx_fonts.embed_font(docx_path, font["font_path"], font["font_family"])
+
+
 def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
     """DOCX do livro. timestamp=False omite a data e fixa as datas do zip (RNF-05)."""
     if not HAS_DOCX:
@@ -438,5 +472,6 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
         _write_games(document, conversion_result, temp_dir)
         _write_footer(document, footer_lines(info, timestamp))
         document.save(docx_path)
+    _embed_diagram_font(docx_path, conversion_result)
     if not timestamp:
         freeze_zip_timestamps(docx_path)

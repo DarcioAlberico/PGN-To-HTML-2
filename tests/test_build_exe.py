@@ -110,5 +110,59 @@ class SafeBuildTests(unittest.TestCase):
         stdout.write.assert_not_called()
 
 
+class DistributableFontTests(unittest.TestCase):
+    """So fontes de licenca conhecida vao no executavel e no wheel. O PyInstaller copia a
+    pasta Fonts/ inteira, e nela pode haver fontes so locais (SemFign.TTF)."""
+
+    REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def test_fonts_outside_the_list_are_dropped_and_reported(self):
+        sep = os.sep  # o PyInstaller usa a barra do sistema; a outra tambem tem de valer
+        fonts = sep.join(["PGN_To_HTML_2", "Fonts"])
+        datas = [(sep.join(["C:", "r", "Fonts", "ChessCuernavaca.ttf"]), fonts),
+                 (sep.join(["C:", "r", "Fonts", "SemFign.TTF"]), fonts),
+                 ("C:/r/Fonts/ChessMerida.ttf", "PGN_To_HTML_2/Fonts"),
+                 (sep.join(["C:", "r", "Fonts", "ChessGraphics-COPYING.md"]), fonts),
+                 ("C:/r/styles/a.css", "PGN_To_HTML_2/styles"),
+                 ("C:/r/outra/Livre.ttf", "PGN_To_HTML_2/outra")]
+        warnings = []
+        kept = build_exe.keep_distributable_fonts(datas, allowed={"chesscuernavaca.ttf"}, warn=warnings.append)
+        self.assertEqual([os.path.basename(source) for source, _ in kept],
+                         ["ChessCuernavaca.ttf", "ChessGraphics-COPYING.md", "a.css", "Livre.ttf"])
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("SemFign.TTF", warnings[0])
+        self.assertIn("ChessMerida.ttf", warnings[1])
+
+    def test_wildcard_font_list_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pyproject.toml")
+            write(path, '[tool.setuptools.package-data]\nPGN_To_HTML_2 = ["Fonts/*.ttf"]\n')
+            with self.assertRaises(ValueError):
+                build_exe.distributable_fonts(path)
+
+    def test_listed_fonts_exist_and_have_their_license_noted(self):
+        fonts_dir = os.path.join(self.REPO, "PGN_To_HTML_2", "Fonts")
+        on_disk = {name.lower(): name for name in os.listdir(fonts_dir)}
+        notices = read(os.path.join(self.REPO, "THIRD_PARTY_NOTICES.md"))
+        allowed = build_exe.distributable_fonts()
+        self.assertEqual(allowed, {"chesscuernavaca.ttf", "chesstepoztlan.ttf", "chessjiutepec.ttf", "skaknew.otf"})
+        for name in allowed:
+            with self.subTest(fonte=name):
+                self.assertIn(name, on_disk)
+                self.assertIn(on_disk[name], notices)
+
+    def test_every_font_in_the_repository_is_listed(self):
+        """Uma fonte nova commitada sem entrar na lista sumiria do executavel sem aviso."""
+        import subprocess
+
+        try:
+            tracked = subprocess.run(["git", "ls-files", "PGN_To_HTML_2/Fonts"], cwd=self.REPO,
+                                     capture_output=True, text=True, check=True).stdout.split()
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("git indisponivel")
+        fonts = {os.path.basename(p).lower() for p in tracked if p.lower().endswith(build_exe.FONT_EXTENSIONS)}
+        self.assertEqual(fonts, build_exe.distributable_fonts())
+
+
 if __name__ == "__main__":
     unittest.main()
