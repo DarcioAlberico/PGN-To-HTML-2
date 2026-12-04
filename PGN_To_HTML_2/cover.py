@@ -26,6 +26,7 @@ import chess.svg
 
 WIDTH, HEIGHT = 1200, 1697  # proporcao do A4 (1:raiz de 2): a capa ocupa a folha inteira
 DY = HEIGHT - 1800  # os layouts nasceram em 1200 x 1800; o que fica no pe da pagina sobe DY
+BOTTOM_LIMIT = HEIGHT - 24  # nenhum texto passa daqui (pe da folha)
 MARGIN = 100
 
 TITLE_REQUIRED = "Informe o título do livro."
@@ -326,17 +327,63 @@ def wrap_words(text, max_chars):
     return lines
 
 
-def fit_text(text, width, size, factor, max_lines, min_size=28):
-    """(tamanho, linhas) com o maior tamanho <= size em que o texto cabe em max_lines."""
+# Medidor de texto: (texto, familias CSS, tamanho em px, peso, italico) -> largura em px.
+# cover.py nao depende do Qt; cover_raster registra um que mede com a fonte de verdade (a mesma
+# que desenha a capa). Sem medidor, vale a estimativa por caractere (largura media da tipografia).
+_text_measurer = None
+
+
+def set_text_measurer(measurer):
+    """Registra (ou tira, com None) o medidor de texto usado na quebra de linhas."""
+    global _text_measurer
+    _text_measurer = measurer
+
+
+def text_measure(family, weight="400", italic=False, factor=0.56, letter_spacing=0.0):
+    """Funcao (texto, tamanho) -> largura, com o medidor registrado ou a estimativa.
+
+    letter_spacing: fracao do tamanho somada a cada caractere (o SVG usa letter-spacing)."""
+    def measure(text, size):
+        extra = letter_spacing * size * len(text)
+        if _text_measurer is not None:
+            return _text_measurer(text, family, size, weight, italic) + extra
+        return len(text) * size * factor + extra
+
+    return measure
+
+
+def wrap_measured(text, width, size, measure):
+    """Quebra gulosa por palavras, pela largura medida."""
+    lines, current = [], ""
+    for word in text.split():
+        candidate = f"{current} {word}".strip()
+        if current and measure(candidate, size) > width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines
+
+
+def fit_text(text, width, size, factor, max_lines, min_size=28, measure=None):
+    """(tamanho, linhas) com o maior tamanho <= size em que o texto cabe em max_lines.
+
+    measure: funcao (texto, tamanho) -> largura (text_measure); sem ela, a estimativa por
+    caractere com factor (largura media de um caractere, em em)."""
+    measure = measure or (lambda line, at: len(line) * at * factor)
     while True:
-        max_chars = max(1, int(width / (size * factor)))
-        lines = wrap_words(text, max_chars)
-        if len(lines) <= max_lines and all(len(line) <= max_chars for line in lines):
+        lines = wrap_measured(text, width, size, measure)
+        if len(lines) <= max_lines and all(measure(line, size) <= width for line in lines):
             return size, lines
         if size <= min_size:
             lines = lines[:max_lines]
-            if lines and len(lines[-1]) > max_chars:
-                lines[-1] = lines[-1][: max(1, max_chars - 1)] + "…"
+            if lines and measure(lines[-1], size) > width:
+                last = lines[-1]
+                while len(last) > 1 and measure(last + "…", size) > width:
+                    last = last[:-1]
+                lines[-1] = last + "…"
             return size, lines
         size = max(min_size, size * 0.92)
 
@@ -366,6 +413,8 @@ class Canvas:
         self.title_family = (f"'{settings.title_family}', {self.t.title_family}"
                              if settings.title_family else self.t.title_family)
         self.parts = []
+        self.lowest_text = 0.0  # pe do texto mais baixo (linha de base + descendente)
+        self.bottom_limit = BOTTOM_LIMIT  # o layout aperta quando tem moldura embaixo
         self.defs = []
 
     # -- primitivas
@@ -440,44 +489,57 @@ class Canvas:
             style += f' letter-spacing="{letter:.1f}"'
         for index, line in enumerate(lines):
             baseline = y + size * 0.82 + index * size * spacing
+            self.lowest_text = max(self.lowest_text, baseline + size * 0.22)
             self.add(
                 f'<text x="{ax:.1f}" y="{baseline:.1f}" font-family="{family}" font-size="{size:.1f}" '
                 f'font-weight="{weight}" fill="{color}" text-anchor="{anchor}"{style}>{html.escape(line)}</text>'
             )
         return y + size * spacing * len(lines) - size * (spacing - 1)
 
-    def title(self, x, y, width, color, size=150, max_lines=4, align="center"):
+    def fit_title(self, width, size=150, max_lines=4):
+        """(tamanho, linhas) do titulo; os layouts que calculam a altura do bloco usam este tambem."""
         text = self.text.title.upper() if self.t.uppercase else self.text.title
-        size, lines = fit_text(text, width, size * self.settings.title_scale, self.t.width_factor, max_lines)
+        measure = text_measure(self.title_family, self.t.title_weight, self.t.italic, self.t.width_factor)
+        return fit_text(text, width, size * self.settings.title_scale, self.t.width_factor, max_lines,
+                        measure=measure)
+
+    def title(self, x, y, width, color, size=150, max_lines=4, align="center"):
+        size, lines = self.fit_title(width, size, max_lines)
         return self.text_lines(lines, x, y, width, size, color, self.title_family, self.t.title_weight,
                                self.t.italic, align, spacing=1.08)
 
     def subtitle(self, x, y, width, color, size=54, align="center"):
         if not self.text.subtitle:
             return y
-        size, lines = fit_text(self.text.subtitle, width, size, 0.5, 2, min_size=24)
+        measure = text_measure(self.t.body_family, "400", True, 0.5)
+        size, lines = fit_text(self.text.subtitle, width, size, 0.5, 2, min_size=24, measure=measure)
         return self.text_lines(lines, x, y, width, size, color, self.t.body_family, "400", True, align)
 
     def author(self, x, y, width, color, size=60, align="center"):
         text = self.text.author.upper() if self.t.uppercase else self.text.author
-        size, lines = fit_text(text, width, size, 0.6 if self.t.uppercase else 0.52, 2, min_size=24)
+        spacing = 0.06 if self.t.uppercase else 0.0  # o letter-spacing entra na medida (antes nao entrava)
+        factor = 0.6 if self.t.uppercase else 0.52
+        measure = text_measure(self.t.body_family, "600", False, factor, letter_spacing=spacing)
+        size, lines = fit_text(text, width, size, factor, 2, min_size=24, measure=measure)
         return self.text_lines(lines, x, y, width, size, color, self.t.body_family, "600", False, align,
-                               letter=size * 0.06 if self.t.uppercase else 0.0)
+                               letter=size * spacing)
 
     def publisher(self, x, y, width, color, size=36, align="center", mark=True):
         """Editora com um pequeno cavalo de colofao; nada se vazia."""
         if not self.text.publisher:
             return y
         text = self.text.publisher.upper()
-        size, lines = fit_text(text, width - size * 1.6, size, 0.62, 1, min_size=20)
+        measure = text_measure(self.t.body_family, "600", False, 0.62, letter_spacing=0.12)
+        size, lines = fit_text(text, width - size * 1.6, size, 0.62, 1, min_size=20, measure=measure)
         ax, anchor = self._anchor(x, width, align)
-        label_width = len(lines[0]) * size * 0.62
+        label_width = measure(lines[0], size)
         if mark:
             mark_size = size * 1.3
             start = {"start": ax, "end": ax - label_width - mark_size * 1.1}.get(
                 anchor, ax - (label_width + mark_size * 1.1) / 2)
             self.piece("n", start, y - mark_size * 0.08, mark_size, color, self.p.bg)
             ax, anchor = start + mark_size * 1.1, "start"
+        self.lowest_text = max(self.lowest_text, y + size * 1.07)
         self.add(f'<text x="{ax:.1f}" y="{y + size * 0.85:.1f}" font-family="{self.t.body_family}" '
                  f'font-size="{size:.1f}" font-weight="600" letter-spacing="{size * 0.12:.1f}" fill="{color}" '
                  f'text-anchor="{anchor}">{html.escape(lines[0])}</text>')
@@ -511,6 +573,7 @@ def _bottom_block(c, top, color, muted, align="center", x=MARGIN, width=INNER):
 
 def draw_classico(c):
     p = c.p
+    c.bottom_limit = HEIGHT - 72 - 20  # acima da moldura interna
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.frame(50, 50, WIDTH - 100, HEIGHT - 100, p.accent, 6)
     c.frame(72, 72, WIDTH - 144, HEIGHT - 144, p.accent, 2)
@@ -528,7 +591,7 @@ def draw_tabuleiro_topo(c):
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.board(0, 0, 8, 4, WIDTH / 8)
     c.rect(0, 600, WIDTH, 12, p.accent)
-    y = c.title(MARGIN, 700, INNER, p.fg, align="left")
+    y = c.title(MARGIN, 700, INNER, p.fg, max_lines=3, align="left")  # 4 linhas empurravam o autor para fora
     y = c.subtitle(MARGIN, y + 36, INNER, p.muted, align="left")
     _bottom_block(c, max(1420 + DY, y + 80), p.fg, p.muted, align="left")
 
@@ -558,8 +621,7 @@ def draw_faixa_central(c):
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9)
     c.rect(0, 540, WIDTH, 600, p.accent)
-    size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
-                           140 * c.settings.title_scale, c.t.width_factor, 3)
+    size, lines = c.fit_title(INNER, 140, 3)
     block = size * 1.08 * len(lines)
     y = c.title(MARGIN, 540 + (600 - block) / 2 - 20, INNER, p.on_accent, max_lines=3)
     c.subtitle(MARGIN, min(y + 24, 1070), INNER, p.on_accent, size=44)
@@ -606,8 +668,7 @@ def draw_blocos(c):
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     c.rect(0, 0, WIDTH, 1060, p.accent)
     c.board(WIDTH - 2 * 75 - MARGIN, MARGIN, 2, 2, 75, light=p.on_accent, dark="none")
-    size, lines = fit_text(c.text.title.upper() if c.t.uppercase else c.text.title, INNER,
-                           150 * c.settings.title_scale, c.t.width_factor, 4)
+    size, lines = c.fit_title(INNER, 150, 4)
     top = 1060 - 80 - size * 1.08 * len(lines)
     if c.text.subtitle:
         top -= 120
@@ -805,7 +866,7 @@ def classic_piece(symbol, x, y, size):
 def draw_diagrama(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    square, left, top = 100, 200, 130
+    square, left, top = 90, 240, 130  # casas de 90 px: sobra lugar para titulo longo, subtitulo e autor
     light, dark = diagram_squares(p)
     c.rect(left - 22, top - 22, 8 * square + 44, 8 * square + 44, p.accent)
     c.board(left, top, 8, 8, square, light=light, dark=dark)
@@ -813,7 +874,7 @@ def draw_diagrama(c):
     for square_index, piece_obj in board.piece_map().items():
         col, row = chess.square_file(square_index), 7 - chess.square_rank(square_index)
         c.add(classic_piece(piece_obj.symbol(), left + col * square + 4, top + row * square + 4, square - 8))
-    y = c.title(MARGIN, 1030, INNER, p.fg, size=120, max_lines=3)
+    y = c.title(MARGIN, 940, INNER, p.fg, size=120, max_lines=3)
     y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=44)
     _bottom_block(c, max(1420 + DY, y + 60), p.fg, p.muted)
 
@@ -879,6 +940,7 @@ def draw_dama(c):
 
 def draw_molduras(c):
     p = c.p
+    c.bottom_limit = HEIGHT - (40 + 4 * 26) - 20  # acima da quinta moldura
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
     for index, width in enumerate((10, 6, 4, 2, 1)):
         inset = 40 + index * 26
@@ -953,7 +1015,7 @@ def draw_cartaz(c):
 def draw_foto_medalhao(c):
     p = c.p
     c.rect(0, 0, WIDTH, HEIGHT, p.bg)
-    size, left, top = 820, (WIDTH - 820) / 2, 130
+    size, left, top = 780, (WIDTH - 780) / 2, 130
     c.image(left, top, size, size)
     radius, cx, cy = size / 2, WIDTH / 2, top + size / 2
     # Mascara: quadrado com furo redondo (evenodd), na cor do fundo, sobre a foto.
@@ -965,7 +1027,7 @@ def draw_foto_medalhao(c):
     c.add(f'<circle cx="{cx}" cy="{cy}" r="{radius + 14}" fill="none" stroke="{p.accent}" stroke-width="8"/>')
     if not c.show_text():
         return
-    y = c.title(MARGIN, 1060, INNER, p.fg, size=110, max_lines=3)
+    y = c.title(MARGIN, 1010, INNER, p.fg, size=110, max_lines=3)
     y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=42)
     y = c.author(MARGIN, max(1470 + DY, y + 50), INNER, p.fg, size=50)
     if c.text.publisher:
@@ -1050,9 +1112,21 @@ def default_template_id():
     return list_templates()[0].id
 
 
+SHRINK_STEP = 0.88
+SHRINK_TRIES = 5
+
+
 def render_cover_svg(settings, text, render_width=None):
-    """SVG da capa. text: CoverText. render_width fixa width/height (sem ele, so viewBox)."""
+    """SVG da capa. text: CoverText. render_width fixa width/height (sem ele, so viewBox).
+
+    Titulo, subtitulo e autor longos podem empurrar o texto de baixo para fora da folha (a medida
+    real do texto da mais linhas que a estimativa). Nesse caso a capa e refeita com o titulo menor,
+    ate caber; vale para todo layout, inclusive os que vierem."""
     template = get_template(settings.template_id) or list_templates()[0]
-    canvas = Canvas(template, settings, text)
-    template.layout.draw(canvas)
+    for _attempt in range(SHRINK_TRIES + 1):
+        canvas = Canvas(template, settings, text)
+        template.layout.draw(canvas)
+        if canvas.lowest_text <= canvas.bottom_limit:
+            break
+        settings = replace(settings, title_scale=settings.title_scale * SHRINK_STEP)
     return canvas.svg(render_width)

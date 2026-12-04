@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -138,11 +139,11 @@ class SvgTests(unittest.TestCase):
                                "Mais de duzentas posições comentadas com exercícios resolvidos",
                                "Editora Xeque-Mate Livros")
         for layout in cover.LAYOUTS:
-            template = next(t for t in cover.list_templates() if t.layout.id == layout.id)
-            _svg, root = self.render(template.id, text=text)
-            for node in root.iter(SVG_NS + "text"):
-                with self.subTest(layout=layout.id, text=node.text):
-                    self.assertLess(float(node.get("y")), cover.HEIGHT - 10)
+            for typepair in cover.TYPEPAIRS:  # a tipografia muda a largura e o numero de linhas
+                _svg, root = self.render(f"{layout.id}.marfim.{typepair.id}", text=text)
+                for node in root.iter(SVG_NS + "text"):
+                    with self.subTest(layout=layout.id, tipografia=typepair.id, text=node.text):
+                        self.assertLess(float(node.get("y")), cover.HEIGHT - 10)
 
     def test_text_is_escaped(self):
         svg, _root = self.render(cover.default_template_id())
@@ -287,14 +288,56 @@ class RasterTests(unittest.TestCase):
         picture = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         scale = pixmap.width / cover.WIDTH
         background = tuple(int(palette.bg[i:i + 2], 16) for i in (1, 3, 5))
-        center_x, center_y, ring = cover.WIDTH / 2, 130 + 410, 410 + 14 + 8
+        size, top = 780, 130  # medalhao de draw_foto_medalhao
+        left, right = (cover.WIDTH - size) / 2, (cover.WIDTH + size) / 2
+        center_x, center_y, ring = cover.WIDTH / 2, top + size / 2, size / 2 + 14 + 8
+        edges = [*range(int(left) - 14, int(left) + 16), *range(int(right) - 16, int(right) + 16)]
         leaks = [
-            (x, y) for y in range(100, 990) for x in [*range(176, 206), *range(994, 1026)]
+            (x, y) for y in range(top - 30, top + size + 30) for x in edges
             if math.hypot(x - center_x, y - center_y) > ring
             and max(abs(a - b) for a, b in zip(picture.getpixel((int(x * scale), int(y * scale))), background,
                                                strict=True)) > 12
         ]
         self.assertEqual(leaks, [])
+
+    def test_text_stays_inside_the_margins_measured_with_the_real_font(self):
+        # A quebra de linha usava uma estimativa por caractere: medido com a fonte de verdade, 17 de
+        # 250 combinacoes passavam ate 39 px da margem (nomes longos em maiusculas, palavras longas).
+        import html
+        import re
+
+        from PySide6.QtGui import QFont, QFontMetricsF
+
+        installed = cover_raster._installed_families()
+        texts = (
+            cover.CoverText("Manual completo de finais de torre, peão e rei para torneios",
+                            "Maria Aparecida dos Santos Figueiredo",
+                            "Mais de duzentas posições comentadas com exercícios", "Editora Xeque-Mate Livros"),
+            cover.CoverText("Contra-ataques Hipermodernos", "Aleksandr Konstantinopolsky", "", "Edições"),
+        )
+        text_re = re.compile(r'<text x="([\d.]+)" y="[\d.]+" font-family="([^"]*)" font-size="([\d.]+)"'
+                             r'(?: font-weight="(\d+)")? fill="[^"]*" text-anchor="(\w+)"([^>]*)>([^<]*)</text>')
+        problems = []
+        for text in texts:
+            for layout in cover.LAYOUTS:
+                for typepair in cover.TYPEPAIRS:
+                    template_id = f"{layout.id}.marfim.{typepair.id}"
+                    svg = cover.render_cover_svg(cover.CoverSettings(template_id=template_id), text)
+                    for x, family, size, weight, anchor, rest, content in text_re.findall(svg):
+                        if len(content) < 3:
+                            continue
+                        font = QFont(cover_raster.pick_family(html.unescape(family), installed))
+                        font.setPixelSize(100)
+                        font.setWeight(QFont.Weight(int(weight or 400)))
+                        font.setItalic("italic" in rest)
+                        spacing = re.search(r'letter-spacing="([\d.]+)"', rest)
+                        width = (QFontMetricsF(font).horizontalAdvance(html.unescape(content)) * float(size) / 100
+                                 + (float(spacing.group(1)) * len(content) if spacing else 0))
+                        left = {"start": float(x), "middle": float(x) - width / 2, "end": float(x) - width}[anchor]
+                        over = max(60 - left, left + width - (cover.WIDTH - 60))
+                        if over > 2:
+                            problems.append(f"{template_id}: {content!r} passa {over:.0f} px")
+        self.assertEqual(problems, [])
 
     def test_font_lists_become_one_installed_family_for_qt(self):
         installed = {"georgia": "Georgia", "arial": "Arial"}
@@ -488,11 +531,20 @@ class ExportCoverTests(unittest.TestCase):
         self.assertTrue(targets and all(target >= 1 for target in targets))
 
     def test_same_input_same_epub_with_cover(self):
+        # RNF-05: rodar o comando de novo da os mesmos bytes. Cada execucao e um processo novo. No
+        # mesmo processo o PNG da capa pode variar alguns pixels de antialiasing (ate 15 tons em 255,
+        # invisivel): o cache de glifos do Qt muda com as fontes ja usadas, inclusive pela medida do
+        # texto. Por isso as duas execucoes aqui sao processos separados, como no uso real.
+        import subprocess
+
+        cli_path = os.path.join(os.path.dirname(cli.__file__), "cli.py")
         args = ["--title", "Finais", "--author", "Ana", "--cover", cover.default_template_id(), "--no-timestamp"]
         outputs = []
         for name in ("a.epub", "b.epub"):
             path = os.path.join(self.folder, name)
-            self.assertEqual(self.run_cli(self.pgn, "-o", path, *args)[0], cli.EXIT_OK)
+            done = subprocess.run([sys.executable, cli_path, self.pgn, "-o", path, *args], capture_output=True,
+                                  env=dict(os.environ, QT_QPA_PLATFORM="offscreen"), timeout=120)
+            self.assertEqual(done.returncode, cli.EXIT_OK, done.stderr)
             with open(path, "rb") as file_obj:
                 outputs.append(file_obj.read())
         self.assertEqual(outputs[0], outputs[1])
