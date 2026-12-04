@@ -50,6 +50,14 @@ Variáveis acrescentadas à lista da spec, necessárias para o visual sair idên
 - O CSS do livro tem as variáveis `--book-*` no `:root`. Um tema novo pode ser só um `:root { --book-bg: ...; --book-ink: ...; }`.
 - CSS salvo pelo usuário antes do G5 continua com o mesmo visual: as regras de robustez (v5), que todo CSS recebe, neutralizam o `h2` da partida, dão estilo aos avisos em classe e escondem a posição em texto na impressão.
 
-## Pendente
+## epubcheck (2026-12-04)
 
-- `epubcheck`, quando houver o `.jar`.
+EPUBCheck 5.4.0 (W3C), no corpus inteiro em cinco combinações: diagramas em imagem e em fonte Merida, só exercícios, Noturno com "Adaptar ao modo escuro do leitor" e com capa. Antes: 6 a 18 erros por EPUB, de três tipos:
+
+| Erro | Causa | Correção |
+|---|---|---|
+| RSC-005 "details não permitido aqui" | A "Posição em texto" vinha depois da legenda dentro da `<figure>`; a legenda tem de ser o primeiro ou o último filho | O `<details>` passa a vir logo depois da `</figure>`. Uma regra de margem na robustez de layout (agora v6) mantém o espaço de antes (8 px depois da legenda, 35 px depois do bloco), medido no Chromium |
+| RSC-005 "id inválido" | Ids do manifesto com "/" (`Diagrams/diagram_….png`) | `Diagrams_diagram_….png` |
+| OPF-096 | A página da capa ficava fora da leitura (`linear="no"`) sem link para ela | A capa é a primeira página da leitura |
+
+Depois: **nenhum erro e nenhuma advertência** nas cinco. Os golden de HTML mudaram só na posição do `</figure>` (conferido por programa), e o texto das partidas (invariante) não mudou. Teste: `tests/test_g5_epub_valido.py` (os rápidos conferem cada ponto sem o epubcheck; o lento roda o epubcheck quando `PGN_EPUBCHECK` aponta para o `epubcheck.jar`).

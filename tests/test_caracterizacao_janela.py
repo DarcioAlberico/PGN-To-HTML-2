@@ -950,7 +950,8 @@ class DiagramAtCursorTests(WindowCase):
         snippet = after[offset:len(after) - (len(before) - offset)]
         self.assertTrue(snippet.startswith('\n\n<figure class="diagram"><img src="Diagrams/diagram_'))
         # G5 (5.6): sem o FEN no alt; o FEN vai em data-fen. G5 (5.7): figure com a posicao em texto.
-        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"><details class="diagram-text">',
+        # Depois: a posicao em texto logo apos a figura (EPUB valido no epubcheck).
+        self.assertIn(f'alt="Diagrama da posição. Brancas jogam." data-fen="{fen}"></figure><details class="diagram-text">',
                       snippet)
         self.assertIn('class="lichess-btn"', snippet)
         self.assertIn(fen.replace(" ", "_"), snippet)

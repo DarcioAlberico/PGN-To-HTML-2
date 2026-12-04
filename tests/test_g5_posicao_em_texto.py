@@ -44,7 +44,9 @@ class PositionTextTests(unittest.TestCase):
 def first_figure(pgn, **options):
     with tempfile.TemporaryDirectory() as directory:
         block = app.convert_pgn(pgn, output_dir=directory, **options).blocks[0]
-    return re.search(r'<figure class="diagram[^"]*">.*?</figure>', block, re.S).group(0)
+    # A posicao em texto vem logo depois da figura (EPUB valido no epubcheck; test_g5_epub_valido).
+    return re.search(r'<figure class="diagram[^"]*">.*?</figure>(?:<details class="diagram-text">.*?</details>)?',
+                     block, re.S).group(0)
 
 
 FEN_GAME = f'[Event "E"]\n[SetUp "1"]\n[FEN "{ENDING}"]\n\n1. Kd2 *'

@@ -837,7 +837,9 @@ def render_diagram_html(
     normalized_style = normalize_diagram_style(style)
     # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
     caption_html = f'<figcaption class="diagram-caption">{html.escape(caption)}</figcaption>' if caption else ""
-    caption_html += _position_details_html(fen)
+    # A posicao em texto vem logo depois da figura: dentro dela, depois da legenda, o HTML e o
+    # EPUB ficam invalidos (a legenda tem de ser o primeiro ou o ultimo filho; epubcheck RSC-005).
+    details_html = _position_details_html(fen)
     label = html.escape(diagram_label(fen, caption, move))
     fen_attr = html.escape(fen)
 
@@ -856,7 +858,7 @@ def render_diagram_html(
             "style": normalized_style,
             "html": (
                 f'<figure class="diagram"><img src="{html.escape(rel_path)}" '
-                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</figure>'
+                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</figure>{details_html}'
             ),
             "asset": {
                 "fen": fen,
@@ -877,7 +879,7 @@ def render_diagram_html(
             f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" data-fen="{fen_attr}" '
             f'style="font-family: &quot;{font_family}&quot;, monospace;" '
             f'data-font-family="{font_family}" data-font-file="{font_file}">{diagram_text}</pre>'
-            f"{caption_html}</figure>"
+            f"{caption_html}</figure>{details_html}"
         ),
         "asset": None,
     }

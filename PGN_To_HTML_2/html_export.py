@@ -539,7 +539,8 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # Na impressao, os botoes Lichess/Chess.com nao servem (decisao do usuario).
 # v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v5 */"
+# v6: a posicao em texto saiu de dentro da figura (EPUB valido); a margem volta a ser a de antes.
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v6 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
@@ -554,6 +555,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--book-accent, c
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
 @media print { .analysis-links, .diagram-text { display: none; } }
+.diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
 @media (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
     p.mainline, p.comment, p.variant { text-align: left; }

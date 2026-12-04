@@ -2,6 +2,7 @@
 """Exportação EPUB a partir do ConversionResult (blocos HTML e ativos)."""
 import hashlib
 import os
+import re
 
 try:
     from . import chess_diagrams, css_vars
@@ -134,6 +135,11 @@ def _add_epub_cover(book, cover):
     if cover is None or not cover.png:
         return False
     book.set_cover("cover.png", cover.png, create_page=True)
+    # A pagina da capa entra na leitura (primeira pagina): fora dela (linear="no", o padrao do
+    # ebooklib) o epubcheck pede um link para ela (OPF-096).
+    for item in book.get_items():
+        if isinstance(item, epub.EpubCoverHtml):
+            item.is_linear = True
     return True
 
 
@@ -149,6 +155,12 @@ def _add_epub_font_items(book, diagram_style):
         )
 
 
+def _item_id(file_name):
+    """id do manifesto: nome XML (sem "/"; epubcheck RSC-005). "Diagrams/d.png" -> "Diagrams_d.png"."""
+    item_id = re.sub(r"[^A-Za-z0-9_.-]", "_", file_name)
+    return item_id if re.match(r"[A-Za-z_]", item_id) else "_" + item_id
+
+
 def _add_epub_diagram_items(book, diagram_assets):
     added = set()
     for asset in diagram_assets:
@@ -159,5 +171,6 @@ def _add_epub_diagram_items(book, diagram_assets):
             added.add(file_name)
             with open(asset_path, "rb") as file_obj:
                 book.add_item(
-                    epub.EpubItem(uid=file_name, file_name=file_name, media_type=media_type, content=file_obj.read())
+                    epub.EpubItem(uid=_item_id(file_name), file_name=file_name, media_type=media_type,
+                                  content=file_obj.read())
                 )
