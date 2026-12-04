@@ -12,7 +12,7 @@ REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def font_with_names(directory, filename, records):
-    """Cópia da ChessMerida com a tabela name trocada por `records` [(nameID, texto)]."""
+    """Cópia da fonte de diagrama padrão com a tabela name trocada por `records` [(nameID, texto)]."""
     from fontTools.ttLib import TTFont
 
     font = TTFont(chess_diagrams.get_merida_font_source_path())
@@ -59,8 +59,9 @@ class FontFamilyTests(unittest.TestCase):
     def test_real_fonts_keep_their_families(self):
         families = {os.path.basename(spec["font_path"]): spec["font_family"]
                     for spec in chess_diagrams.get_diagram_font_specs()}
-        self.assertEqual(families.get("ChessMerida.ttf"), "Chess Merida")
-        self.assertEqual(families.get("ChessLeipzig.ttf"), "Chess Leipzig")
+        self.assertEqual(families.get("ChessCuernavaca.ttf"), "ChessCuernavaca")
+        self.assertEqual(families.get("ChessTepoztlan.ttf"), "ChessTepoztlan")
+        self.assertEqual(families.get("ChessJiutepec.ttf"), "ChessJiutepec")
 
 
 class PackagedFontTests(unittest.TestCase):
@@ -124,7 +125,7 @@ class InstalledPackageTests(unittest.TestCase):
                 result = self.command(cli, source, "-o", name, "--style", style)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
-        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessCuernavaca.ttf")))
         pictures = Document(os.path.join(self.work, "livro.docx")).inline_shapes
         self.assertGreater(len(pictures), 0)
 
@@ -249,7 +250,7 @@ class ExecutableTests(unittest.TestCase):
                 result = self.run_program(cli, "corpus.pgn", "-o", name, "--style", style)
                 self.assertIn(result.returncode, (0, 2), result.stdout + result.stderr)  # 2: com avisos (partidas invalidas do corpus)
                 self.assertGreater(os.path.getsize(os.path.join(self.work, name)), 1000)
-        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessMerida.ttf")))
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "Fonts", "ChessCuernavaca.ttf")))
         self.assertGreater(len(Document(os.path.join(self.work, "livro.docx")).inline_shapes), 0)
         shutil.rmtree(os.path.join(self.work, "Diagrams"), ignore_errors=True)
 
@@ -375,7 +376,7 @@ class LicenseTests(unittest.TestCase):
         with open(os.path.join(REPO_DIR, "THIRD_PARTY_NOTICES.md"), encoding="utf-8") as source:
             notices = source.read()
         for name in ("python-chess", "PySide6", "EbookLib", "python-docx", "Pillow", "fontTools",
-                     "ChessMerida.ttf", "ChessLeipzig.ttf", "ChessAdventurer.ttf", "SkakNew.otf"):
+                     "ChessCuernavaca.ttf", "ChessTepoztlan.ttf", "ChessJiutepec.ttf", "SkakNew.otf"):
             self.assertIn(name, notices)
 
     def test_executable_carries_the_license_files(self):

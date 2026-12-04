@@ -43,6 +43,10 @@ _tmp_*.png
 # Fontes so locais (sem licenca de redistribuicao): ver THIRD_PARTY_NOTICES.md
 /Fonts/
 PGN_To_HTML_2/Fonts/SemFign.TTF
+# Sairam do pacote por licenca nao confirmada (THIRD_PARTY_NOTICES.md); uso so local.
+PGN_To_HTML_2/Fonts/ChessMerida.ttf
+PGN_To_HTML_2/Fonts/ChessLeipzig.ttf
+PGN_To_HTML_2/Fonts/ChessAdventurer.ttf
 
 # Metricas das ferramentas ub-mode (crapper, dryer, mutator)
 .metrics/

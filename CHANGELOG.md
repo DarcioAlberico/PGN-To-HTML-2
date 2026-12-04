@@ -2,6 +2,10 @@
 
 ## Atual
 
+- Fontes de diagrama com licença aberta: Cuernavaca (padrão), Tepoztlan e Jiutepec, de Sam Trenholme (Unlicense ou BSD0), no lugar de Merida, Leipzig e Adventurer, que eram só "freeware". O mapeamento é o mesmo; preferências e `--style` gravados com as fontes antigas passam para a que ficou no lugar. `--style fonte` pede a padrão (`merida` continua valendo).
+- PNG do diagrama em fonte (reserva do DOCX) desenhado pelo em da fonte: os cantos da moldura não saem mais esticados até a casa inteira.
+- DOCX com diagrama em fonte: o diagrama vai numa tabela com texto alternativo (título e posição em texto).
+
 - Tema Noturno do livro (contraste de 7:1, tabuleiro com as cores de sempre, impressão clara) e opção "Adaptar ao modo escuro do leitor" para os outros temas.
 - Livro (G5 da interface): folha de rosto no HTML, PDF, EPUB e DOCX; partidas como `h2` e exercícios como `h3`; sumário como `nav` nomeado; EPUB em `pt-BR` com metadados de acessibilidade; diagrama com "Posição em texto" (peças por cor), escondida na impressão e na descrição do DOCX; temas sobre variáveis `--book-*` (30 combinações tema × comentário, visual idêntico ao anterior); avisos em classes, com contraste de 5:1.
 - Capas: 12 estilos novos (diagrama de posição, tabuleiro inteiro, torre na faixa, exército completo, dama em destaque, molduras concêntricas, abertura em notação, linhas de ataque, casas soltas, cartaz, foto em medalhão, foto lateral): de 1.330 para 2.170 modelos.

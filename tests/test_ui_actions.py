@@ -114,7 +114,7 @@ class StaleReasonsTests(unittest.TestCase):
         self.assertEqual(ui_actions.stale_reasons(dict(self.BASE), None), [])
 
     def test_lista_o_que_mudou_na_ordem_da_tabela(self):
-        current = dict(self.BASE, diagram_style="font:chessmerida.ttf", book_title="Outro", pgn="1. d4 *")
+        current = dict(self.BASE, diagram_style="font:chesscuernavaca.ttf", book_title="Outro", pgn="1. d4 *")
         self.assertEqual(ui_actions.stale_reasons(current, self.BASE), ["PGN", "título", "diagramas"])
 
     def test_frase(self):

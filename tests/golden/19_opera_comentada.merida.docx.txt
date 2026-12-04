@@ -11,7 +11,7 @@
 [recuo=0.35 italico fonte=Segoe UI Symbol] (3... exd4 4. ♘xd4 e as pretas ficam solidas.)
 [italico fonte=Segoe UI Symbol] 4. dxe5 ♗xf3 5. ♕xf3 dxe5 6. ♗c4 ♘f6 7. ♕b3 ♕e7 8. ♘c3 c6 9. ♗g5 b5 10. ♘xb5! Sacrificio para abrir linhas. 10... cxb5 11. ♗xb5+ ♘bd7 12. O-O-O ♖d8 13. ♖xd7! ♖xd7 14. ♖d1 ♕e6 15. ♗xd7+ ♘xd7 16. ♕b8+‼ Sacrificio da dama. 16... ♘xb8 17. ♖d8# Mate.
 [tabela] alt=Diagrama após 17. Rd8#. Xeque-mate. | Diagrama após 17. Rd8#. Xeque-mate. Brancas: rei c1; torre d8; bispo g5; peões a2, b2, c2, e4, f2, g2 e h2. Pretas: rei e8; dama e6; torre h8; bispo f8; cavalo b8; peões a7, e5, f7, g7 e h7.
-  [align=1 fonte=Chess Merida] !""""""""#⏎$ M RlV T%⏎$O + +oOo%⏎$ + +w+ +%⏎$+ + O B %⏎$ + +p+ +%⏎$+ + + + %⏎$pPp+ PpP%⏎$+ K + + %⏎/(((((((()
+  [align=1 fonte=ChessCuernavaca] !""""""""#⏎$ M RlV T%⏎$O + +oOo%⏎$ + +w+ +%⏎$+ + O B %⏎$ + +p+ +%⏎$+ + + + %⏎$pPp+ PpP%⏎$+ K + + %⏎/(((((((()
 [align=1 italico] Xeque-mate
 [align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17 | Chess.com: https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017
 [] 1-0

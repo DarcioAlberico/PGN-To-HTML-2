@@ -406,14 +406,14 @@ class ViewerHtmlBuildingTests(WindowCase):
         # de existir em F8.1 (as fontes foram para o pacote), e repetia o format(...), o que
         # invalida a declaracao src do @font-face.
         w = self.window
-        css = 'src: url("Fonts/ChessMerida.ttf") format("truetype"); x: url(Fonts/Nao.otf); y: url(img/a.png)'
+        css = 'src: url("Fonts/ChessCuernavaca.ttf") format("truetype"); x: url(Fonts/Nao.otf); y: url(img/a.png)'
         rewritten = w._rewrite_viewer_font_urls(css)
         self.assertRegex(rewritten, r'^src: url\("data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}"\) format\("truetype"\); ')
         self.assertEqual(rewritten.count("format("), 2)
         missing = pathlib.Path(os.path.join(w.backend.chess_diagrams.font_dir(), "Nao.otf")).as_uri()
         self.assertTrue(rewritten.endswith(f'x: url("{missing}") format("opentype"); y: url(img/a.png)'))
     def test_font_url_without_format_gets_one(self):
-        rewritten = self.window._rewrite_viewer_font_urls("src: url('Fonts/ChessMerida.ttf')")
+        rewritten = self.window._rewrite_viewer_font_urls("src: url('Fonts/ChessCuernavaca.ttf')")
         self.assertRegex(rewritten, r"^src: url\('data:font/ttf;base64,[A-Za-z0-9+/=]{1000,}'\) format\(\"truetype\"\)$")
     def test_diagram_urls_become_data_uris_only_for_registered_assets(self):
         w = self.window
@@ -481,8 +481,8 @@ class ViewerHtmlBuildingTests(WindowCase):
 
     def test_viewer_html_of_a_merida_book_embeds_the_font(self):
         w = self.window
-        w.diagram_style_combo.setCurrentIndex(w.diagram_style_combo.findData("font:chessmerida.ttf"))
-        self.assertIn('url("Fonts/ChessMerida.ttf")', w.txt_css.toPlainText())
+        w.diagram_style_combo.setCurrentIndex(w.diagram_style_combo.findData("font:chesscuernavaca.ttf"))
+        self.assertIn('url("Fonts/ChessCuernavaca.ttf")', w.txt_css.toPlainText())
         w.set_html_text("<html><head><style>" + w.txt_css.toPlainText() + "</style></head><body><p>x</p></body></html>")
         viewer_html, mode = w.build_viewer_html(w.txt_html.toPlainText())
         self.assertEqual(mode, "completo")
@@ -781,25 +781,25 @@ class ThemeAndCssTests(WindowCase):
     def test_diagram_style_change_updates_css_unless_user_edited_it(self):
         w = self.window
         combo = w.diagram_style_combo
-        combo.setCurrentIndex(combo.findData("font:chessmerida.ttf"))
+        combo.setCurrentIndex(combo.findData("font:chesscuernavaca.ttf"))
         self.assertEqual(w.txt_css.toPlainText(),
-                         w.backend.load_css_preset("classic", diagram_style="font:chessmerida.ttf"))
+                         w.backend.load_css_preset("classic", diagram_style="font:chesscuernavaca.ttf"))
         self.assertIn("@font-face", w.txt_css.toPlainText())
         w.txt_css.setPlainText("meu{}")  # edicao do usuario
         combo.setCurrentIndex(combo.findData("classic"))
         self.assertEqual(w.txt_css.toPlainText(), "meu{}")
         w.set_css_text(w.build_selected_preset_css())
         self.select_preset("modern")
-        combo.setCurrentIndex(combo.findData("font:chessleipzig.ttf"))
+        combo.setCurrentIndex(combo.findData("font:chesstepoztlan.ttf"))
         # G1 (UI-RF-06): tema nao classico deixou de contar como CSS editado; trocar o
         # estilo de diagrama atualiza o CSS (antes ficava preso no anterior).
-        self.assertIn("ChessLeipzig", w.txt_css.toPlainText())
+        self.assertIn("ChessTepoztlan", w.txt_css.toPlainText())
 
     def test_effective_diagram_style_prefers_the_conversion(self):
         w = self.window
         combo = w.diagram_style_combo
-        combo.setCurrentIndex(combo.findData("font:chessadventurer.ttf"))
-        self.assertEqual(w.get_effective_diagram_style(), "font:chessadventurer.ttf")
+        combo.setCurrentIndex(combo.findData("font:chessjiutepec.ttf"))
+        self.assertEqual(w.get_effective_diagram_style(), "font:chessjiutepec.ttf")
         w.conversion_result = w.backend.ConversionResult(diagram_style="classic")
         self.assertEqual(w.get_effective_diagram_style(), "classic")
 
@@ -980,7 +980,7 @@ class DiagramAtCursorTests(WindowCase):
     def test_diagram_uses_the_font_style_of_the_conversion(self):
         w = self.window
         self.load_book(self.pgn)
-        w.conversion_result.diagram_style = "font:chessmerida.ttf"
+        w.conversion_result.diagram_style = "font:chesscuernavaca.ttf"
         assets = len(w.conversion_result.diagram_assets)
         self.put_cursor_at_end_of_line(self.line_of("3. d4 Bg4?!"))
         w.gerar_diagrama_no_html()
