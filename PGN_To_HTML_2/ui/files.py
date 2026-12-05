@@ -83,6 +83,7 @@ class FilesMixin:
                 size=360,
                 style=self.get_effective_diagram_style(),
                 web_root=self.manual_diagram_root,
+                flipped=self.backend.chess_diagrams.diagram_flipped(fen, self.get_effective_diagram_side()),
             )
             snippet = "\n\n" + diagram_result["html"] + "\n" + self.backend._generate_analysis_links(fen) + "\n"
             cursor.insertText(snippet)

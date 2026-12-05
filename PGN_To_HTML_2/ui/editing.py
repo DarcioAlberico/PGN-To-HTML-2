@@ -59,6 +59,12 @@ class EditingMixin:
         css_text = self.txt_css.toPlainText()
         return css_text if css_text.strip() else self.build_selected_preset_css()
 
+    def get_effective_diagram_side(self):
+        """Lado do tabuleiro do livro gerado; sem livro, o escolhido no painel."""
+        if self.conversion_result is not None:
+            return self.conversion_result.diagram_side
+        return self.get_selected_diagram_side()
+
     def get_effective_diagram_style(self):
         if self.conversion_result is not None:
             return self.conversion_result.diagram_style

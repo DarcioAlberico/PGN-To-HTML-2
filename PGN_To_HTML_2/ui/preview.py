@@ -329,6 +329,7 @@ class PreviewMixin:
             "book_author": self.book_author_edit.text().strip(),
             "book_footer": self.book_footer_edit.text().strip(),
             "diagram_style": self.get_selected_diagram_style(),
+            "diagram_side": self.get_selected_diagram_side(),
             "content": self.get_selected_exercise_mode(),
             "inline_comment_max": self.inline_limit_spin.value(),
             "engine": (self.engine_enabled_checkbox.isChecked(), self.engine_path_edit.text().strip(),

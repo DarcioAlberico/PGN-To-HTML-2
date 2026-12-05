@@ -110,7 +110,7 @@ def reset_window(window):
     window.current_pgn_path = None
     window._css_exported = None
     window.txt_pgn.document().setModified(False)
-    for combo, index in ((window.css_preset_combo, 0), (window.diagram_style_combo, 0),
+    for combo, index in ((window.css_preset_combo, 0), (window.diagram_style_combo, 0), (window.diagram_side_combo, 0),
                          (window.exercise_mode_combo, 0), (window.viewer_mode_combo, 0),
                          (window.viewer_zoom_combo, 1)):
         combo.blockSignals(True)

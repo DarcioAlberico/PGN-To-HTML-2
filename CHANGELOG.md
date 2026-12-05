@@ -2,6 +2,8 @@
 
 ## Atual
 
+- Tabuleiro invertido: `[%diag flip]` põe as pretas embaixo num diagrama; a opção do livro "Lado do tabuleiro: Do lado de quem joga" (`--flip`) faz isso em todo diagrama em que as pretas jogam. Nos dois estilos e nos quatro formatos; o texto alternativo avisa.
+- CRAP abaixo de 10 em todo o projeto (14 funções → 0), sem mudar o comportamento.
 - Executável de 560 MB para 384 MB: o build tira a pasta QML do PySide6, as DLLs do Qt que só ela usava (Qt3D, Quick3D, Charts, Multimedia...) e as variantes de depuração e o DevTools do WebEngine.
 - DOCX com diagrama em fonte leva a fonte embutida (ofuscada, como o Word faz): o tabuleiro aparece em qualquer computador, sem instalar a fonte. As fontes Cuernavaca, Tepoztlan e Jiutepec tiveram o espaço entre linhas (`sTypoLineGap`) zerado: com ele, o Word separava as fileiras do tabuleiro.
 - Executável e wheel levam só as fontes de licença conhecida, listadas uma a uma no `pyproject.toml`. Uma fonte só local (`SemFign.TTF`) fica fora, com aviso no build.

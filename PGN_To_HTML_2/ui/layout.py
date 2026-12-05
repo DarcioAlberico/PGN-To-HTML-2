@@ -38,7 +38,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import theme_presets
     import ui_actions
     from game_html import INLINE_COMMENT_MAX
-from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, fill_combo, set_variant, PgnEditor
+from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, fill_combo, set_variant, PgnEditor, DIAGRAM_SIDE_OPTIONS
 
 
 class LayoutMixin:
@@ -124,7 +124,8 @@ class LayoutMixin:
         self.apply_user_settings(self.user_settings)
         for signal in (self.book_title_edit.editingFinished, self.book_author_edit.editingFinished,
                        self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,
-                       self.diagram_style_combo.currentIndexChanged, self.exercise_mode_combo.currentIndexChanged,
+                       self.diagram_style_combo.currentIndexChanged, self.diagram_side_combo.currentIndexChanged,
+                       self.exercise_mode_combo.currentIndexChanged,
                        self.engine_enabled_checkbox.toggled, self.engine_path_edit.editingFinished,
                        self.engine_depth_spin.valueChanged, self.txt_pgn.textChanged, self.txt_html.textChanged):
             signal.connect(self.update_preview_banner)
@@ -363,6 +364,10 @@ class LayoutMixin:
         self.diagram_style_combo.currentIndexChanged.connect(self.on_diagram_style_changed)
         self.diagram_style_combo.currentIndexChanged.connect(self.save_user_settings)
         form.addRow("Dia&gramas", self.diagram_style_combo)
+        self.diagram_side_combo = QComboBox()
+        fill_combo(self.diagram_side_combo, DIAGRAM_SIDE_OPTIONS)
+        self.diagram_side_combo.currentIndexChanged.connect(self.save_user_settings)
+        form.addRow("Lado do ta&buleiro", self.diagram_side_combo)
 
         form = self._form(layout, "Conteúdo e análise")
         self.exercise_mode_combo = QComboBox()

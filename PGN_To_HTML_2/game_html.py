@@ -242,8 +242,9 @@ class GameRenderer:
     """
 
     def __init__(self, diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE, move_analyses=None,
-                 inline_comment_max=INLINE_COMMENT_MAX):
+                 inline_comment_max=INLINE_COMMENT_MAX, diagram_side=chess_diagrams.DIAGRAM_SIDE_WHITE):
         self.diagram_style = chess_diagrams.normalize_diagram_style(diagram_style)
+        self.diagram_side = diagram_side
         self.move_analyses = analyses_by_ply(move_analyses)
         self.inline_comment_max = inline_comment_max
 
@@ -321,7 +322,7 @@ class GameRenderer:
         if move.wants_diagram:
             self._append_diagram(
                 move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}",
-                move=_move_token(move, True),
+                move=_move_token(move, True), flip_marker=move.diagram_flipped,
             )
         if move.exercise_question is not None:
             self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "",
@@ -329,7 +330,8 @@ class GameRenderer:
 
     # ------------------------------------------------------------ diagramas e exercícios
 
-    def _figure(self, fen, base_name, warning_label, move=None):
+    def _figure(self, fen, base_name, warning_label, move=None, flip_marker=False):
+        flipped = chess_diagrams.diagram_flipped(fen, self.diagram_side, flip_marker)
         try:
             result = chess_diagrams.render_diagram_html(
                 fen,
@@ -340,6 +342,7 @@ class GameRenderer:
                 web_root=self._output_dir,
                 caption=side_to_move_caption(fen),
                 move=move,
+                flipped=flipped,
             )
         except Exception as exc:
             self._out.warnings.append(f"Partida {self._idx}: não foi possível gerar {warning_label} ({exc}).")
@@ -350,12 +353,13 @@ class GameRenderer:
                 DiagramAsset(fen=fen, svg_path=asset["svg_path"], png_path=asset["png_path"], web_path=asset["web_path"])
             )
             return Figure(fen=fen, html=result["html"], png_path=asset["png_path"], caption=side_to_move_caption(fen),
-                          move=move), True
-        text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style)
-        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen), move=move), True
+                          move=move, flipped=flipped), True
+        text = chess_diagrams.build_font_diagram_text(fen, self.diagram_style, flipped)
+        return Figure(fen=fen, html=result["html"], text=text, caption=side_to_move_caption(fen), move=move,
+                      flipped=flipped), True
 
-    def _append_diagram(self, fen, base_name, warning_label, move=None):
-        figure, ok = self._figure(fen, base_name, warning_label, move)
+    def _append_diagram(self, fen, base_name, warning_label, move=None, flip_marker=False):
+        figure, ok = self._figure(fen, base_name, warning_label, move, flip_marker)
         self._elements.append(figure)
         if ok:
             self._elements.append(AnalysisLinks(fen))

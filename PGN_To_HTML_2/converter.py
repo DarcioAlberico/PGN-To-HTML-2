@@ -382,6 +382,7 @@ class _ConvertOptions:
     cancel_event: object
     progress_callback: object
     inline_comment_max: int
+    diagram_side: str
 
 
 def convert_pgn(
@@ -397,9 +398,13 @@ def convert_pgn(
     engine_factory=None,
     cancel_event=None,
     inline_comment_max=INLINE_COMMENT_MAX,
+    diagram_side=chess_diagrams.DIAGRAM_SIDE_WHITE,
 ):
     """
     Converte um texto PGN em HTML e ativos associados.
+
+    diagram_side: "white" (brancas sempre embaixo) ou "side_to_move" (pretas embaixo quando
+    as pretas jogam). [%diag flip] inverte um diagrama em qualquer das duas.
 
     Lê o texto uma vez (parse_book) e desenha cada partida a partir do modelo
     de domínio (GameRenderer).
@@ -415,8 +420,9 @@ def convert_pgn(
         cancel_event=cancel_event,
         progress_callback=progress_callback,
         inline_comment_max=inline_comment_max,
+        diagram_side=_normalize_diagram_side(diagram_side),
     )
-    result = ConversionResult(diagram_style=options.diagram_style)
+    result = ConversionResult(diagram_style=options.diagram_style, diagram_side=options.diagram_side)
     book = parse_book(pgn_text)
     result.game_lines = {entry.index: entry.line for entry in book.entries}
     entries = _select_entries(book.entries, selected_game_indexes)
@@ -433,6 +439,13 @@ def convert_pgn(
         if not _convert_entry(result, entry, options):
             return result
     return result
+
+
+def _normalize_diagram_side(side):
+    side = (side or chess_diagrams.DIAGRAM_SIDE_WHITE).strip().lower()
+    if side not in chess_diagrams.DIAGRAM_SIDES:
+        raise ValueError(f"Orientação de diagrama desconhecida: {side}")
+    return side
 
 
 def _normalize_exercise_mode(exercise_mode):
@@ -484,7 +497,8 @@ def _convert_entry(result, entry, options):
             result.warnings.append("Análise Stockfish cancelada pelo usuário.")
             return False
         rendered = GameRenderer(diagram_style=options.diagram_style, move_analyses=analyses,
-                                inline_comment_max=options.inline_comment_max).render(
+                                inline_comment_max=options.inline_comment_max,
+                                diagram_side=options.diagram_side).render(
             entry.game, entry.index, output_dir=options.output_dir
         )
         _add_rendered_game(result, entry, rendered, options.exercise_mode)

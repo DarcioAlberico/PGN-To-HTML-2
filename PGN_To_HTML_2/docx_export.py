@@ -206,13 +206,14 @@ class DocxWriter:
                 self._text("header_info", line)
 
     def _write_figure(self, figure):
-        description = chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move)
+        description = chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move, figure.flipped)
         if figure.png_path:
             if not os.path.isfile(figure.png_path):
                 return
             self._picture(figure.png_path, description)
         elif figure.text:
-            self._font_diagram(figure.text, chess_diagrams.diagram_label(figure.fen, figure.caption, figure.move),
+            self._font_diagram(figure.text, chess_diagrams.diagram_label(figure.fen, figure.caption, figure.move,
+                                                                         figure.flipped),
                                description)
         else:
             return

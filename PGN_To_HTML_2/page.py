@@ -37,6 +37,7 @@ class Figure:
     text: Optional[str] = None
     caption: Optional[str] = None  # quem joga; ja incluida no html
     move: Optional[str] = None  # lance que levou a posicao ("17. Rd8#"), para o texto alternativo
+    flipped: bool = False  # pretas embaixo; o texto alternativo avisa
 
 
 @dataclass(frozen=True)
