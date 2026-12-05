@@ -4,7 +4,21 @@ Converte arquivos PGN em livros de xadrez: HTML, EPUB, DOCX e PDF. Lê as partid
 
 ## Instalação
 
-### Executável para Windows (sem Python)
+### Instalador para Windows (sem Python)
+
+`PGN-To-HTML-<versão>-instalador.exe` (cerca de 120 MB) instala o programa só para você, sem pedir administrador (a primeira tela deixa escolher "todos os usuários"), cria o atalho no menu Iniciar e, se você marcar, na área de trabalho. Marcado por padrão: o programa entra em **Abrir com** dos arquivos `.pgn`, sem virar o programa padrão (o ChessBase, por exemplo, continua abrindo os PGN com dois cliques). Abrir um PGN por ali, ou arrastá-lo sobre o atalho, já abre o arquivo na janela. Desinstala por **Configurações ▸ Aplicativos**, sem deixar nada; as preferências do programa ficam, para uma próxima instalação. Uma versão nova instala por cima da anterior.
+
+O instalador não é assinado: o Windows SmartScreen pode avisar "editor desconhecido" (Mais informações ▸ Executar assim mesmo).
+
+Para gerar (precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php) e do extra `dev`):
+
+```powershell
+python tools/build_installer.py    # gera o executável e dist/instalador/PGN-To-HTML-<versão>-instalador.exe
+```
+
+`--skip-exe` reaproveita o `dist/PGN-To-HTML` que já existe. O ISCC é procurado em `INNO_SETUP`, no `PATH` e nas pastas do Inno Setup 6.
+
+### Executável para Windows (sem Python, sem instalar)
 
 A pasta `PGN-To-HTML` traz dois programas:
 
@@ -196,6 +210,7 @@ A configuração fica em `pyproject.toml` e `tests/conftest.py`. Camadas:
 - **Visual:** largura em celular, contraste AA e PDF no Chromium do Qt (`tests/pagina_chromium.py`); são pulados sem Qt WebEngine.
 - **Lentos:** `PGN_TESTES_LENTOS=1` roda desempenho e instalação do wheel numa venv fora do repositório.
 - **Executável:** `PGN_TESTES_EXE=1` gera o executável e o testa sem Python no ambiente. Para reaproveitar um já gerado, aponte `PGN_EXE_DIR` para a pasta `PGN-To-HTML`.
+- **Instalador:** `PGN_INSTALADOR=<setup.exe>` instala em silêncio numa pasta temporária (só para o usuário, sem "Abrir com"), usa o programa instalado e desinstala, conferindo que nada ficou. Rode de um PowerShell comum.
 - **EPUB válido:** `PGN_EPUBCHECK=<caminho do epubcheck.jar>` (EPUBCheck 5.4.0, precisa de Java) valida o corpus em sete combinações, com as três fontes de diagrama; zero erros e zero advertências.
 
 ## Qualidade (ub-mode)

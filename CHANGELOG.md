@@ -2,6 +2,7 @@
 
 ## Atual
 
+- Instalador para Windows (Inno Setup 6): por usuário, sem pedir administrador, atalho no menu Iniciar, "Abrir com" dos `.pgn` sem trocar o programa padrão, desinstalador. A janela abre o PGN passado na linha de comando. Gerar: `python tools/build_installer.py`.
 - Tabuleiro invertido: `[%diag flip]` põe as pretas embaixo num diagrama; a opção do livro "Lado do tabuleiro: Do lado de quem joga" (`--flip`) faz isso em todo diagrama em que as pretas jogam. Nos dois estilos e nos quatro formatos; o texto alternativo avisa.
 - CRAP abaixo de 10 em todo o projeto (14 funções → 0), sem mudar o comportamento.
 - Executável de 560 MB para 384 MB: o build tira a pasta QML do PySide6, as DLLs do Qt que só ela usava (Qt3D, Quick3D, Charts, Multimedia...) e as variantes de depuração e o DevTools do WebEngine.
