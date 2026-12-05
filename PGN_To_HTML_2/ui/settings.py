@@ -141,12 +141,31 @@ class SettingsMixin:
             if title_auto is None else title_auto,
             "author": not (settings.get("book_author") or "").strip() if author_auto is None else author_auto,
         }
+        # Preferencia antiga, sem a marca: o titulo e o autor eram do ultimo arquivo aberto.
+        recent = settings.get("recent_files") or [None]
+        self.info_source = settings.get("book_info_source") or recent[0]
         if not getattr(self, "_info_edit_connected", False):
             self._info_edit_connected = True
             # textEdited so vem do teclado (setText do programa nao dispara): apagar devolve ao automatico.
-            self.book_title_edit.textEdited.connect(
-                lambda text: self.info_auto.update(title=book_suggest.is_auto_title(text, DEFAULT_BOOK_TITLE)))
-            self.book_author_edit.textEdited.connect(lambda text: self.info_auto.update(author=not text.strip()))
+            self.book_title_edit.textEdited.connect(self._title_typed)
+            self.book_author_edit.textEdited.connect(self._author_typed)
+
+    def _title_typed(self, text):
+        self.info_auto["title"] = book_suggest.is_auto_title(text, DEFAULT_BOOK_TITLE)
+        self.info_source = self.current_pgn_path  # vale para o arquivo aberto agora
+
+    def _author_typed(self, text):
+        self.info_auto["author"] = not text.strip()
+        self.info_source = self.current_pgn_path
+
+    def suggest_for_file(self, path, suggestion, author_from_name):
+        """Sugestao ao abrir um PGN. O digitado para outro arquivo descreve outro livro: os dois
+        campos voltam a ser automaticos antes da sugestao."""
+        if book_suggest.belongs_to_other_file(self.info_source, path):
+            self.info_auto = {"title": True, "author": True}
+        note = self.suggest_book_info(suggestion, author_from_name)
+        self.info_source = path
+        return note
 
     def suggest_book_info(self, suggestion, author_from_name=True):
         """Poe a sugestao nos campos automaticos; devolve a frase do status ("" se nada mudou)."""
@@ -166,6 +185,7 @@ class SettingsMixin:
         # Escrito no editor da capa conta como digitado (vazio volta a ser automatico).
         self.info_auto = {"title": book_suggest.is_auto_title(text.title, DEFAULT_BOOK_TITLE),
                           "author": not text.author.strip()}
+        self.info_source = self.current_pgn_path
         self.book_subtitle = text.subtitle
         self.book_publisher = text.publisher
         self.cover_settings = settings
@@ -209,6 +229,7 @@ class SettingsMixin:
             "book_author": info.author,
             "book_title_auto": self.info_auto["title"],
             "book_author_auto": self.info_auto["author"],
+            "book_info_source": self.info_source,
             "book_footer": info.footer,
             "inline_comment_max": self.inline_limit_spin.value(),
             "book_subtitle": self.book_subtitle,

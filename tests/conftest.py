@@ -90,6 +90,7 @@ def reset_window(window):
     window.book_title_edit.setText(pgn_qt_window.DEFAULT_BOOK_TITLE)
     window.book_author_edit.setText("")
     window.info_auto = {"title": True, "author": True}
+    window.info_source = None
     window.apply_wrap_editors([])  # quebra de linhas por editor (UI-RF-09)
     if hasattr(window, "settings_timer"):
         window.settings_timer.stop()  # gravacao adiada de um teste anterior nao escreve neste

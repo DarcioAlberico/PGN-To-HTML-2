@@ -60,7 +60,7 @@ pgn-to-html-gui
 O caminho principal é **abrir → gerar → exportar**:
 
 1. **Abrir PGN** (Ctrl+O), colar o PGN na aba PGN ou arrastar um `.pgn` para a janela. **Arquivo ▸ Abrir exemplo** carrega um livro de amostra.
-2. Conferir, no painel **Livro** à esquerda, os dados (título, autor, rodapé, capa), a aparência (tema, estilo dos comentários, diagramas) e o conteúdo (partidas, exercícios, análise com motor). Ao abrir um PGN, título e autor vêm sugeridos pelo nome do arquivo ("Morphy - Partidas Escolhidas.pgn" dá autor Morphy e título "Partidas Escolhidas"); sem autor no nome, vale o anotador comum a todas as partidas. O que você digitou não é trocado.
+2. Conferir, no painel **Livro** à esquerda, os dados (título, autor, rodapé, capa), a aparência (tema, estilo dos comentários, diagramas) e o conteúdo (partidas, exercícios, análise com motor). Ao abrir um PGN, título e autor vêm sugeridos pelo nome do arquivo ("Morphy - Partidas Escolhidas.pgn" dá autor Morphy e título "Partidas Escolhidas"); sem autor no nome, vale o anotador comum a todas as partidas. O que você digitou (inclusive no editor da capa) vale para o arquivo aberto: reabrir o mesmo PGN não troca nada, e o que foi digitado antes de abrir qualquer arquivo também fica. Abrir **outro** PGN é começar outro livro: título e autor voltam a vir do nome do arquivo novo.
 3. **Gerar livro** (F5). A conversão roda em segundo plano, com a barra de progresso, e o botão vira **Cancelar** (Esc). A prévia ao lado mostra o livro; uma faixa avisa quando ela fica desatualizada.
 4. **Exportar** pelo botão da barra (o formato fica lembrado) ou pelo menu **Arquivo**: HTML, EPUB, DOCX ou PDF. A barra de status avisa o fim e oferece **Abrir pasta**.
 

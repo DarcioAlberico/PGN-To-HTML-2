@@ -67,14 +67,50 @@ class TituloSugeridoTests(unittest.TestCase):
         self.app.book_title_edit.setFocus()
         self.app.book_title_edit.selectAll()
         QTest.keyClicks(self.app.book_title_edit, "Meu livro")
-        self.app.open_pgn_path(self.write("Morphy - Partidas Escolhidas.pgn"))
+        morphy = self.write("Morphy - Partidas Escolhidas.pgn")
+        self.app.open_pgn_path(morphy)
         self.assertEqual(self.fields(), ("Meu livro", "Morphy"))
         self.assertEqual(self.app.status_lbl.text(),
                          "PGN aberto: Morphy - Partidas Escolhidas.pgn. Autor sugerido pelo nome do arquivo.")
         QTest.keyClicks(self.app.book_author_edit, " Paul")  # autor editado tambem fica
-        self.app.open_pgn_path(self.write("Outro.pgn"))
+        self.app.open_pgn_path(morphy)  # o mesmo arquivo de novo: nada muda
         self.assertEqual(self.fields(), ("Meu livro", "Morphy Paul"))
-        self.assertEqual(self.app.status_lbl.text(), "PGN aberto: Outro.pgn")
+
+    def test_outro_arquivo_e_outro_livro(self):
+        # O digitado vale para o arquivo aberto; outro PGN volta a sugerir titulo e autor.
+        self.app.open_pgn_path(self.write("Morphy - Partidas Escolhidas.pgn"))
+        self.app.book_title_edit.setFocus()
+        QTest.keyClicks(self.app.book_title_edit, " (revisto)")
+        QTest.keyClicks(self.app.book_author_edit, " Paul")
+        self.app.open_pgn_path(self.write("Outro.pgn"))
+        self.assertEqual(self.fields(), ("Outro", ""))
+        self.assertEqual(self.app.status_lbl.text(), "PGN aberto: Outro.pgn. Título sugerido pelo nome do arquivo.")
+
+    def test_capa_de_um_livro_nao_passa_para_o_proximo(self):
+        # O caso relatado: titulo e autor acertados no editor da capa com um PGN aberto; o
+        # proximo PGN ficava com eles para sempre (a marca de "digitado" ia para as preferencias).
+        from models import BookInfo
+
+        self.app.open_pgn_path(self.write("Fischer - Lance a Lance.pgn"))
+        self.app.apply_cover_choice(BookInfo(title="Fischer Lance à Lance", author="Cyrus Lakdawala"), None)
+        self.app.open_pgn_path(self.write("Alexander Kotov - Pense como um grande mestre.pgn"))
+        self.assertEqual(self.fields(), ("Pense como um grande mestre", "Alexander Kotov"))
+
+    def test_depois_de_reabrir_o_programa(self):
+        import settings_schema
+
+        fischer, kotov = self.write("Fischer - Lance a Lance.pgn"), self.write("Kotov - Pense.pgn")
+        for saved in ({"book_info_source": fischer}, {"recent_files": [fischer]}):  # o segundo: preferencia antiga
+            with self.subTest(preferencia=saved):
+                loaded = settings_schema.load(dict(saved, book_title="Fischer Lance à Lance", book_author="Lakdawala",
+                                                   book_title_auto=False, book_author_auto=False))
+                with mock.patch.object(self.app, "user_settings", loaded):
+                    self.app.init_book_info_suggestion()
+                self.app.book_title_edit.setText("Fischer Lance à Lance")
+                self.app.book_author_edit.setText("Lakdawala")
+                self.app.open_pgn_path(kotov)
+                self.assertEqual(self.fields(), ("Pense", "Kotov"))
+                self.assertEqual(self.app.settings_data()["book_info_source"], kotov)
 
     def test_apagar_o_campo_devolve_a_sugestao(self):
         self.app.book_title_edit.setFocus()
@@ -85,6 +121,7 @@ class TituloSugeridoTests(unittest.TestCase):
         self.assertEqual(self.fields()[0], "Aberturas")
 
     def test_capa_escolhida_conta_como_digitado(self):
+        # Antes de abrir qualquer PGN: o que veio do editor da capa vale para o primeiro que abrir.
         from models import BookInfo
 
         self.app.apply_cover_choice(BookInfo(title="Da capa", author="Autora"), None)
