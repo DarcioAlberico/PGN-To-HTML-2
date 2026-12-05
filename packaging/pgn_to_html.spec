@@ -48,8 +48,12 @@ for result in (janela, console):
     result.binaries, result.datas, removed = prune_unused_qt(result.binaries, result.datas)
     print(f"prune_unused_qt: {len(removed)} arquivos do Qt fora do executavel")
 
-exe_janela = EXE(PYZ(janela.pure), janela.scripts, [], exclude_binaries=True, name="PGN-To-HTML", console=False)
-exe_console = EXE(PYZ(console.pure), console.scripts, [], exclude_binaries=True, name="pgn-to-html-cli", console=True)
+# Icone dos dois executaveis (e dos atalhos, que usam o do executavel): tools/make_icons.py.
+ICON = os.path.join(REPO, "PGN_To_HTML_2", "icons", "programa.ico")
+exe_janela = EXE(PYZ(janela.pure), janela.scripts, [], exclude_binaries=True, name="PGN-To-HTML", console=False,
+                 icon=ICON)
+exe_console = EXE(PYZ(console.pure), console.scripts, [], exclude_binaries=True, name="pgn-to-html-cli", console=True,
+                  icon=ICON)
 
 COLLECT(
     exe_janela, janela.binaries, janela.datas,

@@ -17,7 +17,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from app_settings import get_settings_path
     from worker import BackgroundWorker
 from .widgets import MainWindow, APP_TITLE
-from .appearance import AppearanceMixin
+from .appearance import AppearanceMixin, program_icon, use_own_taskbar_button
 from .code_editor import PgnHighlighter
 from .find_bar import FindMixin
 from .layout import LayoutMixin
@@ -81,7 +81,9 @@ class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, Pro
 
     def __init__(self, backend):
         self.backend = backend
+        use_own_taskbar_button()  # antes da primeira janela
         self.qt_app = QApplication.instance() or QApplication(sys.argv)
+        self.qt_app.setWindowIcon(program_icon())  # janela, dialogos e barra de tarefas
         install_qt_translation(self.qt_app)  # antes de montar a janela: os widgets do Qt nascem traduzidos
         self.window = MainWindow()
         self.window.close_guard = lambda: self.confirm_close()

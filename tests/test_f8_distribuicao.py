@@ -303,6 +303,48 @@ class ExecutableTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(folder, "LICENSE-lucide.txt")))
         self.assertEqual(len(glob.glob(os.path.join(folder, "*.svg"))), 9)
         self.assertTrue(glob.glob(os.path.join(self.app_dir, "**", "imageformats", "qsvg*.dll"), recursive=True))
+        # Icone da janela (.ico, lido pelo plugin qico) e o dos .pgn, que o instalador registra.
+        for name in ("programa.ico", "arquivo-pgn.ico"):
+            self.assertTrue(os.path.isfile(os.path.join(folder, name)), name)
+        self.assertTrue(glob.glob(os.path.join(self.app_dir, "**", "imageformats", "qico*.dll"), recursive=True))
+
+    def test_both_programs_carry_the_program_icon(self):
+        """O icone dentro do .exe e o que o Explorer, os atalhos e a desinstalacao mostram."""
+        import ctypes
+        import io
+        from ctypes import wintypes
+
+        from PIL import Image, ImageChops, ImageStat
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QImage
+
+        user32 = ctypes.windll.user32
+        user32.PrivateExtractIconsW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                                ctypes.POINTER(wintypes.HICON), ctypes.POINTER(wintypes.UINT),
+                                                wintypes.UINT, wintypes.UINT]
+        user32.DestroyIcon.argtypes = [wintypes.HICON]
+
+        def icon_from(path, size):
+            handle, ident = wintypes.HICON(), wintypes.UINT()
+            self.assertEqual(user32.PrivateExtractIconsW(path, 0, size, size, ctypes.byref(handle),
+                                                         ctypes.byref(ident), 1, 0), 1)
+            try:
+                buffer = QBuffer()
+                buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                QImage.fromHICON(handle.value).save(buffer, "PNG")
+            finally:
+                user32.DestroyIcon(handle)
+            return Image.open(io.BytesIO(bytes(buffer.data()))).convert("RGBA")
+
+        expected = Image.open(os.path.join(REPO_DIR, "PGN_To_HTML_2", "icons", "programa.ico"))
+        expected.size = (48, 48)
+        expected = expected.copy().convert("RGBA")
+        for name in ("PGN-To-HTML.exe", "pgn-to-html-cli.exe"):
+            with self.subTest(name):
+                # Contar icones nao basta: sem o nosso, o PyInstaller poe o dele.
+                actual = icon_from(os.path.join(self.app_dir, name), 48)
+                difference = sum(ImageStat.Stat(ImageChops.difference(actual, expected)).mean) / 4
+                self.assertLess(difference, 2, name)
 
     def test_window_program_starts_and_stays_open(self):
         import subprocess

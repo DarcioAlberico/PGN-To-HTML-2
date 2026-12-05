@@ -31,6 +31,8 @@
   #define Compression "lzma2/max"
 #endif
 #define AppExe "PGN-To-HTML.exe"
+; Icones (tools/make_icons.py): o do programa ja vai dentro do executavel; o dos .pgn fica junto.
+#define FileIcon "_internal\PGN_To_HTML_2\icons\arquivo-pgn.ico"
 
 [Setup]
 AppId={{{#AppIdGuid}}
@@ -51,6 +53,7 @@ SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#SourceDir}\_internal\LICENSE
 UninstallDisplayIcon={app}\{#AppExe}
+SetupIconFile={#SourceDir}\_internal\PGN_To_HTML_2\icons\programa.ico
 UninstallDisplayName={#AppName}
 CloseApplications=yes
 ChangesAssociations=yes
@@ -76,7 +79,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; "Abrir com": um ProgID proprio e a lista OpenWithProgids da extensao. O programa padrao
 ; dos .pgn (ChessBase, por exemplo) continua o mesmo.
 Root: HKA; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueName: ""; ValueData: "Partida PGN ({#AppName})"; Flags: uninsdeletekey; Tasks: openwith
-Root: HKA; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#FileIcon}"",0"; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\.pgn\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
 

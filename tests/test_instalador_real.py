@@ -169,7 +169,10 @@ class RealInstallerTests(unittest.TestCase):
         exe = os.path.join(self.target, "PGN-To-HTML.exe")
         command = registry_values(rf"Software\Classes\{PROG_ID}\shell\open\command")
         self.assertEqual(command, {"": f'"{exe}" "%1"'})
-        self.assertEqual(registry_values(rf"Software\Classes\{PROG_ID}\DefaultIcon"), {"": f'"{exe}",0'})
+        # Os .pgn ganham o icone de documento (tools/make_icons.py), que vai junto do programa.
+        file_icon = os.path.join(self.target, "_internal", "PGN_To_HTML_2", "icons", "arquivo-pgn.ico")
+        self.assertTrue(os.path.isfile(file_icon))
+        self.assertEqual(registry_values(rf"Software\Classes\{PROG_ID}\DefaultIcon"), {"": f'"{file_icon}",0'})
         default, open_with = pgn_association()
         self.assertEqual(open_with.get(PROG_ID), "")
         # So acrescenta o programa a lista: o padrao do .pgn e os outros programas ficam.
