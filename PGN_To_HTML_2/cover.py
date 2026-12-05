@@ -16,6 +16,7 @@ URI ja recortada no tamanho da caixa (Pillow), sem preserveAspectRatio.
 """
 import base64
 import html
+import math
 import io
 import os
 import re
@@ -1068,6 +1069,219 @@ def draw_foto_lateral(c):
         c.publisher(left, max(y + 36, HEIGHT - 150), width, p.muted, size=28, align="left")
 
 
+# ------------------------------------------------------------ estilos de 2026-12-04 (+560 modelos)
+
+
+def _circle(c, cx, cy, r, fill, stroke=None, width=0, opacity=1.0):
+    attrs = f'cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}"'
+    if opacity < 1:
+        attrs += f' fill-opacity="{opacity:.2f}"'
+    if stroke:
+        attrs += f' stroke="{stroke}" stroke-width="{width}"'
+    c.add(f"<circle {attrs}/>")
+
+
+def _polygon(c, points, fill, opacity=1.0):
+    path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points) + " Z"
+    extra = f' fill-opacity="{opacity:.2f}"' if opacity < 1 else ""
+    c.add(f'<path d="{path}" fill="{fill}"{extra}/>')
+
+
+def _rotated_piece(c, symbol, cx, cy, size, angle, fill, detail):
+    """Peca girada em torno do proprio centro (o rei tombado)."""
+    c.add(f'<g transform="translate({cx:.1f},{cy:.1f}) rotate({angle})">'
+          f"{piece(symbol, -size / 2, -size / 2, size, fill, detail)}</g>")
+
+
+def _text_below(c, top, align="center", x=MARGIN, width=INNER, min_author=1300):
+    """Subtitulo, autor e editora a partir de top, todos sobre o fundo."""
+    y = c.subtitle(x, top, width, c.p.muted, size=46, align=align)
+    y = c.author(x, max(min_author, y + 50), width, c.p.fg, size=54, align=align)
+    if c.text.publisher:
+        c.publisher(x, max(y + 40, HEIGHT - 150), width, c.p.muted, size=30, align=align)
+
+
+def draw_relogio(c):
+    """Relogio de partida: dois mostradores, um botao baixado (a vez e do outro lado)."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    y = c.title(MARGIN, 150, INNER, p.fg, size=128, max_lines=3)
+    y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
+    top = max(820, y + 120)
+    left, width, height = 230, 740, 360
+    c.rect(left + 120, top - 60, 150, 60, p.fg, rx=10)  # botao de cima, solto
+    c.rect(WIDTH - left - 270, top - 26, 150, 26, p.fg, rx=8)  # botao baixado
+    c.rect(left, top, width, height, p.accent, rx=34)
+    for side in (-1, 1):
+        cx, cy = WIDTH / 2 + side * 180, top + height / 2
+        _circle(c, cx, cy, 140, p.bg, p.fg, 6)
+        for tick in range(12):
+            angle = tick * math.pi / 6
+            inner = 112 if tick % 3 else 98
+            c.line(cx + inner * math.sin(angle), cy - inner * math.cos(angle), cx + 128 * math.sin(angle),
+                   cy - 128 * math.cos(angle), p.fg, 5 if tick % 3 == 0 else 3)
+        minutes = 0.0 if side < 0 else 4.6  # o da direita marca cinco para a hora: bandeira quase caindo
+        c.line(cx, cy, cx + 96 * math.sin(minutes * 1.0472), cy - 96 * math.cos(minutes * 1.0472), p.fg, 7)
+        c.line(cx, cy, cx + 60 * math.sin(minutes * 0.0873 + 1.2), cy - 60 * math.cos(minutes * 0.0873 + 1.2), p.fg, 9)
+        _circle(c, cx, cy, 11, p.fg)
+    _polygon(c, [(WIDTH / 2 + 180 + 10, top + 46), (WIDTH / 2 + 180 + 42, top + 58), (WIDTH / 2 + 180 + 10, top + 70)],
+             p.accent)  # a bandeira
+    c.author(MARGIN, top + height + 90, INNER, p.fg, size=58)
+    if c.text.publisher:
+        c.publisher(MARGIN, max(c.lowest_text + 40, HEIGHT - 150), INNER, p.muted, size=30)
+
+
+def draw_brancas_pretas(c):
+    """Pagina partida ao meio: rei claro no fundo escuro e rei escuro no claro, frente a frente."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.rect(0, 0, WIDTH / 2, 760, p.fg)
+    size = 380
+    c.piece("k", (WIDTH / 2 - size) / 2, 200, size, p.bg, p.fg)
+    c.piece("k", WIDTH / 2 + (WIDTH / 2 - size) / 2, 200, size, p.fg, p.bg)
+    c.rect(0, 760, WIDTH, 12, p.accent)
+    y = c.title(MARGIN, 850, INNER, p.fg, size=120, max_lines=3)
+    _text_below(c, y + 30)
+
+
+def draw_rei_tombado(c):
+    """O fim da partida: o rei deitado no tabuleiro e a dama de pe."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    y = c.title(MARGIN, 150, INNER, p.fg, size=128, max_lines=3, align="left")
+    c.subtitle(MARGIN, y + 30, INNER - 320, p.muted, size=46, align="left")
+    board_top, square = 1010, WIDTH / 8
+    c.board(0, board_top, 8, 2, square)
+    c.rect(0, board_top - 8, WIDTH, 8, p.accent)
+    king = 330
+    c.add(f'<ellipse cx="470" cy="{board_top - 6}" rx="{king * 0.5:.1f}" ry="16" fill="{p.fg}" fill-opacity="0.18"/>')
+    # Deitado, o rei ocupa ~60% da caixa na vertical: o centro a 0,3 do tamanho acima do tabuleiro.
+    _rotated_piece(c, "k", 470, board_top - 8 - king * 0.3, king, -90, p.fg, p.bg)
+    c.piece("q", 840, board_top - 270, 260, p.accent, p.bg)
+    y = c.author(MARGIN, board_top + 2 * square + 60, INNER, p.fg, size=56, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 40, HEIGHT - 150), INNER, p.muted, size=30, align="left")
+
+
+# Passeio do cavalo: casas (coluna, linha a partir de cima), cada uma a um salto da anterior.
+KNIGHT_TOUR = ((0, 7), (1, 5), (2, 7), (4, 6), (6, 7), (7, 5), (6, 3), (7, 1), (5, 0), (3, 1), (1, 0), (0, 2),
+               (2, 3), (4, 4))
+
+
+def draw_passeio_cavalo(c):
+    """Tabuleiro esmaecido com o caminho do cavalo, salto a salto, ate onde ele esta."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    square, left, top = 88, (WIDTH - 8 * 88) / 2, 130
+    c.board(left, top, 8, 8, square, opacity=0.45)
+    c.frame(left, top, 8 * square, 8 * square, p.fg, 3)
+    points = [(left + (col + 0.5) * square, top + (row + 0.5) * square) for col, row in KNIGHT_TOUR]
+    c.add(f'<path d="M{" L".join(f"{x:.1f},{y:.1f}" for x, y in points)}" fill="none" stroke="{p.accent}" '
+          f'stroke-width="8" stroke-linejoin="round"/>')
+    for index, (x, y) in enumerate(points[:-1]):
+        _circle(c, x, y, 13, p.bg if index == 0 else p.accent, p.accent, 5)
+    end_x, end_y = points[-1]
+    _circle(c, end_x, end_y, square * 0.62, p.bg, p.accent, 6)
+    c.piece("n", end_x - square * 0.5, end_y - square * 0.5, square, p.fg, p.bg)
+    y = c.title(MARGIN, top + 8 * square + 80, INNER, p.fg, size=118, max_lines=3)
+    _text_below(c, y + 26, min_author=1340)
+
+
+MOSAIC_PIECES = "kqrbnp"
+
+
+def draw_mosaico(c):
+    """Faixa de ladrilhos com as seis pecas, em xadrez de duas cores."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    tile = WIDTH / 6
+    for row in range(3):
+        for col in range(6):
+            on_accent = (row + col) % 2 == 0
+            if on_accent:
+                c.rect(col * tile, row * tile, tile, tile, p.accent)
+            symbol = MOSAIC_PIECES[(col + row * 2) % 6]
+            size = tile * 0.74
+            c.piece(symbol, col * tile + (tile - size) / 2, row * tile + (tile - size) / 2, size,
+                    p.on_accent if on_accent else p.fg, p.accent if on_accent else p.bg)
+    c.rect(0, 3 * tile, WIDTH, 10, p.fg)
+    y = c.title(MARGIN, 3 * tile + 90, INNER, p.fg, size=124, max_lines=3, align="left")
+    _text_below(c, y + 26, align="left")
+
+
+def draw_promocao(c):
+    """Uma coluna do tabuleiro: o peao embaixo, a seta e a dama na oitava casa."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    square, left, top = 130, WIDTH - MARGIN - 130, 110
+    c.board(left, top, 1, 8, square)
+    c.frame(left, top, square, 8 * square, p.fg, 3)
+    cx = left + square / 2
+    for row, symbol in ((7, "p"), (0, "q")):
+        cy = top + (row + 0.5) * square
+        _circle(c, cx, cy, square * 0.47, p.bg, p.accent, 5)
+        c.piece(symbol, cx - square * 0.4, cy - square * 0.42, square * 0.8, p.fg, p.bg)
+    tip, tail = top + square + 18, top + 7 * square - 18
+    c.line(cx, tail, cx, tip + 40, p.accent, 10)
+    _polygon(c, [(cx - 30, tip + 46), (cx + 30, tip + 46), (cx, tip)], p.accent)
+    width = left - MARGIN - 60
+    y = c.title(MARGIN, 150, width, p.fg, size=120, max_lines=5, align="left")
+    y = c.subtitle(MARGIN, y + 30, width, p.muted, size=44, align="left")
+    y = c.author(MARGIN, max(top + 8 * square + 90, y + 60), INNER, p.fg, size=56, align="left")
+    if c.text.publisher:
+        c.publisher(MARGIN, max(y + 40, HEIGHT - 150), INNER, p.muted, size=30, align="left")
+
+
+def draw_art_deco(c):
+    """Sol nascente de raios, em duas intensidades da cor de destaque, com o rei num medalhao."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    y = c.title(MARGIN, 140, INNER, p.fg, size=124, max_lines=3)
+    cx, cy, radius, rays = WIDTH / 2, max(1060, y + 470), 440, 16
+    for index in range(rays):
+        start, end = math.pi * index / rays, math.pi * (index + 1) / rays
+        _polygon(c, [(cx, cy), (cx - radius * math.cos(start), cy - radius * math.sin(start)),
+                     (cx - radius * math.cos(end), cy - radius * math.sin(end))],
+                 p.accent, 1.0 if index % 2 == 0 else 0.45)
+    c.rect(MARGIN, cy, INNER, 8, p.accent)
+    _circle(c, cx, cy, 170, p.bg, p.accent, 10)
+    c.piece("k", cx - 115, cy - 125, 230, p.fg, p.bg)
+    _text_below(c, cy + 200, min_author=cy + 250)
+
+
+def _perspective_board(c, top, bottom, top_width, bottom_width):
+    """Tabuleiro 8 x 8 visto de frente e de cima: as fileiras de perto sao mais altas e largas."""
+    p = c.p
+
+    def edge(t):  # t de 0 (fundo) a 1 (perto): fileiras de perto mais altas
+        f = t * (0.55 + 0.45 * t)
+        y = top + (bottom - top) * f
+        half = (top_width + (bottom_width - top_width) * f) / 2
+        return y, half
+
+    for row in range(8):
+        (y0, h0), (y1, h1) = edge(row / 8), edge((row + 1) / 8)
+        for col in range(8):
+            a, b = col / 8, (col + 1) / 8
+            quad = [(WIDTH / 2 - h0 + 2 * h0 * a, y0), (WIDTH / 2 - h0 + 2 * h0 * b, y0),
+                    (WIDTH / 2 - h1 + 2 * h1 * b, y1), (WIDTH / 2 - h1 + 2 * h1 * a, y1)]
+            _polygon(c, quad, p.dark if (row + col) % 2 else p.light)
+    y_end, half_end = edge(1)
+    c.rect(WIDTH / 2 - half_end, y_end, 2 * half_end, 22, p.accent)  # borda da frente
+
+
+def draw_perspectiva(c):
+    """Tabuleiro em perspectiva com o rei de pe no fundo."""
+    p = c.p
+    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    y = c.title(MARGIN, 140, INNER, p.fg, size=124, max_lines=3)
+    top = max(860, y + 290)
+    _perspective_board(c, top, top + 420, 560, 1060)
+    king = 250
+    c.piece("k", WIDTH / 2 - king / 2, top - king * 0.86, king, p.fg, p.bg)
+    _text_below(c, top + 420 + 70, min_author=top + 420 + 150)
+
+
 LAYOUTS = (
     Layout("classico", "Clássico emoldurado", draw_classico),
     Layout("tabuleiro-topo", "Tabuleiro no topo", draw_tabuleiro_topo),
@@ -1094,6 +1308,14 @@ LAYOUTS = (
     Layout("ataque", "Linhas de ataque", draw_ataque),
     Layout("casas-soltas", "Casas soltas", draw_casas_soltas),
     Layout("cartaz", "Cartaz", draw_cartaz),
+    Layout("relogio", "Relógio de partida", draw_relogio),
+    Layout("brancas-pretas", "Brancas e pretas", draw_brancas_pretas),
+    Layout("rei-tombado", "Rei tombado", draw_rei_tombado),
+    Layout("passeio-cavalo", "Passeio do cavalo", draw_passeio_cavalo),
+    Layout("mosaico", "Mosaico de peças", draw_mosaico),
+    Layout("promocao", "Promoção do peão", draw_promocao),
+    Layout("art-deco", "Raios art déco", draw_art_deco),
+    Layout("perspectiva", "Tabuleiro em perspectiva", draw_perspectiva),
     Layout("foto-cheia", "Foto em página inteira", draw_foto_cheia, uses_image=True),
     Layout("foto-janela", "Foto emoldurada", draw_foto_janela, uses_image=True),
     Layout("foto-metade", "Foto e faixa", draw_foto_metade, uses_image=True),
