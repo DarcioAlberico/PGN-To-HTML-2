@@ -117,29 +117,36 @@ class PgnHighlighter(ProgressiveHighlighter):
 
     def _comment_ranges(self, text):
         """[(inicio, fim)] dos comentarios na linha; comentario aberto passa para a seguinte."""
-        ranges, index = [], 0
-        if self.previousBlockState() == self.STATE_IN_COMMENT:
-            close = text.find("}")
-            if close == -1:
-                self.setCurrentBlockState(self.STATE_IN_COMMENT)
-                return [(0, len(text))]
-            ranges.append((0, close + 1))
-            index = close + 1
-        while index < len(text):
-            brace, semicolon = text.find("{", index), text.find(";", index)
-            if semicolon != -1 and (brace == -1 or semicolon < brace):
-                ranges.append((semicolon, len(text)))  # ; comenta o resto da linha
-                break
-            if brace == -1:
-                break
-            close = text.find("}", brace)
-            if close == -1:
-                ranges.append((brace, len(text)))
-                self.setCurrentBlockState(self.STATE_IN_COMMENT)
-                break
-            ranges.append((brace, close + 1))
-            index = close + 1
+        ranges, still_open = comment_ranges(text, self.previousBlockState() == self.STATE_IN_COMMENT)
+        if still_open:
+            self.setCurrentBlockState(self.STATE_IN_COMMENT)
         return ranges
+
+
+def comment_ranges(text, continues):
+    """([(inicio, fim)], aberto) dos comentarios PGN numa linha. continues: a linha comeca
+    dentro de um {comentario} aberto na anterior. aberto: um { ficou sem } ate o fim."""
+    ranges, index = [], 0
+    if continues:
+        close = text.find("}")
+        if close == -1:
+            return [(0, len(text))], True
+        ranges.append((0, close + 1))
+        index = close + 1
+    while index < len(text):
+        brace, semicolon = text.find("{", index), text.find(";", index)
+        if semicolon != -1 and (brace == -1 or semicolon < brace):
+            ranges.append((semicolon, len(text)))  # ; comenta o resto da linha
+            return ranges, False
+        if brace == -1:
+            break
+        close = text.find("}", brace)
+        if close == -1:
+            ranges.append((brace, len(text)))
+            return ranges, True
+        ranges.append((brace, close + 1))
+        index = close + 1
+    return ranges, False
 
 
 class LineNumberArea(QWidget):

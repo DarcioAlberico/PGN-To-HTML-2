@@ -52,94 +52,67 @@ def _set_line(issues, line):
         issue.line = line
 
 
+def _is_leading_text(game, starts_with_tag):
+    """Texto antes da primeira tag: o python-chess o le como uma partida vazia, que nao conta."""
+    return not starts_with_tag and _is_empty_default_game(game)
+
+
+def _read_quietly(pgn_io):
+    """Proxima partida, sem o log do python-chess (os erros vem em game.errors)."""
+    pgn_logger = logging.getLogger("chess.pgn")
+    was_disabled = pgn_logger.disabled
+    pgn_logger.disabled = True
+    try:
+        return chess.pgn.read_game(pgn_io)
+    finally:
+        pgn_logger.disabled = was_disabled
+
+
+def _game_issues(game, game_index):
+    """Erros de leitura, tags importantes ausentes e partida sem lances."""
+    context = _game_context(game)
+
+    def issue(severity, message):
+        return PgnValidationIssue(game_index=game_index, severity=severity, message=message, context=context)
+
+    issues = [issue("error", str(error)) for error in getattr(game, "errors", None) or []]
+    issues += [issue("warning", f"Tag obrigatoria ou recomendada ausente: {name}.")
+               for name in IMPORTANT_HEADERS if _is_unknown(game.headers.get(name, ""))]
+    if not list(game.mainline_moves()):
+        issues.append(issue("warning", "A partida não contém lances na linha principal."))
+    return issues
+
+
 def validate_pgn(pgn_text):
-    issues = []
     text = (pgn_text or "").lstrip("\ufeff")
     if not text.strip():
-        return [
-            PgnValidationIssue(
-                game_index=0,
-                severity="error",
-                message="O texto PGN esta vazio.",
-            )
-        ]
+        return [PgnValidationIssue(game_index=0, severity="error", message="O texto PGN esta vazio.")]
 
+    issues = []
     pgn_io = io.StringIO(text)
     game_index = 0
     starts_with_tag = text.lstrip().startswith("[")
-
     while True:
         start = pgn_io.tell()
         try:
-            pgn_logger = logging.getLogger("chess.pgn")
-            was_disabled = pgn_logger.disabled
-            pgn_logger.disabled = True
-            try:
-                game = chess.pgn.read_game(pgn_io)
-            finally:
-                pgn_logger.disabled = was_disabled
+            game = _read_quietly(pgn_io)
         except Exception as exc:
-            issues.append(
-                PgnValidationIssue(
-                    game_index=game_index + 1,
-                    severity="error",
-                    message=f"Falha ao ler PGN: {exc}",
-                )
-            )
+            issues.append(PgnValidationIssue(game_index=game_index + 1, severity="error",
+                                             message=f"Falha ao ler PGN: {exc}"))
             break
-
         if game is None:
             break
-        if _is_empty_default_game(game) and game_index == 0 and not starts_with_tag:
+        if game_index == 0 and _is_leading_text(game, starts_with_tag):
             continue
-
         game_index += 1
-        context = _game_context(game)
         raw = text[start:pgn_io.tell()]
-        line = text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1
-        first_issue = len(issues)
-
-        for error in getattr(game, "errors", None) or []:
-            issues.append(
-                PgnValidationIssue(
-                    game_index=game_index,
-                    severity="error",
-                    message=str(error),
-                    context=context,
-                )
-            )
-
-        for header_name in IMPORTANT_HEADERS:
-            if _is_unknown(game.headers.get(header_name, "")):
-                issues.append(
-                    PgnValidationIssue(
-                        game_index=game_index,
-                        severity="warning",
-                        message=f"Tag obrigatoria ou recomendada ausente: {header_name}.",
-                        context=context,
-                    )
-                )
-
-        if not list(game.mainline_moves()):
-            issues.append(
-                PgnValidationIssue(
-                    game_index=game_index,
-                    severity="warning",
-                    message="A partida não contém lances na linha principal.",
-                    context=context,
-                )
-            )
-        _set_line(issues[first_issue:], line)
+        game_issues = _game_issues(game, game_index)
+        _set_line(game_issues, text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1)
+        issues += game_issues
 
     if game_index == 0:
-        issues.append(
-            PgnValidationIssue(
-                game_index=0,
-                severity="error",
-                message="Nenhuma partida PGN válida foi encontrada.",
-            )
-        )
-
+        issues.append(PgnValidationIssue(game_index=0, severity="error",
+                                         message="Nenhuma partida PGN válida foi encontrada."))
     return issues
 
 

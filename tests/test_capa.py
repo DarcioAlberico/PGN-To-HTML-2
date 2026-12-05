@@ -156,6 +156,49 @@ class SvgTests(unittest.TestCase):
         self.assertLessEqual(len(lines), 4)
         self.assertTrue(all(len(line) * size * 0.56 <= 1000 + size for line in lines))
 
+    def test_gallery_filters_combine(self):
+        templates = cover.list_templates()
+        first = templates[0]
+        self.assertEqual(cover.filter_templates(templates), list(templates))  # sem filtro, todos, na ordem
+        only = cover.filter_templates(templates, layout_id=first.layout.id, palette_id=first.palette.id,
+                                      type_id=first.typepair.id)
+        self.assertIn(first, only)
+        self.assertTrue(all(t.layout.id == first.layout.id and t.palette.id == first.palette.id
+                            and t.typepair.id == first.typepair.id for t in only))
+        with_image = cover.filter_templates(templates, image_only=True)
+        self.assertTrue(with_image and all(t.layout.uses_image for t in with_image))
+        self.assertLess(len(with_image), len(templates))
+        word = first.name.split()[0]
+        found = cover.filter_templates(templates, query=word.upper())
+        self.assertTrue(found and all(cover.template_matches(t, word) for t in found))
+        self.assertEqual(cover.filter_templates(templates, query="zzzz-nada"), [])
+
+    def test_text_that_never_fits_is_cut_with_an_ellipsis(self):
+        # Medida: 10 px por caractere, sem depender do tamanho. Largura 100: cabem 10.
+        measure = lambda line, size: len(line) * 10  # noqa: E731
+        size, lines = cover.fit_text("Abcdefghijklmnop Qrstuvwxyzabcdef", 100, 60, 0.56, 1, min_size=28,
+                                     measure=measure)
+        self.assertEqual(size, 28)  # desceu ate o minimo
+        self.assertEqual(lines, ["Abcdefghi…"])  # 9 letras + reticencias = 10 caracteres
+        self.assertLessEqual(measure(lines[0], size), 100)
+
+    def test_ellipsis_keeps_at_least_one_letter(self):
+        measure = lambda line, size: len(line) * 60  # noqa: E731  (nem uma letra cabe em 50)
+        self.assertEqual(cover._truncated(["Abc"], 50, 28, measure), ["A…"])
+
+    def test_only_the_last_line_is_cut(self):
+        measure = lambda line, size: len(line) * 10  # noqa: E731
+        self.assertEqual(cover._truncated(["curta", "longa demais aqui"], 100, 28, measure),
+                         ["curta", "longa dem…"])
+
+    def test_lines_that_fit_at_the_minimum_are_not_cut(self):
+        measure = lambda line, size: len(line) * 10  # noqa: E731
+        self.assertEqual(cover._truncated(["curta", "outra"], 100, 28, measure), ["curta", "outra"])
+        self.assertEqual(cover._truncated([], 100, 28, measure), [])
+        # Mais linhas do que cabem: ficam as primeiras, sem reticencias se a ultima cabe.
+        size, lines = cover.fit_text("aaaa bbbb cccc dddd", 40, 60, 0.56, 2, min_size=28, measure=measure)
+        self.assertEqual((size, lines), (28, ["aaaa", "bbbb"]))
+
     def test_user_image_is_embedded_cropped_to_the_box(self):
         import base64
 

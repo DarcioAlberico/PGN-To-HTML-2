@@ -95,17 +95,29 @@ def normalize_isbn(text):
     if not raw:
         return "", ""
     if re.fullmatch(r"\d{9}[\dX]", raw):
-        total = sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(raw))
-        if total % 11:
-            return "", "ISBN inválido: o dígito verificador não confere."
-        first12 = "978" + raw[:9]
-        return first12 + _isbn13_check(first12), ""
+        return _isbn10_to_13(raw)
+    return _checked_isbn13(raw)
+
+
+_ISBN_BAD_CHECK = "ISBN inválido: o dígito verificador não confere."
+
+
+def _isbn10_to_13(raw):
+    """ISBN-10 (pesos 10..1, modulo 11; X vale 10) convertido para 978 + 9 digitos + verificador."""
+    total = sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(raw))
+    if total % 11:
+        return "", _ISBN_BAD_CHECK
+    first12 = "978" + raw[:9]
+    return first12 + _isbn13_check(first12), ""
+
+
+def _checked_isbn13(raw):
     if not re.fullmatch(r"\d{13}", raw):
         return "", "ISBN inválido: use os 13 dígitos (ou os 10 do ISBN antigo)."
     if raw[:3] not in ("978", "979"):
         return "", "ISBN inválido: o ISBN-13 começa com 978 ou 979."
     if _isbn13_check(raw[:12]) != raw[12]:
-        return "", "ISBN inválido: o dígito verificador não confere."
+        return "", _ISBN_BAD_CHECK
     return raw, ""
 
 
@@ -275,6 +287,44 @@ def back_choice(settings, dominant=""):
     return "accent" if distance(palette.accent) < distance(palette.bg) else "bg"
 
 
+def _draw_back(back, settings, face_w, face_h, unit):
+    """Contracapa em coordenadas da face (a sangria fica fora), com margem de seguranca em
+    volta: titulo, fio, sinopse, editora e codigo de barras. Devolve se a sinopse transbordou."""
+    p = back.p
+    margin = (SAFE_MM + 5) * unit
+    inner = face_w - 2 * margin
+    y = back.title(margin, margin, inner, p.fg, size=78, max_lines=2, align="left")
+    back.rect(margin, y + 40, 110, 8, p.accent)
+    isbn13, _error = normalize_isbn(settings.isbn)
+    code_w = code_h = 0.0
+    if isbn13:
+        _code, code_w, code_h = barcode_markup(isbn13, 0, 0, back.t.body_family)  # so o tamanho
+    bottom_band = max(code_h, 60.0)
+    text_bottom = face_h - margin - bottom_band - 60
+    paragraphs = [" ".join(block.split()) for block in re.split(r"\n\s*\n|\n", settings.back_text or "")
+                  if block.strip()]
+    overflow = False
+    if paragraphs:
+        _y, overflow = _synopsis(back, paragraphs, margin, y + 110, inner, text_bottom)
+    if back.text.publisher:
+        back.publisher(margin, face_h - margin - 40, inner - code_w - 40, p.muted, align="left")
+    if isbn13:
+        code, code_w, code_h = barcode_markup(isbn13, face_w - margin - code_w, face_h - margin - code_h,
+                                              back.t.body_family, isbn_label(settings.isbn, isbn13))
+        back.add(code)
+    return overflow
+
+
+def _guide_lines(bleed, spine_x, spine, total_w, total_h):
+    """Linhas de corte e de dobra da previa, tracejadas."""
+    dash = ' stroke-dasharray="12 8"'
+    lines = [f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{total_h:.1f}" stroke="#E0218A" '
+             f'stroke-width="2"{dash}/>' for x in (bleed, spine_x, spine_x + spine, total_w - bleed)]
+    lines += [f'<line x1="0" y1="{yy:.1f}" x2="{total_w:.1f}" y2="{yy:.1f}" stroke="#E0218A" '
+              f'stroke-width="2"{dash}/>' for yy in (bleed, total_h - bleed)]
+    return lines
+
+
 def render_spread_svg(settings, text, guides=False, back_color="bg"):
     """Spread com contracapa, lombada e capa, com sangria. guides: linhas de corte e dobra (previa).
     back_color: "bg" ou "accent", a cor da contracapa (back_choice)."""
@@ -299,28 +349,7 @@ def render_spread_svg(settings, text, guides=False, back_color="bg"):
     parts = [f'<rect x="0" y="0" width="{spine_x:.1f}" height="{total_h:.1f}" fill="{p.bg}"/>',
              f'<rect x="{spine_x:.1f}" y="0" width="{spine:.1f}" height="{total_h:.1f}" fill="{spine_fill}"/>']
 
-    # Contracapa: coordenadas da face (a sangria fica fora), margem de seguranca em volta.
-    margin = (SAFE_MM + 5) * unit
-    inner = face_w - 2 * margin
-    y = back.title(margin, margin, inner, p.fg, size=78, max_lines=2, align="left")
-    back.rect(margin, y + 40, 110, 8, p.accent)
-    isbn13, _error = normalize_isbn(settings.isbn)
-    code_w = code_h = 0.0
-    if isbn13:
-        _code, code_w, code_h = barcode_markup(isbn13, 0, 0, back.t.body_family)  # so o tamanho
-    bottom_band = max(code_h, 60.0)
-    text_bottom = face_h - margin - bottom_band - 60
-    paragraphs = [" ".join(block.split()) for block in re.split(r"\n\s*\n|\n", settings.back_text or "")
-                  if block.strip()]
-    overflow = False
-    if paragraphs:
-        _y, overflow = _synopsis(back, paragraphs, margin, y + 110, inner, text_bottom)
-    if back.text.publisher:
-        back.publisher(margin, face_h - margin - 40, inner - code_w - 40, p.muted, align="left")
-    if isbn13:
-        code, code_w, code_h = barcode_markup(isbn13, face_w - margin - code_w, face_h - margin - code_h,
-                                              back.t.body_family, isbn_label(settings.isbn, isbn13))
-        back.add(code)
+    overflow = _draw_back(back, settings, face_w, face_h, unit)
     defs = "".join(back.defs)
     parts.append(f'<g transform="translate({bleed:.1f},{bleed:.1f})">{defs}{"".join(back.parts)}</g>')
 
@@ -333,13 +362,7 @@ def render_spread_svg(settings, text, guides=False, back_color="bg"):
                  f"{_front_inner(settings, text)}</g>")
 
     if guides:
-        dash = ' stroke-dasharray="12 8"'
-        for x in (bleed, spine_x, spine_x + spine, total_w - bleed):
-            parts.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{total_h:.1f}" stroke="#E0218A" '
-                         f'stroke-width="2"{dash}/>')
-        for yy in (bleed, total_h - bleed):
-            parts.append(f'<line x1="0" y1="{yy:.1f}" x2="{total_w:.1f}" y2="{yy:.1f}" stroke="#E0218A" '
-                         f'stroke-width="2"{dash}/>')
+        parts += _guide_lines(bleed, spine_x, spine, total_w, total_h)
 
     label = html.escape("Capa completa (contracapa, lombada e capa). " + alt_text(back.text), quote=True)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" '

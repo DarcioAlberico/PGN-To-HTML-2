@@ -39,6 +39,8 @@ class RegrasTests(unittest.TestCase):
         self.assertEqual(self.rules("Atualizando..."), ["reticências"])
         self.assertEqual(self.rules("SALVAR HTML"), ["caixa alta"])
         self.assertEqual(self.rules("PGN HTML"), [])  # siglas nao contam
+        # Letra solta nao conta para a caixa alta: o "e" minusculo nao salva o resto.
+        self.assertEqual(self.rules("ABRIR e FECHAR"), ["caixa alta"])
 
 
 class PluralTests(unittest.TestCase):

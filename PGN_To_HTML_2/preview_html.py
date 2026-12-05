@@ -49,28 +49,33 @@ def format_for_editor(html_text):
     in_style_block = False
     for line in html_text.splitlines():
         stripped = line.strip()
+        last_is_text = bool(formatted_lines) and formatted_lines[-1] != ""
         if not stripped:
-            if formatted_lines and formatted_lines[-1] != "":
+            if last_is_text:
                 formatted_lines.append("")
             continue
-        lower_stripped = stripped.lower()
-        starts_style = "<style" in lower_stripped
-        ends_style = "</style>" in lower_stripped
-        if (
-            formatted_lines
-            and formatted_lines[-1] != ""
-            and not in_style_block
-            and stripped.startswith("<")
-            and previous_nonempty.endswith(">")
-        ):
+        if last_is_text and not in_style_block and _tag_follows_tag(previous_nonempty, stripped):
             formatted_lines.append("")
         formatted_lines.append(line)
-        if starts_style and not ends_style:
-            in_style_block = True
-        elif in_style_block and ends_style:
-            in_style_block = False
+        in_style_block = _inside_style_after(stripped.lower(), in_style_block)
         previous_nonempty = stripped
     return "\n".join(formatted_lines)
+
+
+def _tag_follows_tag(previous_line, line):
+    """A linha abre uma tag logo depois de uma linha que fechou outra: ganha linha em branco."""
+    return line.startswith("<") and previous_line.endswith(">")
+
+
+def _inside_style_after(lower_line, in_style_block):
+    """Se a linha deixa o editor dentro de um bloco <style> (abre sem fechar na mesma linha)."""
+    starts_style = "<style" in lower_line
+    ends_style = "</style>" in lower_line
+    if starts_style and not ends_style:
+        return True
+    if in_style_block and ends_style:
+        return False
+    return in_style_block
 
 
 _MODE_CSS = {
