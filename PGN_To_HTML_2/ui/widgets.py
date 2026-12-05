@@ -283,6 +283,12 @@ def code_font(point_size=10):
     return font
 
 
+def fill_combo(combo, pairs):
+    """Itens (rotulo, valor) num QComboBox, na ordem."""
+    for label, value in pairs:
+        combo.addItem(label, value)
+
+
 def set_variant(widget, variant):
     """Variante visual (primary, danger, chip) lida pela folha de estilo; repolir aplica na hora."""
     widget.setProperty("variant", variant)

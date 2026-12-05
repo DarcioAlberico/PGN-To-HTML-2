@@ -338,20 +338,6 @@ def _clean(text):
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text or "")
 
 
-def wrap_words(text, max_chars):
-    lines, current = [], ""
-    for word in text.split():
-        candidate = f"{current} {word}".strip()
-        if current and len(candidate) > max_chars:
-            lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
-    return lines
-
-
 # Medidor de texto: (texto, familias CSS, tamanho em px, peso, italico) -> largura em px.
 # cover.py nao depende do Qt; cover_raster registra um que mede com a fonte de verdade (a mesma
 # que desenha a capa). Sem medidor, vale a estimativa por caractere (largura media da tipografia).
@@ -403,14 +389,19 @@ def fit_text(text, width, size, factor, max_lines, min_size=28, measure=None):
         if len(lines) <= max_lines and all(measure(line, size) <= width for line in lines):
             return size, lines
         if size <= min_size:
-            lines = lines[:max_lines]
-            if lines and measure(lines[-1], size) > width:
-                last = lines[-1]
-                while len(last) > 1 and measure(last + "…", size) > width:
-                    last = last[:-1]
-                lines[-1] = last + "…"
-            return size, lines
+            return size, _truncated(lines[:max_lines], width, size, measure)
         size = max(min_size, size * 0.92)
+
+
+def _truncated(lines, width, size, measure):
+    """No tamanho minimo, a ultima linha que ainda passa da largura perde letras e ganha
+    reticencias ate caber (sobra ao menos uma letra)."""
+    if not lines or measure(lines[-1], size) <= width:
+        return lines
+    last = lines[-1]
+    while len(last) > 1 and measure(last + "…", size) > width:
+        last = last[:-1]
+    return lines[:-1] + [last + "…"]
 
 
 def resolve_palette(template, settings):
@@ -1138,6 +1129,16 @@ def template_matches(template, query):
     """Busca da galeria: cada palavra precisa aparecer no nome do estilo, da paleta ou da tipografia."""
     haystack = _fold(f"{template.name} {template.id}")
     return all(word in haystack for word in _fold(query).split())
+
+
+def filter_templates(candidates, layout_id="", palette_id="", type_id="", image_only=False, query=""):
+    """Filtros da galeria: estilo, paleta e tipografia ("" = todos), so com imagem, e a busca."""
+    def keep(template):
+        wanted = ((layout_id, template.layout.id == layout_id), (palette_id, template.palette.id == palette_id),
+                  (type_id, template.typepair.id == type_id), (image_only, template.layout.uses_image))
+        return all(matches for asked, matches in wanted if asked)
+
+    return [template for template in candidates if keep(template) and template_matches(template, query)]
 
 
 def default_template_id():

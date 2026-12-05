@@ -45,14 +45,23 @@ _PLURAL_HACK = re.compile(r"\w\((?:s|es)\)")
 
 def problems(text):
     """Lista de (regra, trecho, sugestao) que o texto fere; [] se esta de acordo com o guia."""
+    return _word_problems(text) + _form_problems(text)
+
+
+def _word_problems(text):
+    """Palavra sem acento ou fora do glossario."""
     found = []
     for word in _WORD.findall(text):
         if word.lower() in UNACCENTED:
             found.append(("acento", word, UNACCENTED[word.lower()]))
         if word in FORBIDDEN:
             found.append(("glossário", word, FORBIDDEN[word]))
-    for match in _PLURAL_HACK.finditer(text):
-        found.append(("plural", match.group(0), "plural(n, singular, plural)"))
+    return found
+
+
+def _form_problems(text):
+    """"(s)" no lugar de plural, exclamacao, tres pontos e texto todo em caixa alta."""
+    found = [("plural", match.group(0), "plural(n, singular, plural)") for match in _PLURAL_HACK.finditer(text)]
     if "!" in text:
         found.append(("exclamação", "!", "sem exclamação"))
     if "..." in text:

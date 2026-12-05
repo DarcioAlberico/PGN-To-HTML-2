@@ -57,15 +57,7 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     final_css = css_vars.resolve(strip_dark_adapt(finalize_css(css_text, diagram_style)))
     book = epub.EpubBook()
     book.set_identifier(content_identifier(info.title, final_css, conversion_result.blocks))
-    book.set_title(info.title)
-    if info.author:
-        book.add_author(info.author)
-    if info.publisher:
-        book.add_metadata("DC", "publisher", info.publisher)
-    if info.subtitle:
-        book.add_metadata("DC", "description", info.subtitle)
-    book.set_language(LANGUAGE)
-    _add_accessibility_metadata(book)
+    _set_book_metadata(book, info)
     has_cover = _add_epub_cover(book, info.cover)
     book.add_item(
         epub.EpubItem(
@@ -77,16 +69,7 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     )
     _add_epub_font_items(book, diagram_style)
 
-    chapters = []
-    for index, content in enumerate(conversion_result.blocks, 1):
-        summaries = conversion_result.summaries
-        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
-        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang=LANGUAGE)
-        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
-        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
-        book.add_item(chapter)
-        chapters.append(chapter)
-
+    chapters = _add_chapters(book, conversion_result)
     _add_epub_diagram_items(book, conversion_result.diagram_assets)
 
     book.toc = chapters
@@ -97,6 +80,33 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
     if not timestamp:
         freeze_zip_timestamps(epub_path)
+
+
+def _set_book_metadata(book, info):
+    """Titulo, autor, editora, subtitulo, idioma e metadados de acessibilidade."""
+    book.set_title(info.title)
+    if info.author:
+        book.add_author(info.author)
+    if info.publisher:
+        book.add_metadata("DC", "publisher", info.publisher)
+    if info.subtitle:
+        book.add_metadata("DC", "description", info.subtitle)
+    book.set_language(LANGUAGE)
+    _add_accessibility_metadata(book)
+
+
+def _add_chapters(book, conversion_result):
+    """Um capitulo por partida, com o titulo do sumario e o link para o CSS."""
+    chapters = []
+    summaries = conversion_result.summaries
+    for index, content in enumerate(conversion_result.blocks, 1):
+        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
+        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang=LANGUAGE)
+        chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
+        chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
+        book.add_item(chapter)
+        chapters.append(chapter)
+    return chapters
 
 
 LANGUAGE = "pt-BR"

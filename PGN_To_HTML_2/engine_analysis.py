@@ -48,29 +48,15 @@ def analyze_game(
 
     try:
         for ply, move in enumerate(moves, start=1):
-            if cancel_callback and cancel_callback():
-                raise AnalysisCancelled("Análise cancelada pelo usuário.")
+            _stop_if_cancelled(cancel_callback)
             san = board.san(move)
             board.push(move)
             if progress_callback:
                 progress_callback(f"Analisando partida {game_index}, lance {ply}/{total}...")
 
             info = engine.analyse(board, chess.engine.Limit(depth=depth))
-            if cancel_callback and cancel_callback():
-                raise AnalysisCancelled("Análise cancelada pelo usuário.")
-            pov_score = info.get("score")
-            if pov_score is not None:
-                pov_score = pov_score.pov(chess.WHITE)
-            score_cp, mate = _score_to_fields(pov_score)
-
-            best_move_san = ""
-            pv = info.get("pv") or []
-            if pv:
-                try:
-                    best_move_san = board.san(pv[0])
-                except Exception:
-                    best_move_san = str(pv[0])
-
+            _stop_if_cancelled(cancel_callback)
+            score_cp, mate = _score_to_fields(_white_score(info))
             analyses.append(
                 MoveAnalysis(
                     game_index=game_index,
@@ -79,15 +65,41 @@ def analyze_game(
                     fen=board.fen(),
                     score_cp=score_cp,
                     mate=mate,
-                    best_move=best_move_san,
+                    best_move=_best_move_san(board, info),
                 )
             )
     finally:
-        quit_method = getattr(engine, "quit", None)
-        if quit_method:
-            quit_method()
+        _quit(engine)
 
     return analyses
+
+
+def _stop_if_cancelled(cancel_callback):
+    if cancel_callback and cancel_callback():
+        raise AnalysisCancelled("Análise cancelada pelo usuário.")
+
+
+def _white_score(info):
+    """Avaliacao do ponto de vista das brancas, ou None sem avaliacao."""
+    pov_score = info.get("score")
+    return pov_score.pov(chess.WHITE) if pov_score is not None else None
+
+
+def _best_move_san(board, info):
+    """Primeiro lance da variante principal do motor em SAN; o texto UCI se o SAN falhar."""
+    pv = info.get("pv") or []
+    if not pv:
+        return ""
+    try:
+        return board.san(pv[0])
+    except Exception:
+        return str(pv[0])
+
+
+def _quit(engine):
+    quit_method = getattr(engine, "quit", None)
+    if quit_method:
+        quit_method()
 
 
 def analyses_by_ply(analyses: Iterable[MoveAnalysis] | None):

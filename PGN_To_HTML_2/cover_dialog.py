@@ -350,7 +350,14 @@ class CoverEditorDialog(QDialog):
         panel = QWidget()
         box = QVBoxLayout(panel)
         box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self._build_texts_box(info))
+        box.addWidget(self._build_image_box())
+        box.addWidget(self._build_custom_box())
+        box.addStretch(1)
+        return panel
 
+    def _build_texts_box(self, info):
+        """Titulo, subtitulo, autor e editora, com os avisos dos obrigatorios."""
         texts = QGroupBox("Textos da capa")
         form = QFormLayout(texts)
         self.title_edit = QLineEdit(info.title or "")
@@ -378,8 +385,10 @@ class CoverEditorDialog(QDialog):
         form.addRow(note)
         for edit in (self.title_edit, self.subtitle_edit, self.author_edit, self.publisher_edit):
             edit.textChanged.connect(self.on_text_changed)
-        box.addWidget(texts)
+        return texts
 
+    def _build_image_box(self):
+        """Importar e remover a imagem, texto sobre ela, escurecer e enquadrar."""
         image_box = QGroupBox("Imagem")
         image_layout = QVBoxLayout(image_box)
         row = QHBoxLayout()
@@ -420,8 +429,10 @@ class CoverEditorDialog(QDialog):
             focus_row.addWidget(slider, 1)
             self.focus_sliders[field] = slider
         image_layout.addLayout(focus_row)
-        box.addWidget(image_box)
+        return image_box
 
+    def _build_custom_box(self):
+        """Cores, fonte, tamanho e alinhamento do titulo, e restaurar o modelo."""
         custom = QGroupBox("Personalizar")
         custom_form = QFormLayout(custom)
         colors = QHBoxLayout()
@@ -457,9 +468,7 @@ class CoverEditorDialog(QDialog):
         reset = QPushButton("Restaurar o modelo")
         reset.clicked.connect(self.reset_adjustments)
         custom_form.addRow("", reset)
-        box.addWidget(custom)
-        box.addStretch(1)
-        return panel
+        return custom
 
     def _build_buttons(self):
         row = QHBoxLayout()
@@ -595,24 +604,13 @@ class CoverEditorDialog(QDialog):
         self.model.refresh_thumbnails()
 
     def filtered_templates(self):
-        layout_id = self.layout_filter.currentData()
-        palette_id = self.palette_filter.currentData()
-        type_id = self.type_filter.currentData()
-        image_only = self.image_only_check.isChecked()
-        query = self.search_edit.text()
         if self.recent_check.isChecked():  # na ordem de uso, o mais recente primeiro
             candidates = [cover.get_template(template_id) for template_id in self.recent_ids]
         else:
             candidates = cover.list_templates()
-        return [
-            template
-            for template in candidates
-            if (not layout_id or template.layout.id == layout_id)
-            and (not palette_id or template.palette.id == palette_id)
-            and (not type_id or template.typepair.id == type_id)
-            and (not image_only or template.layout.uses_image)
-            and cover.template_matches(template, query)
-        ]
+        return cover.filter_templates(candidates, self.layout_filter.currentData(), self.palette_filter.currentData(),
+                                      self.type_filter.currentData(), self.image_only_check.isChecked(),
+                                      self.search_edit.text())
 
     # Filtros lembrados entre uma abertura e outra (antes a galeria sempre voltava ao comeco).
     _FILTER_KEYS = (("layout", "layout_filter"), ("palette", "palette_filter"), ("type", "type_filter"))
@@ -623,11 +621,16 @@ class CoverEditorDialog(QDialog):
                      search=self.search_edit.text(), recent=list(self.recent_ids))
         return state
 
-    def _restore_gallery(self, state):
+    @staticmethod
+    def _saved_recent_ids(state):
+        """Modelos recentes gravados: so ids que ainda existem, sem repetir, ate RECENT_LIMIT."""
         recent = state.get("recent")
-        self.recent_ids = list(dict.fromkeys(
+        return list(dict.fromkeys(
             template_id for template_id in (recent if isinstance(recent, list) else [])
             if isinstance(template_id, str) and cover.get_template(template_id)))[:RECENT_LIMIT]
+
+    def _restore_gallery(self, state):
+        self.recent_ids = self._saved_recent_ids(state)
         self.recent_check.setEnabled(bool(self.recent_ids))
         self.recent_check.setToolTip("Os últimos modelos que você usou." if self.recent_ids
                                      else "Nenhuma capa usada ainda.")
@@ -636,18 +639,22 @@ class CoverEditorDialog(QDialog):
         for widget in widgets:
             widget.blockSignals(True)
         try:
-            for key, combo in self._FILTER_KEYS:
-                getattr(self, combo).setCurrentIndex(max(getattr(self, combo).findData(state.get(key) or ""), 0))
-            self.image_only_check.setChecked(state.get("image_only") is True)
-            self.recent_check.setChecked(state.get("recent_only") is True and bool(self.recent_ids))
-            search = state.get("search")
-            self.search_edit.setText(search if isinstance(search, str) else "")
+            self._set_saved_filters(state)
             if self.settings.template_id not in {t.id for t in self.filtered_templates()}:
                 self._clear_filters()  # a capa atual precisa estar a vista na galeria
         finally:
             for widget in widgets:
                 widget.blockSignals(False)
         self.apply_filters()
+
+    def _set_saved_filters(self, state):
+        """Poe nos controles os filtros gravados; valor estranho vira "todos" ou vazio."""
+        for key, combo in self._FILTER_KEYS:
+            getattr(self, combo).setCurrentIndex(max(getattr(self, combo).findData(state.get(key) or ""), 0))
+        self.image_only_check.setChecked(state.get("image_only") is True)
+        self.recent_check.setChecked(state.get("recent_only") is True and bool(self.recent_ids))
+        search = state.get("search")
+        self.search_edit.setText(search if isinstance(search, str) else "")
 
     def _clear_filters(self):
         for _key, combo in self._FILTER_KEYS:

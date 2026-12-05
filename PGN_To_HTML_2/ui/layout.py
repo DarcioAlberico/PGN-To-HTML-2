@@ -38,7 +38,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import theme_presets
     import ui_actions
     from game_html import INLINE_COMMENT_MAX
-from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, set_variant, PgnEditor
+from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, fill_combo, set_variant, PgnEditor
 
 
 class LayoutMixin:
@@ -350,27 +350,23 @@ class LayoutMixin:
         form = self._form(layout, "Aparência")
         # Tema e estilo dos comentarios sao dois eixos (1.8, UI-RF-11); css_preset_combo e o tema.
         self.css_preset_combo = QComboBox()
-        for preset_value, label_text in theme_presets.THEMES:
-            self.css_preset_combo.addItem(label_text, preset_value)
+        fill_combo(self.css_preset_combo, ((label, value) for value, label in theme_presets.THEMES))
         self.css_preset_combo.currentIndexChanged.connect(self.on_css_preset_changed)
         form.addRow("Tema &do livro", self.css_preset_combo)
         self.comments_combo = QComboBox()
-        for style_value, label_text in theme_presets.COMMENT_STYLES:
-            self.comments_combo.addItem(label_text, style_value)
+        fill_combo(self.comments_combo, ((label, value) for value, label in theme_presets.COMMENT_STYLES))
         self.comments_combo.currentIndexChanged.connect(self.on_comments_changed)
         form.addRow("E&stilo dos comentários", self.comments_combo)
         self._add_dark_adapt_row(form)
         self.diagram_style_combo = QComboBox()
-        for label_text, style_value in self.diagram_style_options.items():
-            self.diagram_style_combo.addItem(label_text, style_value)
+        fill_combo(self.diagram_style_combo, self.diagram_style_options.items())
         self.diagram_style_combo.currentIndexChanged.connect(self.on_diagram_style_changed)
         self.diagram_style_combo.currentIndexChanged.connect(self.save_user_settings)
         form.addRow("Dia&gramas", self.diagram_style_combo)
 
         form = self._form(layout, "Conteúdo e análise")
         self.exercise_mode_combo = QComboBox()
-        for label_text, mode_value in self.exercise_mode_options.items():
-            self.exercise_mode_combo.addItem(label_text, mode_value)
+        fill_combo(self.exercise_mode_combo, self.exercise_mode_options.items())
         self.exercise_mode_combo.currentIndexChanged.connect(self.save_user_settings)
         form.addRow("&Conteúdo", self.exercise_mode_combo)
         self.engine_enabled_checkbox = QCheckBox("Usar a&nálise com motor")

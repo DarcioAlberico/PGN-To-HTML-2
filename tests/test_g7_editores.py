@@ -21,6 +21,39 @@ PGN = '[Event "Um"]\n[White "A"]\n[Black "B"]\n\n1. e4 e5 {bom} 2. Nf3 $1 Nc6 3.
 
 
 @unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
+class ComentariosPgnTests(unittest.TestCase):
+    """comment_ranges: os trechos de comentario que o realce do PGN pinta, linha a linha."""
+
+    def ranges(self, text, continues=False):
+        from ui.code_editor import comment_ranges
+
+        return comment_ranges(text, continues)
+
+    def test_chaves_na_mesma_linha(self):
+        self.assertEqual(self.ranges("1. e4 {bom} e5 {otimo}"), ([(6, 11), (15, 22)], False))
+
+    def test_ponto_e_virgula_comenta_o_resto(self):
+        self.assertEqual(self.ranges("1. e4 ; resto {nao conta}"), ([(6, 25)], False))
+        self.assertEqual(self.ranges("{a} ; b"), ([(0, 3), (4, 7)], False))
+
+    def test_ponto_e_virgula_dentro_de_chaves_nao_conta(self):
+        self.assertEqual(self.ranges("{a;b} c"), ([(0, 5)], False))
+        # ; colado no }: a busca seguinte comeca depois do }, nao dentro do comentario.
+        self.assertEqual(self.ranges("{a;} b"), ([(0, 4)], False))
+        self.assertEqual(self.ranges("x;} b", continues=True), ([(0, 3)], False))
+
+    def test_chave_aberta_passa_para_a_proxima_linha(self):
+        self.assertEqual(self.ranges("1. e4 {comeca"), ([(6, 13)], True))
+        self.assertEqual(self.ranges("ainda dentro", continues=True), ([(0, 12)], True))
+        self.assertEqual(self.ranges("fim} 2. Nf3 {x}", continues=True), ([(0, 4), (12, 15)], False))
+
+    def test_linha_sem_comentario(self):
+        self.assertEqual(self.ranges("1. e4 e5"), ([], False))
+        self.assertEqual(self.ranges(""), ([], False))
+        self.assertEqual(self.ranges("", continues=True), ([(0, 0)], True))
+
+
+@unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")
 class EditoresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
