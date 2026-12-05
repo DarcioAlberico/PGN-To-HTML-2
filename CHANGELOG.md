@@ -2,6 +2,7 @@
 
 ## Atual
 
+- Capas: 8 estilos novos (relógio de partida, brancas e pretas, rei tombado, passeio do cavalo, mosaico de peças, promoção do peão, raios art déco, tabuleiro em perspectiva): de 2.170 para 2.730 modelos.
 - Abrir outro PGN volta a sugerir título e autor pelo nome do arquivo, mesmo que os do livro anterior tenham sido digitados ou escritos no editor da capa. Antes, a marca de "digitado" ficava gravada e nenhum PGN seguinte recebia sugestão.
 - Instalador para Windows (Inno Setup 6): por usuário, sem pedir administrador, atalho no menu Iniciar, "Abrir com" dos `.pgn` sem trocar o programa padrão, desinstalador. A janela abre o PGN passado na linha de comando. Gerar: `python tools/build_installer.py`.
 - Tabuleiro invertido: `[%diag flip]` põe as pretas embaixo num diagrama; a opção do livro "Lado do tabuleiro: Do lado de quem joga" (`--flip`) faz isso em todo diagrama em que as pretas jogam. Nos dois estilos e nos quatro formatos; o texto alternativo avisa.

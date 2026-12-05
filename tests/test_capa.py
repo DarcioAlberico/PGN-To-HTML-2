@@ -48,6 +48,20 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len({t.id for t in templates}), len(templates))
         self.assertEqual(len(templates), len(cover.LAYOUTS) * len(cover.PALETTES) * len(cover.TYPEPAIRS))
 
+    def test_catalog_size_and_the_styles_of_2026_12_04(self):
+        self.assertEqual(len(cover.list_templates()), 2730)  # 39 estilos x 14 paletas x 5 tipografias
+        ids = {layout.id for layout in cover.LAYOUTS}
+        self.assertLessEqual({"relogio", "brancas-pretas", "rei-tombado", "passeio-cavalo", "mosaico", "promocao",
+                              "art-deco", "perspectiva"}, ids)
+        self.assertTrue(cover.get_template("classico.marfim.classica"))  # ids antigos continuam valendo
+
+    def test_knight_tour_on_the_cover_is_made_of_knight_moves(self):
+        tour = cover.KNIGHT_TOUR
+        self.assertEqual(len(set(tour)), len(tour))  # sem repetir casa
+        for (c1, r1), (c2, r2) in zip(tour, tour[1:]):
+            with self.subTest(de=(c1, r1), para=(c2, r2)):
+                self.assertEqual(sorted((abs(c1 - c2), abs(r1 - r2))), [1, 2])
+
     def test_first_page_of_the_gallery_shows_every_layout(self):
         first = cover.list_templates()[: len(cover.LAYOUTS)]
         self.assertEqual({t.layout.id for t in first}, {layout.id for layout in cover.LAYOUTS})
