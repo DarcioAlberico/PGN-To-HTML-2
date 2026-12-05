@@ -24,8 +24,9 @@ except ImportError:
 # ---------------------------------------------------------------- marcadores
 
 # [%diag] (com argumentos, como "flip") e sinonimo de #diagram: decisao 3 da spec, ADR 0007.
-# O tabuleiro e sempre visto do lado das brancas, entao os argumentos sao ignorados.
+# O argumento flip inverte o tabuleiro desse diagrama (pretas embaixo); os outros sao ignorados.
 DIAGRAM_COMMENT_PATTERN = re.compile(r"(?:#diagram\b|\[%\s*diag(?:ram)?\b[^\]]*\]|\[#\])", re.IGNORECASE)
+DIAGRAM_FLIP_PATTERN = re.compile(r"\[%\s*diag(?:ram)?\b[^\]]*\bflip\b[^\]]*\]", re.IGNORECASE)
 EXERCISE_COMMENT_PATTERN = re.compile(
     r"(?:#exercise\b(?P<hash_text>.*)|\[%\s*exercise(?:\s+\"(?P<bracket_quoted>[^\"]*)\"|\s+(?P<bracket_text>[^\]]*))?\])",
     re.IGNORECASE | re.DOTALL,
@@ -37,6 +38,11 @@ ENGINE_COMMAND_PATTERN = re.compile(r"\[%\s*(?:clk|emt|eval|csl|cal|mdl)\b[^\]]*
 
 def comment_requests_diagram(comment):
     return bool(comment and DIAGRAM_COMMENT_PATTERN.search(comment))
+
+
+def comment_requests_flip(comment):
+    """[%diag flip] ou [%diagram flip]: o diagrama desse lance sai com as pretas embaixo."""
+    return bool(comment and DIAGRAM_FLIP_PATTERN.search(comment))
 
 
 def _strip_marker(pattern, comment):
@@ -234,6 +240,7 @@ def _freeze_line(first, fens=None):
                 raw_comment=raw,
                 comment=clean_control_markers(raw) if raw else "",
                 wants_diagram=bool(raw) and comment_requests_diagram(raw),
+                diagram_flipped=bool(raw) and comment_requests_flip(raw),
                 exercise_question=parse_exercise_marker(raw) if raw else None,
                 fen_after=fens.get(id(node)),
                 variations=tuple(_freeze_line(alt) for alt in _alternatives(node)),

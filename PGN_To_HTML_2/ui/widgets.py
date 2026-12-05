@@ -283,6 +283,10 @@ def code_font(point_size=10):
     return font
 
 
+# Lado do tabuleiro nos diagramas (opcao do livro): rotulo e valor de chess_diagrams.DIAGRAM_SIDES.
+DIAGRAM_SIDE_OPTIONS = (("Brancas embaixo", "white"), ("Do lado de quem joga", "side_to_move"))
+
+
 def fill_combo(combo, pairs):
     """Itens (rotulo, valor) num QComboBox, na ordem."""
     for label, value in pairs:

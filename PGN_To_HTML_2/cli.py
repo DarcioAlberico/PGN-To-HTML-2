@@ -82,6 +82,7 @@ class _Options:
             "diagram_style": chess_diagrams.normalize_diagram_style(args.style),
             "exercise_mode": args.exercise_mode,
             "inline_comment_max": args.inline_limit,
+            "diagram_side": chess_diagrams.DIAGRAM_SIDE_TO_MOVE if args.flip else chess_diagrams.DIAGRAM_SIDE_WHITE,
         }
 
 
@@ -125,6 +126,9 @@ def build_parser():
     parser.add_argument("--inline-limit", type=int, default=INLINE_COMMENT_MAX, metavar="N",
                         help=f"comentário de até N caracteres fica no parágrafo de lances (padrão {INLINE_COMMENT_MAX}; 0: nunca)")
     parser.add_argument("--exercise-mode", default="book", choices=["book", "exercises", "both"])
+    parser.add_argument("--flip", action="store_true",
+                        help="tabuleiro do lado de quem joga: pretas embaixo quando as pretas jogam "
+                             "([%%diag flip] no comentário inverte um diagrama só, com ou sem esta opção)")
     parser.add_argument("--no-timestamp", action="store_true", help="sem data de geração: saída reproduzível")
     parser.add_argument("--subtitle", default="", help="subtítulo do livro (capa e metadados)")
     parser.add_argument("--publisher", default="", help="editora (capa e metadados)")

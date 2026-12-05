@@ -115,6 +115,7 @@ class ConversionResult:
     # Partida -> linha do texto PGN em que ela comeca (painel Problemas, Interface Grafica 3.1).
     game_lines: Dict[int, int] = field(default_factory=dict)
     diagram_style: str = chess_diagrams.CLASSIC_DIAGRAM_STYLE
+    diagram_side: str = chess_diagrams.DIAGRAM_SIDE_WHITE  # orientacao: brancas embaixo ou quem joga
     # Elementos de página (page.py) de cada bloco, na mesma ordem de blocks.
     # O DOCX é gerado a partir deles.
     block_elements: List[list] = field(default_factory=list)

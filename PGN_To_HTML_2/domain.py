@@ -45,6 +45,8 @@ class MoveItem:
     raw_comment: str = ""
     comment: str = ""
     wants_diagram: bool = False
+    # [%diag flip]: este diagrama sai com as pretas embaixo (ADR 0007, revista).
+    diagram_flipped: bool = False
     exercise_question: Optional[str] = None
     # Posição depois do lance. Só é preenchida na linha principal, quando o
     # comentário pede diagrama ou exercício.

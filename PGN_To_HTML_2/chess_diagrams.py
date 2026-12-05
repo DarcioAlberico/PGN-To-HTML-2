@@ -62,7 +62,6 @@ FONT_OUTPUT_DIRNAME = "Fonts"
 EMBEDDED_FONT_FAMILY_PREFIX = "PGNToHTMLDiagramFont"
 SEARCHABLE_FONT_EXTENSIONS = {".ttf", ".otf"}
 VALID_PIECES = set("prnbqkPRNBQK")
-MERIDA_COMPATIBLE_ENCODINGS = {"merida", "leipzig", "adventurer"}
 
 MERIDA_PIECES = {
     "K": ("K", "k"),
@@ -345,15 +344,33 @@ def ensure_dir(path):
     os.makedirs(path, exist_ok=True)
 
 
-def diagram_cache_key(fen, style=CLASSIC_DIAGRAM_STYLE, size=360):
+# Orientacao dos diagramas (opcao do livro): brancas sempre embaixo, ou o tabuleiro do lado
+# de quem joga (pretas embaixo quando as pretas jogam). O marcador [%diag flip] inverte um
+# diagrama so, em qualquer das duas (ADR 0007, revista em 2026-12-04).
+DIAGRAM_SIDE_WHITE = "white"
+DIAGRAM_SIDE_TO_MOVE = "side_to_move"
+DIAGRAM_SIDES = (DIAGRAM_SIDE_WHITE, DIAGRAM_SIDE_TO_MOVE)
+
+
+def diagram_flipped(fen, side=DIAGRAM_SIDE_WHITE, marker=False):
+    """Se o diagrama sai com as pretas embaixo: pedido pelo marcador, ou pela opcao do livro
+    quando as pretas jogam."""
+    if marker:
+        return True
+    fields = (fen or "").split()
+    return side == DIAGRAM_SIDE_TO_MOVE and len(fields) > 1 and fields[1] == "b"
+
+
+def diagram_cache_key(fen, style=CLASSIC_DIAGRAM_STYLE, size=360, flipped=False):
     normalized_style = normalize_diagram_style(style)
-    payload = f"{fen}|{normalized_style}|{int(size)}"
+    # O invertido ganha sufixo; o normal mantem a chave de sempre (o cache antigo continua valendo).
+    payload = f"{fen}|{normalized_style}|{int(size)}" + ("|flipped" if flipped else "")
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:12]
 
 
-def generate_svg(fen, svg_path, size=360):
+def generate_svg(fen, svg_path, size=360, flipped=False):
     board = chess.Board(fen)
-    svg_code = chess.svg.board(board, size=size)
+    svg_code = chess.svg.board(board, size=size, flipped=flipped)
     with open(svg_path, "w", encoding="utf-8") as file_obj:
         file_obj.write(svg_code)
     return svg_code
@@ -388,6 +405,7 @@ def generate_complete_diagram(
     idx=1,
     size=360,
     cache_key=None,
+    flipped=False,
 ):
     ensure_dir(output_dir)
 
@@ -403,7 +421,7 @@ def generate_complete_diagram(
         with open(svg_path, "r", encoding="utf-8") as file_obj:
             svg_code = file_obj.read()
     else:
-        svg_code = generate_svg(fen, svg_path, size=size)
+        svg_code = generate_svg(fen, svg_path, size=size, flipped=flipped)
 
     if not os.path.exists(png_path):
         generate_png(svg_code, png_path, size=size)
@@ -610,15 +628,19 @@ def build_merida_board_chars(board_rows):
     return rows
 
 
-def build_merida_diagram_text(fen):
-    return "\n".join(build_merida_board_chars(parse_fen_board(fen)))
+def build_merida_diagram_text(fen, flipped=False):
+    """Diagrama em texto na codificacao Merida. Invertido: o tabuleiro gira 180 graus (linhas e
+    colunas ao contrario); cada casa mantem a cor, porque a1 e h8 sao escuras."""
+    rows = parse_fen_board(fen)
+    if flipped:
+        rows = [list(reversed(row)) for row in reversed(rows)]
+    return "\n".join(build_merida_board_chars(rows))
 
 
-def build_font_diagram_text(fen, style):
-    spec = get_diagram_font_spec(style)
-    if spec["encoding"] in MERIDA_COMPATIBLE_ENCODINGS:
-        return build_merida_diagram_text(fen)
-    return build_merida_diagram_text(fen)
+def build_font_diagram_text(fen, style, flipped=False):
+    """Todas as fontes de diagrama do pacote seguem a codificacao Merida."""
+    get_diagram_font_spec(style)  # estilo sem fonte: erro claro aqui
+    return build_merida_diagram_text(fen, flipped)
 
 
 def load_merida_font_data(font_path):
@@ -783,14 +805,20 @@ def position_caption(fen):
     return f"{side} jogam, em xeque" if board.is_check() else f"{side} jogam"
 
 
-def diagram_label(fen, caption=None, move=None):
+FLIPPED_LABEL = "Tabuleiro com as pretas embaixo."
+
+
+def diagram_label(fen, caption=None, move=None, flipped=False):
     """RNF-09 e UI-RF-24: texto para leitor de tela, o mesmo no HTML (alt/aria-label) e no
     DOCX (descr). Diz o lance (na notacao do livro) e o estado da posicao; o FEN, que o
-    leitor de tela soletraria, fica fora. A legenda de quem joga nao se repete."""
+    leitor de tela soletraria, fica fora. A legenda de quem joga nao se repete. Invertido,
+    avisa: quem le a descricao das casas precisa saber de que lado o tabuleiro esta."""
     state = position_caption(fen)
     label = (f"Diagrama após {move}. " if move else "Diagrama da posição. ") + state + "."
     if caption and caption != state:
         label += f" {caption}"
+    if flipped:
+        label += f" {FLIPPED_LABEL}"
     return label
 
 
@@ -829,10 +857,10 @@ def position_text(fen):
     return " ".join(sides)
 
 
-def diagram_long_label(fen, caption=None, move=None):
+def diagram_long_label(fen, caption=None, move=None, flipped=False):
     """Texto alternativo curto seguido das pecas (descr do DOCX, UI-RF-24)."""
     text = position_text(fen)
-    label = diagram_label(fen, caption, move)
+    label = diagram_label(fen, caption, move, flipped)
     return f"{label} {text}" if text else label
 
 
@@ -855,6 +883,7 @@ def render_diagram_html(
     use_cache=True,
     caption=None,
     move=None,
+    flipped=False,
 ):
     normalized_style = normalize_diagram_style(style)
     # Legenda dentro do bloco do diagrama: na impressao nao se separa do tabuleiro.
@@ -862,11 +891,13 @@ def render_diagram_html(
     # A posicao em texto vem logo depois da figura: dentro dela, depois da legenda, o HTML e o
     # EPUB ficam invalidos (a legenda tem de ser o primeiro ou o ultimo filho; epubcheck RSC-005).
     details_html = _position_details_html(fen)
-    label = html.escape(diagram_label(fen, caption, move))
+    label = html.escape(diagram_label(fen, caption, move, flipped))
     fen_attr = html.escape(fen)
+    # data-flipped: quem le o HTML (a janela, outro programa) sabe a orientacao sem recalcular.
+    flip_attr = ' data-flipped="true"' if flipped else ""
 
     if normalized_style == CLASSIC_DIAGRAM_STYLE:
-        cache_key = diagram_cache_key(fen, normalized_style, size) if use_cache else None
+        cache_key = diagram_cache_key(fen, normalized_style, size, flipped) if use_cache else None
         svg_path, png_path = generate_complete_diagram(
             fen,
             output_dir=output_dir,
@@ -874,13 +905,14 @@ def render_diagram_html(
             idx=idx,
             size=size,
             cache_key=cache_key,
+            flipped=flipped,
         )
         rel_path = os.path.relpath(svg_path, web_root).replace("\\", "/")
         return {
             "style": normalized_style,
             "html": (
                 f'<figure class="diagram"><img src="{html.escape(rel_path)}" '
-                f'alt="{label}" data-fen="{fen_attr}">{caption_html}</figure>{details_html}'
+                f'alt="{label}" data-fen="{fen_attr}"{flip_attr}>{caption_html}</figure>{details_html}'
             ),
             "asset": {
                 "fen": fen,
@@ -893,12 +925,12 @@ def render_diagram_html(
     spec = get_diagram_font_spec(normalized_style)
     font_family = html.escape(spec["css_font_family"])
     font_file = html.escape(spec["font_filename"])
-    diagram_text = html.escape(build_font_diagram_text(fen, normalized_style), quote=False)
+    diagram_text = html.escape(build_font_diagram_text(fen, normalized_style, flipped), quote=False)
     return {
         "style": normalized_style,
         "html": (
             '<figure class="diagram diagram--merida">'
-            f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" data-fen="{fen_attr}" '
+            f'<pre class="chess-merida-diagram" role="img" aria-label="{label}" data-fen="{fen_attr}"{flip_attr} '
             f'style="font-family: &quot;{font_family}&quot;, monospace;" '
             f'data-font-family="{font_family}" data-font-file="{font_file}">{diagram_text}</pre>'
             f"{caption_html}</figure>{details_html}"

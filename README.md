@@ -86,6 +86,7 @@ pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
 - `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`.
+- `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam). Sem ela, brancas sempre embaixo.
 - `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
 - `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
@@ -98,7 +99,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 ## O livro
 
 - **Cabeçalho** com jogadores, Elo, ECO, evento, local, rodada, data legível (`1999.03.??` vira `03/1999`), abertura e anotador. Valores desconhecidos (`?`, `-`, Elo `0`) ficam de fora. Partida sem jogadores aparece como "Partida N".
-- **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam", e o tabuleiro é sempre visto do lado das brancas.
+- **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam". O tabuleiro fica com as brancas embaixo; para virá-lo, veja [Tabuleiro invertido](#tabuleiro-invertido).
 - **Comentários** de até 120 caracteres (ajustável) ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
 - **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
@@ -118,7 +119,16 @@ Para um diagrama no meio da partida, ponha um marcador no comentário do lance:
 12. Nf6+ {[%diag]}
 ```
 
-O marcador sai do texto, e o diagrama mostra a posição depois do lance. Em `[%diag flip]`, o `flip` é ignorado: o tabuleiro é sempre visto do lado das brancas.
+O marcador sai do texto, e o diagrama mostra a posição depois do lance.
+
+### Tabuleiro invertido
+
+Dois jeitos de pôr as pretas embaixo:
+
+- **Num diagrama só:** `[%diag flip]` (ou `[%diagram flip]`) no comentário do lance. Vale com qualquer opção do livro.
+- **No livro inteiro:** painel Livro ▸ Aparência ▸ **Lado do tabuleiro: Do lado de quem joga** (na linha de comando, `--flip`). Os diagramas em que as pretas jogam saem com as pretas embaixo, inclusive o inicial e os dos exercícios. O padrão continua **Brancas embaixo**.
+
+Nos dois estilos (imagem e fonte) e nos quatro formatos. O texto alternativo termina com "Tabuleiro com as pretas embaixo.", e o HTML marca o diagrama com `data-flipped="true"`. Inserir diagrama à mão no HTML segue a opção do livro gerado.
 
 Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor no editor `HTML gerado` e clique em `Gerar Diagrama`. O programa procura a posição correspondente no PGN e insere o diagrama ali.
 

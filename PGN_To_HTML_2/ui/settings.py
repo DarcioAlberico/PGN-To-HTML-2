@@ -33,6 +33,9 @@ class SettingsMixin:
     def get_selected_diagram_style(self):
         return self.diagram_style_combo.currentData()
 
+    def get_selected_diagram_side(self):
+        return self.diagram_side_combo.currentData() if hasattr(self, "diagram_side_combo") else "white"
+
     def get_selected_css_preset(self):
         if not hasattr(self, "comments_combo"):
             return "classic"
@@ -114,7 +117,8 @@ class SettingsMixin:
     def mark_next_generation_options(self):
         """Dica nas opcoes que so valem na proxima geracao (UI-RF-11); o tema muda na hora."""
         for widget in (self.book_title_edit, self.book_author_edit, self.book_footer_edit, self.inline_limit_spin,
-                       self.diagram_style_combo, self.exercise_mode_combo, self.engine_enabled_checkbox,
+                       self.diagram_style_combo, self.diagram_side_combo, self.exercise_mode_combo,
+                       self.engine_enabled_checkbox,
                        self.engine_path_edit, self.engine_depth_spin):
             tip = widget.toolTip().strip()
             widget.setToolTip((tip.rstrip(".") + ". " if tip else "") + "Vale na próxima geração.")
@@ -215,6 +219,7 @@ class SettingsMixin:
             "comments": self.comments_combo.currentData(),
             "book_dark_adapt": self.dark_adapt_checkbox.isChecked(),
             "diagram_style": self.get_selected_diagram_style(),
+            "diagram_side": self.get_selected_diagram_side(),
             "content": self.get_selected_exercise_mode(),
             "preview_mode": self.viewer_mode_combo.currentData(),
             "preview_zoom": self.viewer_zoom_combo.currentData(),
@@ -244,6 +249,7 @@ class SettingsMixin:
             (self.css_preset_combo, settings["theme"]),
             (self.comments_combo, settings["comments"]),
             (self.diagram_style_combo, self._saved_diagram_style(settings["diagram_style"])),
+            (self.diagram_side_combo, settings["diagram_side"]),
             (self.exercise_mode_combo, settings["content"]),
             (self.viewer_mode_combo, settings["preview_mode"]),
             (self.viewer_zoom_combo, settings["preview_zoom"]),
@@ -337,6 +343,7 @@ class SettingsMixin:
     def _conversion_options(self):
         return {
             "diagram_style": self.get_selected_diagram_style(),
+            "diagram_side": self.get_selected_diagram_side(),
             "selected_game_indexes": self.selected_game_indexes,
             "exercise_mode": self.get_selected_exercise_mode(),
             "inline_comment_max": self.inline_limit_spin.value() if hasattr(self, "inline_limit_spin") else INLINE_COMMENT_MAX,
