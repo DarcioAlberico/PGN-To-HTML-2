@@ -2,6 +2,8 @@
 
 ## Atual
 
+- Seis temas novos do livro, com formatação própria (não só cores): Coluna de jornal, Caderno de estudo, Sépia antigo, Relatório técnico, Letra grande e Compacto (17 temas, 51 combinações). O teste de contraste no Chromium passou a cobrir todas as combinações (antes, só as 20 antigas).
+- Botões de análise só com "Lichess" e "Chess.com", lado a lado e centralizados; a explicação foi para o nome acessível e a dica. No DOCX, dois links com esses nomes no lugar das URLs inteiras.
 - Capas: 8 estilos novos (relógio de partida, brancas e pretas, rei tombado, passeio do cavalo, mosaico de peças, promoção do peão, raios art déco, tabuleiro em perspectiva): de 2.170 para 2.730 modelos.
 - Abrir outro PGN volta a sugerir título e autor pelo nome do arquivo, mesmo que os do livro anterior tenham sido digitados ou escritos no editor da capa. Antes, a marca de "digitado" ficava gravada e nenhum PGN seguinte recebia sugestão.
 - Instalador para Windows (Inno Setup 6): por usuário, sem pedir administrador, atalho no menu Iniciar, "Abrir com" dos `.pgn` sem trocar o programa padrão, desinstalador. A janela abre o PGN passado na linha de comando. Gerar: `python tools/build_installer.py`.

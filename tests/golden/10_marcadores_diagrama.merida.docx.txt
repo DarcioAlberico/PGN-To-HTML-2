@@ -10,16 +10,16 @@
 [tabela] alt=Diagrama após 1. e4. Pretas jogam. | Diagrama após 1. e4. Pretas jogam. Brancas: rei e1; dama d1; torres a1 e h1; bispos c1 e f1; cavalos b1 e g1; peões a2, b2, c2, d2, e4, f2, g2 e h2. Pretas: rei e8; dama d8; torres a8 e h8; bispos c8 e f8; cavalos b8 e g8; peões a7, b7, c7, d7, e7, f7, g7 e h7.
   [align=1 fonte=ChessCuernavaca] !""""""""#⏎$tMvWlVmT%⏎$OoOoOoOo%⏎$ + + + +%⏎$+ + + + %⏎$ + +p+ +%⏎$+ + + + %⏎$pPpP PpP%⏎$RnBqKbNr%⏎/(((((((()
 [align=1 italico] Pretas jogam
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR_b_KQkq_-_0_1 | Chess.com: https://www.chess.com/analysis?fen=rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR%20b%20KQkq%20-%200%201
+[align=1 links=2] Lichess   ·   Chess.com
 [] 1... e5
 [tabela] alt=Diagrama após 1... e5. Brancas jogam. | Diagrama após 1... e5. Brancas jogam. Brancas: rei e1; dama d1; torres a1 e h1; bispos c1 e f1; cavalos b1 e g1; peões a2, b2, c2, d2, e4, f2, g2 e h2. Pretas: rei e8; dama d8; torres a8 e h8; bispos c8 e f8; cavalos b8 e g8; peões a7, b7, c7, d7, e5, f7, g7 e h7.
   [align=1 fonte=ChessCuernavaca] !""""""""#⏎$tMvWlVmT%⏎$OoOo+oOo%⏎$ + + + +%⏎$+ + O + %⏎$ + +p+ +%⏎$+ + + + %⏎$pPpP PpP%⏎$RnBqKbNr%⏎/(((((((()
 [align=1 italico] Brancas jogam
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR_w_KQkq_-_0_2 | Chess.com: https://www.chess.com/analysis?fen=rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR%20w%20KQkq%20-%200%202
+[align=1 links=2] Lichess   ·   Chess.com
 [fonte=Segoe UI Symbol] 2. ♘f3
 [tabela] alt=Diagrama após 2. Nf3. Pretas jogam. | Diagrama após 2. Nf3. Pretas jogam. Brancas: rei e1; dama d1; torres a1 e h1; bispos c1 e f1; cavalos b1 e f3; peões a2, b2, c2, d2, e4, f2, g2 e h2. Pretas: rei e8; dama d8; torres a8 e h8; bispos c8 e f8; cavalos b8 e g8; peões a7, b7, c7, d7, e5, f7, g7 e h7.
   [align=1 fonte=ChessCuernavaca] !""""""""#⏎$tMvWlVmT%⏎$OoOo+oOo%⏎$ + + + +%⏎$+ + O + %⏎$ + +p+ +%⏎$+ + +n+ %⏎$pPpP PpP%⏎$RnBqKb+r%⏎/(((((((()
 [align=1 italico] Pretas jogam
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R_b_KQkq_-_1_2 | Chess.com: https://www.chess.com/analysis?fen=rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R%20b%20KQkq%20-%201%202
+[align=1 links=2] Lichess   ·   Chess.com
 [fonte=Segoe UI Symbol] 2... ♘c6
 [align=1 italico] Gerado em <data>

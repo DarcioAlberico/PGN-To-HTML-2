@@ -75,6 +75,9 @@ def describe_paragraph(paragraph):
         flags.append("fonte=" + "+".join(fonts))
     if paragraph._element.findall(".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}drawing"):
         flags.append("imagem")
+    links = paragraph._element.findall("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}hyperlink")
+    if links:
+        flags.append(f"links={len(links)}")
     text = paragraph.text.replace("\n", "⏎")
     return f"[{' '.join(flags)}] {text}".rstrip()
 

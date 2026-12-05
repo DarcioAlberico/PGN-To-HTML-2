@@ -410,6 +410,18 @@ def normalize_css_preset(preset):
         "minimal": "minimal",
         "minimalista": "minimal",
         "noturno": "night",
+        "jornal": "newspaper",
+        "coluna-de-jornal": "newspaper",
+        "caderno": "notebook",
+        "caderno-de-estudo": "notebook",
+        "sepia": "vintage",
+        "sépia": "vintage",
+        "antigo": "vintage",
+        "tecnico": "technical",
+        "técnico": "technical",
+        "relatorio-tecnico": "technical",
+        "letra-grande": "large-print",
+        "compacto": "compact",
         "manuscript-flat-comments": "manuscript-flat-comments",
         "manuscrito-comentarios-limpos": "manuscript-flat-comments",
         "contrast-flat-comments": "contrast-flat-comments",
@@ -540,7 +552,8 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # v2: foco, texto so para leitor de tela e tela estreita. CSS salvo com o guarda
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
 # v6: a posicao em texto saiu de dentro da figura (EPUB valido); a margem volta a ser a de antes.
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v6 */"
+# v7: botoes de analise numa linha, centralizados, so com o nome do site.
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v7 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
@@ -554,6 +567,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--book-accent, c
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
+.analysis-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 16px; text-align: center; }
+.analysis-links a { margin: 0; white-space: nowrap; }
 @media print { .analysis-links, .diagram-text { display: none; } }
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
 @media (max-width: 600px) {

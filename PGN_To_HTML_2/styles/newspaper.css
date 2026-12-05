@@ -1,0 +1,73 @@
+/* Coluna de jornal: Times, coluna estreita e justificada, fios duplos, titulos em caixa alta e
+   capitular no comentario. */
+:root {
+    --book-bg: #fbfaf6;
+    --book-ink: #141414;
+    --book-muted: #4a4a4a;
+    --book-caption: #4a4a4a;
+    --book-rule: #141414;
+    --book-rule-width: 3px;
+    --book-toc-rule: #141414;
+    --book-accent: #141414;
+    --book-font-body: "Times New Roman", Times, Georgia, serif;
+    --book-font-ui: "Arial Narrow", Arial, sans-serif;
+    --book-measure: 640px;
+    --book-size: 106.25%;
+    --book-leading: 1.5;
+    --book-comment-bg: transparent;
+    --book-comment-border: #141414;
+    --book-comment-border-width: 0;
+    --book-comment-indent: 0;
+    --book-comment-pad: 4px 0;
+    --book-comment-style: normal;
+    --book-variant-bg: #f1efe8;
+    --book-variant-border: #6b6b6b;
+    --book-variant-border-width: 1px;
+    --book-variant-style: normal;
+    --book-exercise-bg: #f4f2ec;
+    --book-exercise-border: #141414;
+    --book-diagram-border: #141414;
+}
+
+.headers {
+    border-bottom-style: double;
+    text-align: center;
+    font-family: var(--book-font-ui);
+    font-variant: normal;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-size: 1.15em;
+}
+
+.headers .info {
+    font-family: var(--book-font-body);
+    text-transform: none;
+    letter-spacing: 0;
+    font-style: italic;
+}
+
+.book-title h1 {
+    font-variant: normal;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    padding: 14px 0;
+    border-top: 3px double #141414;
+    border-bottom: 3px double #141414;
+}
+
+p.comment::first-letter {
+    float: left;
+    font-size: 2.6em;
+    line-height: 0.9;
+    margin: 4px 6px 0 0;
+    font-weight: bold;
+}
+
+hr {
+    border-top: 1px solid #141414;
+    margin: 60px 0;
+}
+
+.diagram img {
+    box-shadow: none;
+}

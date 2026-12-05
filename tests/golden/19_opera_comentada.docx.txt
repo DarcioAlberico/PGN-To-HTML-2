@@ -12,6 +12,6 @@
 [italico fonte=Segoe UI Symbol] 4. dxe5 ♗xf3 5. ♕xf3 dxe5 6. ♗c4 ♘f6 7. ♕b3 ♕e7 8. ♘c3 c6 9. ♗g5 b5 10. ♘xb5! Sacrificio para abrir linhas. 10... cxb5 11. ♗xb5+ ♘bd7 12. O-O-O ♖d8 13. ♖xd7! ♖xd7 14. ♖d1 ♕e6 15. ♗xd7+ ♘xd7 16. ♕b8+‼ Sacrificio da dama. 16... ♘xb8 17. ♖d8# Mate.
 [align=1 imagem]
 [align=1 italico] Xeque-mate
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17 | Chess.com: https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017
+[align=1 links=2] Lichess   ·   Chess.com
 [] 1-0
 [align=1 italico] Gerado em <data>

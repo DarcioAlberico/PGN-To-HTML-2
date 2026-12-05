@@ -32,7 +32,7 @@ class ThemePresetTests(unittest.TestCase):
         self.assertEqual(theme_presets.join_preset("classic", "boxed"), "classic")
 
     def test_onze_temas_e_tres_estilos(self):
-        self.assertEqual(len(theme_presets.THEMES), 11)  # 10 temas e o Noturno (5.9)
+        self.assertEqual(len(theme_presets.THEMES), 17)  # 10 temas, o Noturno (5.9) e 6 de 2026-12-04
         self.assertEqual([key for key, _ in theme_presets.COMMENT_STYLES], ["boxed", "flat", "plain"])
 
     def test_chave_desconhecida_e_erro(self):

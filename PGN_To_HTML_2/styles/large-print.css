@@ -1,0 +1,39 @@
+/* Letra grande: 22 px, Verdana, entrelinha larga, sem justificar (espacos regulares entre as
+   palavras), sem italico e com filetes grossos. Para quem le com dificuldade. */
+:root {
+    --book-bg: #fffef8;
+    --book-ink: #000000;
+    --book-muted: #333333;
+    --book-caption: #333333;
+    --book-rule: #000000;
+    --book-toc-rule: #000000;
+    --book-accent: #000000;
+    --book-font-body: Verdana, "Segoe UI", Tahoma, sans-serif;
+    --book-size: 137.5%;
+    --book-leading: 1.85;
+    --book-measure: 820px;
+    --book-comment-bg: #f2f2ea;
+    --book-comment-border: #000000;
+    --book-comment-border-width: 6px;
+    --book-comment-style: normal;
+    --book-variant-bg: #f7f7f1;
+    --book-variant-border: #555555;
+    --book-variant-border-width: 6px;
+    --book-variant-style: normal;
+    --book-diagram-border: #000000;
+}
+
+body {
+    hyphens: manual;
+}
+
+p.mainline,
+p.comment,
+p.variant {
+    text-align: left;
+}
+
+.cmt,
+.diagram-caption {
+    font-style: normal;
+}
