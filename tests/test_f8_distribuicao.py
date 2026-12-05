@@ -444,5 +444,76 @@ class ClassicPngTests(unittest.TestCase):
         self.assertLess(sum(a1), sum(h1))
 
 
+
+@unittest.skipUnless(os.environ.get("PGN_INSTALADOR"), "defina PGN_INSTALADOR=<setup.exe> (instala e desinstala)")
+class InstallerTests(unittest.TestCase):
+    """O instalador de verdade: instala em silencio numa pasta temporaria, so para o usuario e
+    sem "Abrir com", usa o programa instalado e desinstala, sem deixar nada."""
+
+    APP_ID = "{FEC907B7-AD74-4294-A27C-77783601759C}_is1"
+    UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall" + "\\" + APP_ID
+
+    @staticmethod
+    def shortcuts(log):
+        """Atalhos que o instalador criou, lidos do log dele. O APPDATA destes testes e
+        temporario (conftest); o instalador usa a pasta do menu Iniciar de verdade."""
+        with open(log, encoding="utf-8-sig", errors="replace") as source:
+            return [line.split("Dest filename:", 1)[1].strip() for line in source
+                    if "Dest filename:" in line and line.rstrip().lower().endswith(".lnk")]
+
+    def uninstall_entry(self):
+        import winreg
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.UNINSTALL_KEY) as key:
+                return winreg.QueryValueEx(key, "InstallLocation")[0]
+        except FileNotFoundError:
+            return None
+
+    def test_instala_usa_e_desinstala(self):
+        import subprocess
+        import time
+
+        if self.uninstall_entry() is not None:
+            self.skipTest("o programa ja esta instalado para este usuario; o teste nao mexe nessa instalacao")
+        setup = os.environ["PGN_INSTALADOR"]
+        with tempfile.TemporaryDirectory() as root:
+            target = os.path.join(root, "PGN-To-HTML")
+            log = os.path.join(root, "setup.log")
+            done = subprocess.run([setup, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER",
+                                   f"/DIR={target}", "/TASKS=", f"/LOG={log}"], timeout=600)
+            try:
+                self.assertEqual(done.returncode, 0, log)
+                for name in ("PGN-To-HTML.exe", "pgn-to-html-cli.exe", "unins000.exe",
+                             os.path.join("_internal", "LICENSE"), os.path.join("_internal", "THIRD_PARTY_NOTICES.md")):
+                    self.assertTrue(os.path.isfile(os.path.join(target, name)), name)
+                self.assertEqual(os.path.normcase(self.uninstall_entry().rstrip("\\")), os.path.normcase(target))
+                shortcuts = self.shortcuts(log)
+                self.assertEqual([os.path.basename(path) for path in shortcuts], ["PGN → Livro de Xadrez.lnk"])
+                self.assertTrue(os.path.isfile(shortcuts[0]))
+                # O programa instalado converte um PGN (com o tabuleiro invertido, a ultima funcao nova).
+                pgn = os.path.join(root, "p.pgn")
+                with open(pgn, "w", encoding="utf-8") as out:
+                    out.write('[Event "I"]\n\n1. e4 {[%diag flip]} e5 *\n')
+                html = os.path.join(root, "livro.html")
+                run = subprocess.run([os.path.join(target, "pgn-to-html-cli.exe"), pgn, "-o", html, "--no-timestamp"],
+                                     capture_output=True, text=True, timeout=300)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                with open(html, encoding="utf-8") as source:
+                    self.assertIn('data-flipped="true"', source.read())
+            finally:
+                uninstaller = os.path.join(target, "unins000.exe")
+                if os.path.isfile(uninstaller):
+                    subprocess.run([uninstaller, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=600)
+                # O desinstalador se copia para a pasta temporaria e termina sozinho: espera o fim.
+                deadline = time.monotonic() + 120
+                while time.monotonic() < deadline and (os.path.exists(os.path.join(target, "PGN-To-HTML.exe"))
+                                                       or self.uninstall_entry() is not None):
+                    time.sleep(1)
+            self.assertFalse(os.path.exists(os.path.join(target, "PGN-To-HTML.exe")))
+            self.assertFalse(os.path.exists(os.path.join(target, "_internal")))
+            self.assertIsNone(self.uninstall_entry())
+            self.assertFalse([path for path in self.shortcuts(log) if os.path.exists(path)])
+
 if __name__ == "__main__":
     unittest.main()

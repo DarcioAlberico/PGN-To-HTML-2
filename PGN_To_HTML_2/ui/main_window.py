@@ -66,6 +66,14 @@ def install_qt_translation(qt_app):
     return True
 
 
+def pgn_argument(argv):
+    """Primeiro argumento que e um arquivo .pgn ou .txt existente; None se nao houver."""
+    for arg in argv[1:]:
+        if arg.lower().endswith((".pgn", ".txt")) and os.path.isfile(arg):
+            return arg
+    return None
+
+
 class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, ProblemsMixin, NavigationMixin, FilesMixin, GamesMixin,
           JobsMixin, AppearanceMixin):
     ACTION_HANDLERS = {**LayoutMixin.ACTION_HANDLERS,  # G7 7.2: o layout esta no limite de linhas
@@ -170,6 +178,11 @@ class App(FindMixin, LayoutMixin, SettingsMixin, EditingMixin, PreviewMixin, Pro
         self.txt_css.textChanged.connect(self.update_title)
         self.qt_app.aboutToQuit.connect(self.close_session)
 
-    def run(self):
+    def run(self, argv=None):
+        """Mostra a janela. Um .pgn ou .txt na linha de comando abre junto: e assim que o
+        Windows passa o arquivo em "Abrir com" (o instalador registra o programa la)."""
         self.window.show()
+        path = pgn_argument(sys.argv if argv is None else argv)
+        if path:
+            self.open_pgn_path(path)
         return self.qt_app.exec()
