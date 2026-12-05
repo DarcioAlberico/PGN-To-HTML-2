@@ -6,7 +6,9 @@ Puro, sem Qt. O nome do arquivo e o que o usuario escolheu para a colecao:
 Escolhidas"; sem traco com espacos, so o titulo. Sem autor no nome, o
 [Annotator] comum a todas as partidas (quem comentou) vira o autor.
 
-A janela so troca o que o usuario nao digitou (apply, is_auto_title).
+A janela so troca o que o usuario nao digitou (apply, is_auto_title). O que ele digitou
+vale para o arquivo que estava aberto: abrir outro PGN e comecar outro livro
+(belongs_to_other_file).
 """
 import os
 import re
@@ -53,6 +55,14 @@ def suggest(path, pgn_text):
 def is_auto_title(text, default_title):
     """Titulo que o programa pode trocar: vazio ou o padrao."""
     return text.strip() in ("", default_title)
+
+
+def belongs_to_other_file(source, path):
+    """Titulo e autor digitados para `source` descrevem outro livro quando se abre `path`.
+    Digitados sem arquivo aberto (source vazio) valem para o proximo que abrir."""
+    if not source:
+        return False
+    return os.path.normcase(os.path.abspath(source)) != os.path.normcase(os.path.abspath(path))
 
 
 def apply(suggestion, title_auto, author_auto):

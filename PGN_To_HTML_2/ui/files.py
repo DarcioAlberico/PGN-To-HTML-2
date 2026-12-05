@@ -122,7 +122,7 @@ class FilesMixin:
             self.update_games_chip()
             self.recent_files = settings_schema.add_recent(self.recent_files, arq)
             title, author = book_suggest.from_filename(arq)
-            note = self.suggest_book_info((title, author or book_suggest.common_annotator(text)), bool(author))
+            note = self.suggest_for_file(arq, (title, author or book_suggest.common_annotator(text)), bool(author))
             self.save_user_settings()  # depois da sugestao: o titulo sugerido tambem fica salvo
             self.update_title()
             self.status_lbl.setText(f"PGN aberto: {os.path.basename(arq)}" + (f". {note}" if note else ""))

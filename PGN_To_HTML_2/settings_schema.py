@@ -50,6 +50,8 @@ FIELDS = {
     # Titulo e autor que o programa pode trocar ao abrir um PGN (None: preferencia antiga, a janela deduz).
     "book_title_auto": (None, lambda value: value is None or isinstance(value, bool)),
     "book_author_auto": (None, lambda value: value is None or isinstance(value, bool)),
+    # PGN a que o titulo e o autor pertencem: abrir outro arquivo volta a sugerir os dois.
+    "book_info_source": (None, lambda value: value is None or isinstance(value, str)),
     "book_footer": ("", _is_str),
     "book_subtitle": ("", _is_str),
     "book_publisher": ("", _is_str),
