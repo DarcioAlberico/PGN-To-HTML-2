@@ -41,7 +41,7 @@ packages = ["PGN_To_HTML_2", "PGN_To_HTML_2.ui"]  # ui/: a janela (Interface Gra
 # le esta mesma lista (tools/build_exe.py, distributable_fonts).
 PGN_To_HTML_2 = [
     "Fonts/ChessCuernavaca.ttf", "Fonts/ChessTepoztlan.ttf", "Fonts/ChessJiutepec.ttf", "Fonts/SkakNew.otf",
-    "Fonts/*.md", "styles/*.css", "exemplos/*.pgn", "icons/*.svg", "icons/*.txt",
+    "Fonts/*.md", "styles/*.css", "exemplos/*.pgn", "icons/*.svg", "icons/*.ico", "icons/*.txt",
 ]
 
 [tool.pytest.ini_options]

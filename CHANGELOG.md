@@ -2,6 +2,7 @@
 
 ## Atual
 
+- Ícones próprios: o programa (cavalo sobre livro aberto, no azul da interface) no executável, na janela, na barra de tarefas, nos atalhos e no instalador, e um ícone de documento para os `.pgn`. Desenho próprio em cada tamanho (de 16 a 256 px): nos pequenos, cavalo maior e cheio, sem livro nem texto. Gerados por `tools/make_icons.py`.
 - Exportar (HTML, EPUB, DOCX e PDF) sugere o nome do PGN aberto: `Linares 1993.pgn` vira `Linares 1993.pdf`. Sem arquivo (PGN colado ou o exemplo), continua `livro`.
 - Instalador testado de verdade em "Abrir com" (o comando registrado abre o PGN na janela; o programa padrão do `.pgn` fica) e em atualização por cima da versão anterior (mesma pasta, mesmas escolhas, arquivo só da versão antiga apagado, um desinstalador só). Os testes usam outro identificador, nome e ProgID, para não mexer no programa instalado.
 - Erro do PDF com acento trocado ("nÃ£o") quando o Windows e o Python usavam codificações diferentes: o processo da impressão escreve o erro em UTF-8 e a janela lê em UTF-8.

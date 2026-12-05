@@ -21,6 +21,25 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
 
 ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "icons")
 ICON_SIZES = (16, 20, 24, 32, 48)  # o QIcon escolhe pelo devicePixelRatio da tela
+# Icone do programa (tools/make_icons.py): janela, barra de tarefas, executavel e atalhos.
+PROGRAM_ICON = os.path.join(ICON_DIR, "programa.ico")
+APP_USER_MODEL_ID = "DarcioAlberico.PGNToHTML"
+
+
+def program_icon():
+    return QIcon(PROGRAM_ICON)
+
+
+def use_own_taskbar_button(frozen=None, platform=sys.platform, shell32=None):
+    """Rodando pelo Python, o Windows agrupa a janela com o python.exe e mostra o icone dele na
+    barra de tarefas; um AppUserModelID proprio da o icone do programa. O executavel ja tem o
+    icone e nao recebe o ID: com ele, o atalho fixado e a janela aberta virariam dois botoes."""
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    if frozen or platform != "win32":
+        return False
+    shell32 = shell32 or ctypes.windll.shell32
+    shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    return True
 BASE_UI_POINTS = ui_theme.FONTS["font.ui"].point_size
 BASE_CODE_POINTS = ui_theme.FONTS["font.code"].point_size
 BOOK_PANEL_WIDTH = (240, 380)  # minimo e maximo do painel a 100% (ui/layout.py)

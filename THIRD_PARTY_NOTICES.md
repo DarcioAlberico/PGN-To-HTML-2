@@ -25,7 +25,9 @@ O código-fonte deste repositório, usado separadamente, continua MIT.
 
 ## Ícones
 
-Os ícones em `PGN_To_HTML_2/icons/` são do **Lucide** (lucide-static 1.86.0, lucide.dev), licença **ISC**: "Copyright (c) 2026 Lucide Icons and Contributors". Cinco deles (`download`, `external-link`, `chevron-down`, `chevron-up`, `check`) derivam do projeto Feather, licença **MIT**: "Copyright (c) 2013-present Cole Bemis". O texto completo das duas licenças está em `PGN_To_HTML_2/icons/LICENSE-lucide.txt`, que acompanha os ícones no pacote e no executável. As duas licenças permitem redistribuir e modificar (o programa troca a cor do traço) desde que o aviso acompanhe.
+**Ícones do programa** (`programa.ico`: executável, janela, atalhos e instalador; `arquivo-pgn.ico`: arquivos `.pgn`) são deste projeto, gerados por `tools/make_icons.py` e cobertos pela licença MIT dele. O cavalo é o glyph da fonte **ChessCuernavaca** (Sam Trenholme, Unlicense ou BSD0, veja abaixo); o texto "PGN" usa a fonte embutida do Pillow (**Aileron**, de Sora Sagano, CC0 1.0). As duas permitem usar e modificar sem atribuição.
+
+Os demais ícones em `PGN_To_HTML_2/icons/` (SVG) são do **Lucide** (lucide-static 1.86.0, lucide.dev), licença **ISC**: "Copyright (c) 2026 Lucide Icons and Contributors". Cinco deles (`download`, `external-link`, `chevron-down`, `chevron-up`, `check`) derivam do projeto Feather, licença **MIT**: "Copyright (c) 2013-present Cole Bemis". O texto completo das duas licenças está em `PGN_To_HTML_2/icons/LICENSE-lucide.txt`, que acompanha os ícones no pacote e no executável. As duas licenças permitem redistribuir e modificar (o programa troca a cor do traço) desde que o aviso acompanhe.
 
 | Ícone | Uso |
 |---|---|
