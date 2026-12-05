@@ -60,7 +60,7 @@ class ThemeVariableTests(unittest.TestCase):
 
     def test_every_combination_gives_a_different_page(self):
         resolved = {css_vars.resolve(html_export.build_css(preset=key)) for key in theme_presets_all_keys()}
-        self.assertEqual(len(resolved), len(theme_presets.THEMES) * len(theme_presets.COMMENT_STYLES))  # 33
+        self.assertEqual(len(resolved), len(theme_presets.THEMES) * len(theme_presets.COMMENT_STYLES))  # 51
 
     def test_comment_style_is_carried_by_variables(self):
         for comments, expected in (("flat", {"--book-comment-indent": "0", "--book-comment-pad": "0"}),

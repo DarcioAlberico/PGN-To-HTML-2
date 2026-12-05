@@ -9,6 +9,6 @@
 [tabela] alt=Diagrama da posição. Brancas jogam. | Diagrama da posição. Brancas jogam. Brancas: rei e1; peão e2. Pretas: rei e5.
   [align=1 fonte=ChessCuernavaca] !""""""""#⏎$ + + + +%⏎$+ + + + %⏎$ + + + +%⏎$+ + L + %⏎$ + + + +%⏎$+ + + + %⏎$ + +p+ +%⏎$+ + K + %⏎/(((((((()
 [align=1 italico] Brancas jogam
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/8/8/8/4k3/8/8/4P3/4K3_w_-_-_0_1 | Chess.com: https://www.chess.com/analysis?fen=8/8/8/4k3/8/8/4P3/4K3%20w%20-%20-%200%201
+[align=1 links=2] Lichess   ·   Chess.com
 [fonte=Segoe UI Symbol] 1. ♔d2 ♔d4 2. e3+ ♔e4
 [align=1 italico] Gerado em <data>

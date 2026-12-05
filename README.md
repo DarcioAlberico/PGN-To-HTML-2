@@ -181,7 +181,16 @@ O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, ma
 
 ## Temas CSS
 
-A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo e **Noturno**) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 33 combinações.
+A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo, Coluna de jornal, Caderno de estudo, Sépia antigo, Relatório técnico, Letra grande, Compacto e **Noturno**) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 51 combinações. Os temas mudam mais que as cores:
+
+| Tema | Formatação |
+|---|---|
+| Coluna de jornal | Times, coluna estreita e justificada, fios duplos, títulos em caixa alta, capitular no comentário |
+| Caderno de estudo | letra de mão, tinta azul, comentários como bilhetes adesivos, variantes com fio tracejado |
+| Sépia antigo | papel envelhecido, Garamond, cabeçalho centralizado com ornamento, diagramas em tom sépia |
+| Relatório técnico | sem serifa, cabeçalho da partida numa faixa azul, lances e variantes em fonte de largura fixa |
+| Letra grande | 22 px, Verdana, entrelinha larga, sem justificar e sem itálico |
+| Compacto | letra menor, margens e espaços curtos, diagramas menores: mais partidas por página |
 
 **Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama em fonte encolhe para caber.
 

@@ -1,0 +1,50 @@
+/* Caderno de estudo: letra de mao, tinta azul, comentarios como bilhetes adesivos e variantes
+   com fio tracejado, como anotacoes a lapis. */
+:root {
+    --book-bg: #fdfdf8;
+    --book-ink: #1f2a44;
+    --book-muted: #45516b;
+    --book-caption: #45516b;
+    --book-rule: #c43d50;
+    --book-rule-width: 3px;
+    --book-toc-rule: #8fa6c9;
+    --book-accent: #c43d50;
+    --book-font-body: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+    --book-font-ui: "Segoe UI", Arial, sans-serif;
+    --book-size: 100%;
+    --book-leading: 1.9;
+    --book-measure: 760px;
+    --book-comment-bg: #fff4a3;
+    --book-comment-border: #e0c341;
+    --book-comment-border-width: 0;
+    --book-comment-indent: 10px;
+    --book-comment-pad: 12px 16px;
+    --book-comment-style: normal;
+    --book-variant-bg: transparent;
+    --book-variant-border: #8fa6c9;
+    --book-variant-border-width: 2px;
+    --book-variant-style: normal;
+    --book-exercise-bg: #eef5ff;
+    --book-exercise-border: #7fa7d9;
+    --book-diagram-border: #1f2a44;
+}
+
+.headers {
+    font-variant: normal;
+    letter-spacing: 0;
+    border-bottom-style: double;
+}
+
+p.comment {
+    box-shadow: 2px 3px 6px rgba(31, 42, 68, 0.18);
+    text-align: left;
+}
+
+p.variant {
+    border-left-style: dashed;
+    text-align: left;
+}
+
+.diagram img {
+    box-shadow: 3px 3px 0 rgba(31, 42, 68, 0.15);
+}

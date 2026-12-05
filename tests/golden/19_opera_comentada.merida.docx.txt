@@ -13,6 +13,6 @@
 [tabela] alt=Diagrama após 17. Rd8#. Xeque-mate. | Diagrama após 17. Rd8#. Xeque-mate. Brancas: rei c1; torre d8; bispo g5; peões a2, b2, c2, e4, f2, g2 e h2. Pretas: rei e8; dama e6; torre h8; bispo f8; cavalo b8; peões a7, e5, f7, g7 e h7.
   [align=1 fonte=ChessCuernavaca] !""""""""#⏎$ M RlV T%⏎$O + +oOo%⏎$ + +w+ +%⏎$+ + O B %⏎$ + +p+ +%⏎$+ + + + %⏎$pPp+ PpP%⏎$+ K + + %⏎/(((((((()
 [align=1 italico] Xeque-mate
-[align=1 sublinhado] Lichess: https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17 | Chess.com: https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017
+[align=1 links=2] Lichess   ·   Chess.com
 [] 1-0
 [align=1 italico] Gerado em <data>

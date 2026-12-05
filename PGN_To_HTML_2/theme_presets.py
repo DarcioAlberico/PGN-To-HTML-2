@@ -3,7 +3,7 @@
 
 Antes eram 20 entradas numa lista so (10 temas, mais 5 "comentarios limpos" e
 5 "sem fundo"). Aqui sao dois eixos independentes: 10 temas e 3 estilos de
-comentario, 30 combinacoes. A chave de texto continua a mesma das 20 antigas
+comentario. Desde 2026-12-04, 17 temas: 51 combinacoes. A chave de texto continua a mesma das 20 antigas
 (preferencias salvas e linha de comando seguem valendo).
 
 Puro, sem Qt e sem leitura de arquivo: html_export carrega os CSS.
@@ -21,6 +21,12 @@ THEMES = (
     ("magazine", "Revista enxadrista"),
     ("green-board", "Tabuleiro verde"),
     ("minimal", "Minimalista amplo"),
+    ("newspaper", "Coluna de jornal"),
+    ("notebook", "Caderno de estudo"),
+    ("vintage", "Sépia antigo"),
+    ("technical", "Relatório técnico"),
+    ("large-print", "Letra grande"),
+    ("compact", "Compacto"),
     ("night", "Noturno"),
 )
 

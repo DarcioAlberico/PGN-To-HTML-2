@@ -1,0 +1,44 @@
+/* Compacto: letra menor, margens e espacos curtos, diagramas menores. Mais partidas por pagina
+   na impressao. */
+:root {
+    --book-font-body: Cambria, Georgia, serif;
+    --book-measure: 960px;
+    --book-space: 30px;
+    --book-gutter: 20px;
+    --book-size: 93.75%;
+    --book-leading: 1.45;
+    --book-comment-pad: 6px 10px;
+    --book-comment-space: 10px;
+    --book-comment-indent: 12px;
+    --book-comment-border-width: 3px;
+    --book-variant-pad: 6px 10px;
+    --book-variant-space: 8px;
+    --book-variant-indent: 20px;
+    --book-variant-border-width: 3px;
+}
+
+.headers {
+    margin: 30px 0 14px;
+    font-size: 1.1em;
+}
+
+p.mainline {
+    margin: 8px 0;
+}
+
+.diagram {
+    margin: 12px 0 18px;
+}
+
+.diagram img {
+    width: 280px;
+}
+
+hr {
+    margin: 40px 0;
+}
+
+.exercise {
+    margin: 20px 0;
+    padding: 10px 14px;
+}

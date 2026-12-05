@@ -99,8 +99,19 @@ class FocoELinksTests(unittest.TestCase):
     def test_links_de_analise(self):
         links = app._generate_analysis_links(START_FEN)
         self.assertEqual(links.count('rel="noopener noreferrer"'), 2)
-        self.assertIn('Lichess<span class="sr-only">', links)
-        self.assertIn("abre em nova aba", links)
+        # So o nome do site no botao; a explicacao no nome acessivel e na dica, sem depender do CSS
+        # (com <span class="sr-only">, um leitor de e-book sem a regra mostrava o texto inteiro).
+        import re
+
+        self.assertEqual(re.findall(r">([^<]+)</a>", links), ["Lichess", "Chess.com"])
+        self.assertNotIn("sr-only", links)
+        self.assertIn('aria-label="Lichess: analisar esta posição (abre em nova aba)"', links)
+        self.assertIn('title="Chess.com: analisar esta posição (abre em nova aba)"', links)
+
+    def test_botoes_lado_a_lado_mesmo_com_css_antigo(self):
+        css = html_export.ensure_layout_css("/* pgn-to-html: robustez de layout v6 */" + chr(10) + "body { color: red; }" + chr(10))
+        self.assertIn(".analysis-links { display: flex; flex-wrap: wrap; justify-content: center;", css)
+        self.assertIn(".analysis-links a { margin: 0; white-space: nowrap; }", css)
 
 
 class TextoAlternativoTests(unittest.TestCase):

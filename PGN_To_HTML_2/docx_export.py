@@ -64,6 +64,7 @@ try:
     from docx import Document
     from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.opc.constants import RELATIONSHIP_TYPE
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.enum.section import WD_SECTION
@@ -257,11 +258,12 @@ class DocxWriter:
             self._set_run_font(paragraph.add_run(diagram_text), "Courier New", 11)
 
     def _write_analysislinks(self, links):
+        # Como os botoes do HTML: so o nome do site, com o link por tras (antes, a URL inteira).
         paragraph = self._paragraph("links")
         lichess_url, chesscom_url = analysis_urls(links.fen)
-        paragraph.add_run(f"Lichess: {lichess_url}").underline = True
-        paragraph.add_run(" | ")
-        paragraph.add_run(f"Chess.com: {chesscom_url}").underline = True
+        _add_hyperlink(paragraph, lichess_url, "Lichess")
+        paragraph.add_run("   ·   ")
+        _add_hyperlink(paragraph, chesscom_url, "Chess.com")
 
     def _write_notice(self, notice):
         self._text("notice", notice.text)
@@ -303,6 +305,25 @@ class DocxWriter:
         paragraph = self._paragraph("body")
         paragraph.add_run("Solução: ")
         self._add_san(paragraph, exercise.solution)
+
+
+def _add_hyperlink(paragraph, url, text):
+    """Link clicavel no Word (w:hyperlink com relacao externa), azul e sublinhado."""
+    rel_id = paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), rel_id)
+    run = OxmlElement("w:r")
+    props = OxmlElement("w:rPr")
+    for tag, value in (("w:color", "0563C1"), ("w:u", "single")):
+        element = OxmlElement(tag)
+        element.set(qn("w:val"), value)
+        props.append(element)
+    run.append(props)
+    label = OxmlElement("w:t")
+    label.text = text
+    run.append(label)
+    link.append(run)
+    paragraph._p.append(link)
 
 
 def _set_paragraph_mark_font(paragraph, font_name, size_pt):

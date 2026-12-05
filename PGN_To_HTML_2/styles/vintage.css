@@ -1,0 +1,49 @@
+/* Sepia antigo: papel envelhecido, Garamond, cabecalho centralizado com fio duplo curto e
+   diagramas em tom sepia. */
+:root {
+    --book-bg: #f3e9d2;
+    --book-ink: #35260f;
+    --book-muted: #5a4429;
+    --book-caption: #5a4429;
+    --book-rule: #7a5230;
+    --book-toc-rule: #7a5230;
+    --book-accent: #7a5230;
+    --book-font-body: Garamond, "EB Garamond", "Book Antiqua", "Palatino Linotype", serif;
+    --book-size: 112.5%;
+    --book-leading: 1.7;
+    --book-measure: 700px;
+    --book-comment-bg: #ecdfc2;
+    --book-comment-border: #a07a4e;
+    --book-comment-style: italic;
+    --book-variant-bg: #efe4cb;
+    --book-variant-border: #b8976a;
+    --book-exercise-bg: #efe2c4;
+    --book-exercise-border: #a07a4e;
+    --book-diagram-border: #5a4429;
+}
+
+.headers {
+    text-align: center;
+    border-bottom: none;
+}
+
+.headers::after {
+    content: "";
+    display: block;
+    width: 140px;
+    height: 3px;
+    margin: 14px auto 0;
+    border-top: 1px solid #7a5230;
+    border-bottom: 1px solid #7a5230;
+}
+
+.diagram img {
+    filter: sepia(0.35);
+    box-shadow: 2px 2px 8px rgba(53, 38, 15, 0.3);
+}
+
+hr {
+    width: 40%;
+    border-top: 1px solid #a07a4e;
+    margin: 80px auto;
+}

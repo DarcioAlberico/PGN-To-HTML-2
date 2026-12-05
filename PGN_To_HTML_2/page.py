@@ -129,8 +129,17 @@ def analysis_urls(fen):
     )
 
 
-# Texto so para leitor de tela: o nome visivel continua no nome do link (WCAG 2.5.3).
-_NEW_TAB = '<span class="sr-only"> (analisar esta posição, abre em nova aba)</span>'
+# No botao, so o nome do site. A explicacao vai em aria-label (leitor de tela) e title (dica do
+# mouse), que nao dependem do CSS: com um <span class="sr-only">, o leitor de e-book ou o CSS
+# editado que nao tinha a regra mostrava o texto inteiro, e os botoes cresciam e empilhavam.
+# O nome acessivel comeca pelo texto visivel (WCAG 2.5.3).
+_ANALYSE = "analisar esta posição (abre em nova aba)"
+
+
+def _analysis_link(url, site, css_class):
+    label = f"{site}: {_ANALYSE}"
+    return (f'<a href="{url}" target="_blank" rel="noopener noreferrer" class="{css_class}" '
+            f'aria-label="{label}" title="{label}">{site}</a>')
 
 
 def _generate_analysis_links(fen):
@@ -138,12 +147,10 @@ def _generate_analysis_links(fen):
     if not fen:
         return ""
     lichess_url, chesscom_url = analysis_urls(fen)
-    return f'''
-    <div class="analysis-links">
-        <a href="{lichess_url}" target="_blank" rel="noopener noreferrer" class="lichess-btn">Lichess{_NEW_TAB}</a>
-        <a href="{chesscom_url}" target="_blank" rel="noopener noreferrer" class="chesscom-btn">Chess.com{_NEW_TAB}</a>
-    </div>
-    '''
+    return ("\n    <div class=\"analysis-links\">\n"
+            f"        {_analysis_link(lichess_url, 'Lichess', 'lichess-btn')}\n"
+            f"        {_analysis_link(chesscom_url, 'Chess.com', 'chesscom-btn')}\n"
+            "    </div>\n    ")
 
 
 def badge_label(analysis):

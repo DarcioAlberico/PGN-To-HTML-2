@@ -260,15 +260,19 @@ class ContrastTests(unittest.TestCase):
         import subprocess
         import sys
 
-        import html_export
-
         with tempfile.TemporaryDirectory() as directory:
             text = "".join(
                 open(os.path.join(TESTS_DIR, "corpus", name + ".pgn"), encoding="utf-8").read() + "\n\n"
                 for name in ("11_exercicio", "19_opera_comentada", "12_invalida_e_valida", "03_variantes_aninhadas")
             )
             result = app.convert_pgn(text, output_dir=directory, exercise_mode="both")
-            for _label, preset in html_export.get_css_preset_options():
+            import theme_presets
+
+            # Todas as combinacoes tema x comentarios (eram as 20 antigas: o Noturno e os temas de
+            # 2026-12-04 ficavam de fora).
+            presets = [theme_presets.join_preset(theme, comments) for theme, _ in theme_presets.THEMES
+                       for comments, _ in theme_presets.COMMENT_STYLES]
+            for preset in presets:
                 with open(os.path.join(directory, preset + ".html"), "w", encoding="utf-8") as out:
                     out.write(app.gerar_html_final(result.blocks, css_preset=preset, summaries=result.summaries))
             probe = subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "contraste",

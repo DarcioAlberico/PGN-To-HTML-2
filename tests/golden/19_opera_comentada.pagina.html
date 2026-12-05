@@ -315,7 +315,7 @@ footer p {
     line-height: 1;
 }
 
-/* pgn-to-html: robustez de layout v6 */
+/* pgn-to-html: robustez de layout v7 */
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -328,6 +328,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--book-accent, c
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
+.analysis-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 16px; text-align: center; }
+.analysis-links a { margin: 0; white-space: nowrap; }
 @media print { .analysis-links, .diagram-text { display: none; } }
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
 @media (max-width: 600px) {
@@ -344,8 +346,8 @@ img, svg { max-width: 100%; height: auto; }
 <figure class="diagram"><img src="Diagrams/diagram_59eebb528e60.svg" alt="Diagrama após 17. Rd8#. Xeque-mate." data-fen="1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17"><figcaption class="diagram-caption">Xeque-mate</figcaption></figure><details class="diagram-text"><summary>Posição em texto</summary><p>Brancas: rei c1; torre d8; bispo g5; peões a2, b2, c2, e4, f2, g2 e h2. Pretas: rei e8; dama e6; torre h8; bispo f8; cavalo b8; peões a7, e5, f7, g7 e h7.</p></details>
 
     <div class="analysis-links">
-        <a href="https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17" target="_blank" rel="noopener noreferrer" class="lichess-btn">Lichess<span class="sr-only"> (analisar esta posição, abre em nova aba)</span></a>
-        <a href="https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017" target="_blank" rel="noopener noreferrer" class="chesscom-btn">Chess.com<span class="sr-only"> (analisar esta posição, abre em nova aba)</span></a>
+        <a href="https://lichess.org/analysis/standard/1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5_b_k_-_1_17" target="_blank" rel="noopener noreferrer" class="lichess-btn" aria-label="Lichess: analisar esta posição (abre em nova aba)" title="Lichess: analisar esta posição (abre em nova aba)">Lichess</a>
+        <a href="https://www.chess.com/analysis?fen=1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5%20b%20k%20-%201%2017" target="_blank" rel="noopener noreferrer" class="chesscom-btn" aria-label="Chess.com: analisar esta posição (abre em nova aba)" title="Chess.com: analisar esta posição (abre em nova aba)">Chess.com</a>
     </div>
     
 <p class="mainline" style="font-weight:bold; text-align:right">1-0</p>
