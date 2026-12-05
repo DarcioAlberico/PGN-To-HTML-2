@@ -406,6 +406,36 @@ class EstruturaTests(unittest.TestCase):
         for editor in (self.app.txt_pgn, self.app.txt_html, self.app.txt_css):
             self.assertTrue(QFontInfo(editor.font()).fixedPitch(), editor.accessibleName())
 
+    def test_exportar_sugere_o_nome_do_pgn_aberto(self):
+        pgn = os.path.join(self.folder.name, "Torneio de Linares 1993.pgn")
+        with open(pgn, "w", encoding="utf-8") as out:
+            out.write(GAME)
+        self.app.open_pgn_path(pgn)
+        self.app.iniciar_processamento()
+        self.finish()
+        exports = {"html": self.app.salvar_html, "epub": self.app.salvar_epub,
+                   "docx": self.app.salvar_docx, "pdf": self.app.salvar_pdf}
+        for extension, export in exports.items():
+            with self.subTest(extension), \
+                    mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=("", "")) as dialog:
+                export()
+                suggested = dialog.call_args.args[2]
+                self.assertEqual(os.path.basename(suggested), f"Torneio de Linares 1993.{extension}")
+                self.assertEqual(os.path.normcase(os.path.dirname(suggested)), os.path.normcase(self.folder.name))
+        # Sem arquivo (o exemplo, ou PGN colado): "livro".
+        self.app.open_example()
+        with mock.patch.object(pgn_qt_window.QFileDialog, "getSaveFileName", return_value=("", "")) as dialog:
+            self.app.salvar_pdf()
+        self.assertEqual(os.path.basename(dialog.call_args.args[2]), "livro.pdf")
+
+    def test_nome_sugerido_ao_exportar(self):
+        from ui.settings import export_file_name
+
+        self.assertEqual(export_file_name(r"C:\x\partidas.pgn", "pdf"), "partidas.pdf")
+        self.assertEqual(export_file_name(r"C:\x\a.b.c.txt", "epub"), "a.b.c.epub")
+        self.assertEqual(export_file_name(None, "docx"), "livro.docx")
+        self.assertEqual(export_file_name(r"C:\x\.pgn", "html"), "livro.html")
+
     def test_exportar_html_mostra_no_status_com_abrir_pasta(self):
         self.app.txt_pgn.setPlainText(GAME)
         self.app.iniciar_processamento()

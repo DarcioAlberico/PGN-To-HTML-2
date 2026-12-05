@@ -29,6 +29,13 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
 from .widgets import DEFAULT_BOOK_TITLE
 
 
+def export_file_name(pgn_path, extension):
+    """Nome sugerido ao exportar: o do arquivo PGN (partidas.pgn -> partidas.pdf). Sem arquivo
+    (PGN colado ou o exemplo), "livro"."""
+    stem = os.path.basename(pgn_path or "").rsplit(".", 1)[0]  # ".pgn" sozinho fica sem nome
+    return f"{stem or 'livro'}.{extension}"
+
+
 class SettingsMixin:
     def get_selected_diagram_style(self):
         return self.diagram_style_combo.currentData()
@@ -346,6 +353,10 @@ class SettingsMixin:
         if not extension:
             return self.last_dir
         return os.path.join(self.last_dir, extension)
+
+    def export_file_path(self, extension):
+        """Sugestao do dialogo de exportar: o nome do PGN aberto com a extensao do formato."""
+        return os.path.join(self.last_dir, export_file_name(self.current_pgn_path, extension))
 
     def choose_engine_path(self):
         current = self.engine_path_edit.text().strip()
