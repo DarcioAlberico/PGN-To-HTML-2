@@ -16,12 +16,24 @@
 #ifndef OutputDir
   #define OutputDir "..\dist\instalador"
 #endif
-#define AppName "PGN → Livro de Xadrez"
+; Os testes de instalacao (tests/test_instalador_real.py) trocam identificador, nome, ProgID
+; e compressao, para nao mexer no programa que o usuario ja tenha instalado.
+#ifndef AppIdGuid
+  #define AppIdGuid "FEC907B7-AD74-4294-A27C-77783601759C"
+#endif
+#ifndef AppName
+  #define AppName "PGN → Livro de Xadrez"
+#endif
+#ifndef ProgId
+  #define ProgId "PGNToHTML.pgn"
+#endif
+#ifndef Compression
+  #define Compression "lzma2/max"
+#endif
 #define AppExe "PGN-To-HTML.exe"
-#define ProgId "PGNToHTML.pgn"
 
 [Setup]
-AppId={{FEC907B7-AD74-4294-A27C-77783601759C}
+AppId={{{#AppIdGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -34,7 +46,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename=PGN-To-HTML-{#AppVersion}-instalador
-Compression=lzma2/max
+Compression={#Compression}
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#SourceDir}\_internal\LICENSE

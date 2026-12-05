@@ -2,6 +2,8 @@
 
 ## Atual
 
+- Instalador testado de verdade em "Abrir com" (o comando registrado abre o PGN na janela; o programa padrão do `.pgn` fica) e em atualização por cima da versão anterior (mesma pasta, mesmas escolhas, arquivo só da versão antiga apagado, um desinstalador só). Os testes usam outro identificador, nome e ProgID, para não mexer no programa instalado.
+- Erro do PDF com acento trocado ("nÃ£o") quando o Windows e o Python usavam codificações diferentes: o processo da impressão escreve o erro em UTF-8 e a janela lê em UTF-8.
 - Seis temas novos do livro, com formatação própria (não só cores): Coluna de jornal, Caderno de estudo, Sépia antigo, Relatório técnico, Letra grande e Compacto (17 temas, 51 combinações). O teste de contraste no Chromium passou a cobrir todas as combinações (antes, só as 20 antigas).
 - Botões de análise só com "Lichess" e "Chess.com", lado a lado e centralizados; a explicação foi para o nome acessível e a dica. No DOCX, dois links com esses nomes no lugar das URLs inteiras.
 - Capas: 8 estilos novos (relógio de partida, brancas e pretas, rei tombado, passeio do cavalo, mosaico de peças, promoção do peão, raios art déco, tabuleiro em perspectiva): de 2.170 para 2.730 modelos.

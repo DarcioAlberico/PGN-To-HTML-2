@@ -52,8 +52,11 @@ def installer_path(version, output_dir=OUTPUT_DIR):
     return os.path.join(output_dir, f"PGN-To-HTML-{version}-instalador.exe")
 
 
-def iscc_command(iscc, version, app_dir=APP_DIR, output_dir=OUTPUT_DIR, script=SCRIPT):
-    return [iscc, "/Q", f"/DAppVersion={version}", f"/DSourceDir={app_dir}", f"/DOutputDir={output_dir}", script]
+def iscc_command(iscc, version, app_dir=APP_DIR, output_dir=OUTPUT_DIR, script=SCRIPT, defines=None):
+    """Linha do ISCC. `defines` troca outros #define do .iss (os testes de instalacao usam
+    outro AppIdGuid, AppName e ProgId)."""
+    extra = [f"/D{name}={value}" for name, value in (defines or {}).items()]
+    return [iscc, "/Q", f"/DAppVersion={version}", f"/DSourceDir={app_dir}", f"/DOutputDir={output_dir}", *extra, script]
 
 
 def build(skip_exe=False, iscc=None, run=subprocess.run, build_exe=None):

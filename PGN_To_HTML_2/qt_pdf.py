@@ -47,6 +47,8 @@ def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",  # o filho escreve o erro em UTF-8 (_print_child), qualquer que seja o Windows
+        errors="replace",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # chamado da janela: sem console piscando
     )
     deadline = time.monotonic() + TIMEOUT_S
@@ -86,7 +88,16 @@ def _print_child(args):
     try:
         print_html_to_pdf(*args)
     except RuntimeError as exc:
-        sys.stderr.write(str(exc))
+        # Em UTF-8, nao na codificacao do console: o pai le assim (render_pdf_with_qt). Sem isso,
+        # num Windows em cp1252 com Python em UTF-8 (ou o contrario) o acento chega trocado.
+        message = str(exc).encode("utf-8")
+        stream = getattr(sys.stderr, "buffer", None)
+        if stream is not None:
+            sys.stderr.flush()
+            stream.write(message)
+            stream.flush()
+        elif sys.stderr is not None:
+            sys.stderr.write(str(exc))
         return 1
     return 0
 

@@ -350,7 +350,14 @@ class FrozenPrintingTests(unittest.TestCase):
         with mock.patch.object(qt_pdf, "print_html_to_pdf", side_effect=RuntimeError("sem pagina")), \
                 mock.patch("sys.stderr") as stderr:
             self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 1)
-        stderr.write.assert_any_call("sem pagina")
+        stderr.buffer.write.assert_any_call("sem pagina".encode("utf-8"))  # em UTF-8, como o pai le
+        import io
+
+        text_only = io.StringIO()  # stderr sem buffer de bytes: escreve o texto mesmo
+        with mock.patch.object(qt_pdf, "print_html_to_pdf", side_effect=RuntimeError("sem pagina")), \
+                mock.patch("sys.stderr", text_only):
+            self.assertEqual(qt_pdf.dispatch(["exe", "--imprimir-pdf", "a.html", "a.pdf"], program), 1)
+        self.assertEqual(text_only.getvalue(), "sem pagina")
 
     def test_child_never_opens_a_console_window(self):
         import subprocess

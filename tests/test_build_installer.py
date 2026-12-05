@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """tools/build_installer.py e packaging/pgn_to_html.iss: o instalador Windows (Inno Setup 6).
 
-O teste que compila e instala de verdade fica em test_f8_distribuicao (PGN_TESTES_INSTALADOR)."""
+Os testes que instalam de verdade ficam em test_f8_distribuicao e test_instalador_real (PGN_INSTALADOR)."""
 import os
 import re
 import subprocess
@@ -47,6 +47,9 @@ class BuildTests(unittest.TestCase):
         command = build_installer.iscc_command("ISCC.exe", "2.0.0", app_dir="A", output_dir="O", script="s.iss")
         self.assertEqual(command, ["ISCC.exe", "/Q", "/DAppVersion=2.0.0", "/DSourceDir=A", "/DOutputDir=O", "s.iss"])
         self.assertTrue(build_installer.installer_path("2.0.0", "O").endswith("PGN-To-HTML-2.0.0-instalador.exe"))
+        command = build_installer.iscc_command("ISCC.exe", "1.0", app_dir="A", output_dir="O", script="s.iss",
+                                               defines={"ProgId": "X.teste", "Compression": "none"})
+        self.assertEqual(command[-3:], ["/DProgId=X.teste", "/DCompression=none", "s.iss"])
 
     def test_versao_vem_do_pyproject(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -103,7 +106,9 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("{autopf}", self.text)
 
     def test_identidade_fixa_para_atualizar(self):
-        self.assertIn("AppId={{FEC907B7-AD74-4294-A27C-77783601759C}", self.text)
+        # O GUID padrao e o do programa; so os testes de instalacao trocam (outro AppIdGuid).
+        self.assertIn('#define AppIdGuid "FEC907B7-AD74-4294-A27C-77783601759C"', self.text)
+        self.assertIn("AppId={{{#AppIdGuid}}", self.text)
         self.assertIn('Type: filesandordirs; Name: "{app}\\_internal"', self.text)  # versao anterior sai
 
     def test_abrir_com_sem_virar_padrao(self):

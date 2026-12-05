@@ -383,6 +383,18 @@ class PrintedBookTests(unittest.TestCase):
                                           os.path.join(directory, "livro.pdf"))
             self.assertEqual(os.listdir(directory), [])
 
+    def test_missing_page_message_keeps_accents_whatever_the_console_encoding(self):
+        # O filho le PYTHONIOENCODING (o Python em UTF-8 ou em cp1252, conforme o Windows):
+        # o erro tem que chegar com acento certo nos dois casos.
+        import qt_pdf
+
+        for encoding in ("utf-8", "cp1252"):
+            with self.subTest(encoding=encoding), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.dict(os.environ, {"PYTHONIOENCODING": encoding}):
+                with self.assertRaisesRegex(RuntimeError, "não conseguiu abrir a página"):
+                    qt_pdf.render_pdf_with_qt(os.path.join(directory, "nao_existe.html"),
+                                              os.path.join(directory, "livro.pdf"))
+
 
 if __name__ == "__main__":
     unittest.main()
