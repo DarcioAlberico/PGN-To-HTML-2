@@ -154,7 +154,7 @@ class FilesMixin:
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
             "Salvar HTML",
-            self.initial_file_path("livro.html"),
+            self.export_file_path("html"),
             "HTML (*.html)",
         )
         if not arq:
@@ -181,7 +181,7 @@ class FilesMixin:
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
             "Salvar EPUB",
-            self.initial_file_path("livro.epub"),
+            self.export_file_path("epub"),
             "EPUB (*.epub)",
         )
         if not arq:
@@ -239,7 +239,7 @@ class FilesMixin:
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
             "Salvar DOCX",
-            self.initial_file_path("livro.docx"),
+            self.export_file_path("docx"),
             "DOCX (*.docx)",
         )
         if not arq:
@@ -260,7 +260,7 @@ class FilesMixin:
         arq, _ = QFileDialog.getSaveFileName(
             self.window,
             "Salvar PDF",
-            self.initial_file_path("livro.pdf"),
+            self.export_file_path("pdf"),
             "PDF (*.pdf)",
         )
         if not arq:
