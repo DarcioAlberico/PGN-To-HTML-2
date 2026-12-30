@@ -429,7 +429,8 @@ def generate_complete_diagram(
     return svg_path, png_path
 
 
-def clear_diagram_cache(output_dir="Diagrams"):
+def clear_diagram_cache(output_dir="Diagrams", keep=()):
+    """Apaga os diagramas da pasta, menos os nomes em `keep` (os do livro aberto)."""
     if not os.path.isdir(output_dir):
         return 0
 
@@ -438,7 +439,7 @@ def clear_diagram_cache(output_dir="Diagrams"):
         if not entry.is_file():
             continue
         name = entry.name.lower()
-        if not re.fullmatch(r"diagram_[0-9a-f]{12}\.(svg|png)", name):
+        if entry.name in keep or not re.fullmatch(r"diagram_[0-9a-f]{12}\.(svg|png)", name):
             continue
         os.remove(entry.path)
         removed += 1

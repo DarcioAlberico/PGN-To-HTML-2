@@ -47,12 +47,12 @@ def analyze_game(
     total = len(moves)
 
     try:
-        for ply, move in enumerate(moves, start=1):
+        for number, move in enumerate(moves, start=1):
             _stop_if_cancelled(cancel_callback)
             san = board.san(move)
             board.push(move)
             if progress_callback:
-                progress_callback(f"Analisando partida {game_index}, lance {ply}/{total}...")
+                progress_callback(f"Analisando partida {game_index}, lance {number}/{total}...")
 
             info = engine.analyse(board, chess.engine.Limit(depth=depth))
             _stop_if_cancelled(cancel_callback)
@@ -60,7 +60,7 @@ def analyze_game(
             analyses.append(
                 MoveAnalysis(
                     game_index=game_index,
-                    ply=ply,
+                    ply=board.ply(),  # o mesmo de MoveItem.ply: conta da FEN inicial, nao de 1
                     san=san,
                     fen=board.fen(),
                     score_cp=score_cp,

@@ -63,6 +63,13 @@ class ParsedGame:
     headers: GameHeaders
     intro_comment: str = ""
     moves: Line = ()
+    # Marcadores no comentário antes do primeiro lance: valem para a posição inicial.
+    initial_fen: str = ""
+    wants_initial_diagram: bool = False
+    initial_diagram_flipped: bool = False
+    initial_exercise_question: Optional[str] = None
+    # Marcadores onde o livro não desenha posição (dentro de variante): o usuário é avisado.
+    ignored_markers: int = 0
 
 
 @dataclass(frozen=True)

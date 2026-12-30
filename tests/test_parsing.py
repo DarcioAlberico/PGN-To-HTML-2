@@ -79,7 +79,7 @@ class ParserMatchesPythonChessTests(unittest.TestCase):
                 reference = read_reference(text)
                 book = pgn_parsing.parse_book(text)
                 self.assertEqual([e.index for e in book.entries], list(range(1, len(reference) + 1)))
-                for entry, game in zip(book.entries, reference):
+                for entry, game in zip(book.entries, reference, strict=False):
                     self.assertEqual(isinstance(entry.game, InvalidGame), bool(game.errors))
                     self.assertEqual(entry.game.headers.tags, tuple(game.headers.items()))
                     if isinstance(entry.game, ParsedGame):

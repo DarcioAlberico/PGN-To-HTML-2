@@ -16,8 +16,10 @@ import chess
 import chess.pgn
 
 try:
+    from . import plain_text
     from .domain import Book, BookEntry, GameHeaders, InvalidGame, MoveItem, ParsedGame
 except ImportError:
+    import plain_text
     from domain import Book, BookEntry, GameHeaders, InvalidGame, MoveItem, ParsedGame
 
 
@@ -60,7 +62,7 @@ def strip_diagram_marker(comment):
 
 
 def parse_exercise_marker(comment):
-    match = EXERCISE_COMMENT_PATTERN.search(comment or "")
+    match = EXERCISE_COMMENT_PATTERN.search(strip_engine_commands(comment))
     if not match:
         return None
     question = (
@@ -100,6 +102,15 @@ DEFAULT_HEADERS = {
     "Black": "?",
     "Result": "*",
 }
+
+
+def is_empty_game(headers, has_content):
+    """Entrada que nao conta como partida: sem lances nem comentario e so com as tags padrao vazias.
+
+    Uma FEN (ou outra tag) ja e conteudo: partida so com posicao desenha o diagrama.
+    A mesma regra vale no livro, na lista de partidas e na validacao, para a numeracao ser uma so.
+    """
+    return not has_content and dict(headers.items()) == DEFAULT_HEADERS
 
 
 class _Node:
@@ -168,11 +179,12 @@ class _BookVisitor(chess.pgn.BaseVisitor):
         self.stack[-1].nags.add(nag)
 
     def begin_variation(self):
-        self.stack.append(self.stack[-1].parent)
+        self.stack.append(self.stack[-1].parent or self.root)
         self.in_variation = False
 
     def end_variation(self):
-        self.stack.pop()
+        if len(self.stack) > 1:  # depois de um lance ilegal, o leitor fecha variante que nao abriu
+            self.stack.pop()
 
     def visit_result(self, result):
         if self.headers.get("Result", "*") == "*":
@@ -206,12 +218,15 @@ class _BookVisitor(chess.pgn.BaseVisitor):
         self.errors.append(error)
 
     def result(self):
+        if self.pending_starting_comment:
+            # Comentario guardado para um proximo lance que nao veio: e do ultimo lance.
+            last = _mainline_nodes(self.root)[-1]
+            last.comment = _join(last.comment, self.pending_starting_comment)
+            self.pending_starting_comment = ""
         return self
 
-    def is_empty_default_game(self):
-        if self.root.comment or self.root.children:
-            return False
-        return all(self.headers.get(key) == value for key, value in DEFAULT_HEADERS.items())
+    def is_empty(self):
+        return is_empty_game(self.headers, bool(self.root.comment or self.root.children))
 
 
 # ---------------------------------------------------------------- congelamento
@@ -259,9 +274,19 @@ def _mainline_nodes(root):
     return nodes
 
 
-def _needs_position(node):
-    comment = node.comment
-    return bool(comment) and (comment_requests_diagram(comment) or parse_exercise_marker(comment) is not None)
+def _has_marker(comment):
+    return bool(comment) and (comment_requests_diagram(comment) or comment_requests_exercise(comment))
+
+
+def _ignored_markers(root):
+    """Pedidos de diagrama ou exercicio fora da linha principal, ou antes de um lance."""
+    placed = {id(root), *(id(node) for node in _mainline_nodes(root))}
+    count, pending = 0, [root]
+    while pending:
+        node = pending.pop()
+        pending.extend(node.children)
+        count += _has_marker(node.starting_comment) + (id(node) not in placed and _has_marker(node.comment))
+    return count
 
 
 def _mainline_fens(visitor):
@@ -271,7 +296,7 @@ def _mainline_fens(visitor):
     Partida com FEN inválida já virou InvalidGame, então initial_board existe.
     """
     nodes = _mainline_nodes(visitor.root)
-    needs = {id(node) for node in nodes if _needs_position(node)}
+    needs = {id(node) for node in nodes if _has_marker(node.comment)}
     if not needs:
         return {}
     board = visitor.initial_board.copy()
@@ -285,17 +310,72 @@ def _mainline_fens(visitor):
 
 def _freeze_game(visitor, source):
     headers = GameHeaders(tuple(visitor.headers.items()))
-    if visitor.errors:
-        return InvalidGame(headers=headers, source=source, errors=tuple(str(e) for e in visitor.errors))
+    errors = [str(error) for error in visitor.errors] + misread_errors(source)
+    if errors:
+        return InvalidGame(headers=headers, source=source, errors=tuple(errors))
     first = visitor.root.children[0] if visitor.root.children else None
+    intro = visitor.root.comment
     return ParsedGame(
         headers=headers,
-        intro_comment=clean_control_markers(visitor.root.comment),
+        intro_comment=clean_control_markers(intro),
         moves=_freeze_line(first, _mainline_fens(visitor)) if first else (),
+        initial_fen=visitor.initial_board.fen() if _has_marker(intro) else "",
+        wants_initial_diagram=comment_requests_diagram(intro),
+        initial_diagram_flipped=comment_requests_flip(intro),
+        initial_exercise_question=parse_exercise_marker(intro),
+        ignored_markers=_ignored_markers(visitor.root),
     )
 
 
+# ---------------------------------------------------------------- leitura enganada
+
+# O python-chess pula em silencio o que nao reconhece. "2. Cf3" (cavalo em portugues) vira
+# "2. f3", outra partida; uma chave sem fechar engole as partidas seguintes. Nos dois casos o
+# livro mostra o texto original com o erro, em vez de lances que ninguem jogou.
+_TAG = r'^[ \t]*\[[A-Za-z0-9][\w+#=:-]*\s+".*$'
+_HEADERS = re.compile(rf"(?:{_TAG}\s*)+", re.MULTILINE)
+_NOT_MOVES = re.compile(rf"{_TAG}|^[ \t]*%.*$|\{{[^}}]*(?:\}}|\Z)|;.*$", re.MULTILINE)
+_RESULT = re.compile(r"(?<!\S)(?:1-0|0-1|1/2-1/2|\*)(?!\S)")
+_FOREIGN_PIECE = re.compile(r"(?<![^\s.()])[ACDEFGHIJLMSTUVWXYZ][a-h]?[1-8]?[x:]?[a-h][1-8](?![0-9A-Za-z])")
+# Um cabecalho dentro do comentario: [Event] seguida de outra tag ou de linha em branco.
+_SWALLOWED_GAME = re.compile(r'\{[^}]*^[ \t]*\[Event\s+".*\n[ \t]*(?:\[|$)', re.MULTILINE)
+
+
+def misread_errors(source):
+    """Trechos que o leitor aceitaria com outro sentido, sem acusar erro."""
+    errors = []
+    movetext = _HEADERS.sub("", source, count=1)
+    if _SWALLOWED_GAME.search(movetext):
+        errors.append("chave { sem fechar: o comentário engoliu a partida seguinte")
+    foreign = _FOREIGN_PIECE.search(_RESULT.split(_NOT_MOVES.sub(" ", movetext), maxsplit=1)[0])
+    if foreign:
+        errors.append(f"letra de peça que não é do PGN em {foreign.group(0)} (use K, Q, R, B e N)")
+    return errors
+
+
 # ---------------------------------------------------------------- livro
+
+def clean_pgn_text(pgn_text):
+    """Texto do PGN sem BOM nem caracteres de controle, que nao existem em HTML, EPUB e DOCX."""
+    return plain_text.clean(pgn_text).lstrip("\ufeff")
+
+
+class LineCounter:
+    """Linha (a partir de 1) de posicoes crescentes do texto, sem recontar desde o inicio."""
+
+    def __init__(self, text):
+        self.text, self.position, self.line = text, 0, 1
+
+    def line_at(self, position):
+        self.line += self.text.count("\n", self.position, position)
+        self.position = position
+        return self.line
+
+
+def first_text_position(text, start, end):
+    raw = text[start:end]
+    return start + len(raw) - len(raw.lstrip())
+
 
 _HAS_WORD = re.compile(r"[^\W\d_]")
 
@@ -307,8 +387,9 @@ def parse_book(pgn_text):
     sem lances nem comentário) não contam. Se uma delas tiver texto, é texto
     fora de partida e vai para stray_texts, para o usuário ser avisado.
     """
-    text = (pgn_text or "").lstrip("﻿")
+    text = clean_pgn_text(pgn_text)
     handle = io.StringIO(text)
+    lines = LineCounter(text)
     entries = []
     stray_texts = []
     while True:
@@ -318,10 +399,10 @@ def parse_book(pgn_text):
             break
         raw = text[start:handle.tell()]
         source = raw.strip()
-        if visitor.is_empty_default_game():
+        if visitor.is_empty():
             if _HAS_WORD.search(source):
                 stray_texts.append(source)
             continue
-        line = text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1
+        line = lines.line_at(first_text_position(text, start, handle.tell()))
         entries.append(BookEntry(index=len(entries) + 1, game=_freeze_game(visitor, source), source=source, line=line))
     return Book(entries=tuple(entries), stray_texts=tuple(stray_texts))

@@ -3,9 +3,12 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 try:
-    from . import chess_diagrams
+    from . import chess_diagrams, plain_text
+    from .page import section_html
 except ImportError:
     import chess_diagrams
+    import plain_text
+    from page import section_html
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,13 @@ class BookInfo:
     subtitle: str = ""
     publisher: str = ""
     cover: Optional[BookCover] = None  # capa do editor de capas (cover.py)
+
+    def __post_init__(self):
+        """Limpa os textos aqui, uma vez: valem para todos os formatos. Titulo vazio volta ao padrao."""
+        for name in ("title", "author", "footer", "subtitle", "publisher"):
+            object.__setattr__(self, name, plain_text.clean(getattr(self, name)).strip())
+        if not self.title:
+            object.__setattr__(self, "title", BookInfo.title)
 
 
 @dataclass
@@ -119,8 +129,16 @@ class ConversionResult:
     # Elementos de página (page.py) de cada bloco, na mesma ordem de blocks.
     # O DOCX é gerado a partir deles.
     block_elements: List[list] = field(default_factory=list)
+    # Titulo de cada bloco, na mesma ordem de blocks (capitulos do EPUB).
+    block_titles: List[str] = field(default_factory=list)
     # Partidas com erro de PGN (mostradas com o texto original preservado).
     invalid_games: int = 0
+
+    def add_block(self, title, game_index, elements, html=None):
+        """Acrescenta um bloco do livro; blocks, block_elements e block_titles andam sempre juntos."""
+        self.blocks.append(html if html is not None else section_html(game_index, elements))
+        self.block_elements.append(elements)
+        self.block_titles.append(title)
 
 
 class ExportCancelled(Exception):

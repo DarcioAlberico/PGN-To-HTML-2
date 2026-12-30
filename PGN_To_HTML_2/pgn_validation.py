@@ -6,8 +6,10 @@ import chess.pgn
 
 try:
     from .models import PgnValidationIssue
+    from .pgn_parsing import LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
 except ImportError:
     from models import PgnValidationIssue
+    from pgn_parsing import LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
 
 
 IMPORTANT_HEADERS = ("White", "Black", "Result")
@@ -16,27 +18,6 @@ UNKNOWN_VALUES = {"", "?", "????.??.??", "unknown", "n/a", "na", "none", "null"}
 
 def _is_unknown(value):
     return (value or "").strip().lower() in UNKNOWN_VALUES
-
-
-def _is_empty_default_game(game):
-    if game is None:
-        return True
-    if game.comment:
-        return False
-    if list(game.mainline_moves()):
-        return False
-    return all(
-        game.headers.get(key) == value
-        for key, value in {
-            "Event": "?",
-            "Site": "?",
-            "Date": "????.??.??",
-            "Round": "?",
-            "White": "?",
-            "Black": "?",
-            "Result": "*",
-        }.items()
-    )
 
 
 def _game_context(game):
@@ -52,11 +33,6 @@ def _set_line(issues, line):
         issue.line = line
 
 
-def _is_leading_text(game, starts_with_tag):
-    """Texto antes da primeira tag: o python-chess o le como uma partida vazia, que nao conta."""
-    return not starts_with_tag and _is_empty_default_game(game)
-
-
 def _read_quietly(pgn_io):
     """Proxima partida, sem o log do python-chess (os erros vem em game.errors)."""
     pgn_logger = logging.getLogger("chess.pgn")
@@ -68,14 +44,14 @@ def _read_quietly(pgn_io):
         pgn_logger.disabled = was_disabled
 
 
-def _game_issues(game, game_index):
+def _game_issues(game, game_index, source):
     """Erros de leitura, tags importantes ausentes e partida sem lances."""
     context = _game_context(game)
 
     def issue(severity, message):
         return PgnValidationIssue(game_index=game_index, severity=severity, message=message, context=context)
 
-    issues = [issue("error", str(error)) for error in getattr(game, "errors", None) or []]
+    issues = [issue("error", str(error)) for error in [*game.errors, *misread_errors(source)]]
     issues += [issue("warning", f"Tag obrigatoria ou recomendada ausente: {name}.")
                for name in IMPORTANT_HEADERS if _is_unknown(game.headers.get(name, ""))]
     if not list(game.mainline_moves()):
@@ -84,14 +60,14 @@ def _game_issues(game, game_index):
 
 
 def validate_pgn(pgn_text):
-    text = (pgn_text or "").lstrip("\ufeff")
+    text = clean_pgn_text(pgn_text)
     if not text.strip():
         return [PgnValidationIssue(game_index=0, severity="error", message="O texto PGN esta vazio.")]
 
     issues = []
     pgn_io = io.StringIO(text)
     game_index = 0
-    starts_with_tag = text.lstrip().startswith("[")
+    lines = LineCounter(text)
     while True:
         start = pgn_io.tell()
         try:
@@ -102,12 +78,11 @@ def validate_pgn(pgn_text):
             break
         if game is None:
             break
-        if game_index == 0 and _is_leading_text(game, starts_with_tag):
+        if is_empty_game(game.headers, bool(game.comment or game.variations)):
             continue
         game_index += 1
-        raw = text[start:pgn_io.tell()]
-        game_issues = _game_issues(game, game_index)
-        _set_line(game_issues, text.count("\n", 0, start + len(raw) - len(raw.lstrip())) + 1)
+        game_issues = _game_issues(game, game_index, text[start:pgn_io.tell()])
+        _set_line(game_issues, lines.line_at(first_text_position(text, start, pgn_io.tell())))
         issues += game_issues
 
     if game_index == 0:

@@ -2,9 +2,9 @@
 [align=1] 1 partida
 []
 [align=1 negrito] Sumário
-[] 1. A & B – \"C\" | <script>alert(1)</script> • <b>X</b>
+[] 1. A & B – "C" | <script>alert(1)</script> • <b>X</b>
 []
-[align=1 negrito] (1) A & B – \"C\"
+[align=1 negrito] (1) A & B – "C"
 [align=1] <script>alert(1)</script>
 [italico] 1. e4 <img src=x onerror=alert(1)> & "aspas" 1... e5
 [] <b>X</b>

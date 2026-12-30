@@ -80,7 +80,7 @@ def _clean_header_value(value):
         return ""
     if re.fullmatch(r"[\?\.\-/:* ]+", cleaned):
         return ""
-    return cleaned
+    return re.sub(r'\\(["\\])', r"\1", cleaned)  # o PGN escreve \" dentro da tag
 
 
 _PGN_DATE = re.compile(r"(\d{4}|\?{4})\.(\d{2}|\?\?)\.(\d{2}|\?\?)")
@@ -130,10 +130,6 @@ def heading_for(idx, white, black, event, site, date, eco="", round_="", white_e
         info=" • ".join(part for part in info_parts if part),
         extra=" • ".join(part for part in extra_parts if part),
     )
-
-
-def _build_header_html(idx, white, black, event, site, date, eco=""):
-    return _heading_html(heading_for(idx, white, black, event, site, date, eco))
 
 
 def _heading_from_headers(idx, headers, default="?"):
@@ -258,9 +254,15 @@ class GameRenderer:
         self._elements.append(_heading_from_headers(idx, headers))
         fen = headers.get("FEN", "")
         if fen:  # FEN invalida ja virou InvalidGame; SetUp nao e exigido (B11)
-            self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial")
+            self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial",
+                                 flip_marker=game.initial_diagram_flipped)
         if game.intro_comment:
             self._elements.append(Comment(capitalize_paragraph(game.intro_comment)))
+        self._render_initial_markers(game, already_drawn=bool(fen))
+        if game.ignored_markers:
+            self._out.warnings.append(
+                f"Partida {idx}: diagrama ou exercício pedido dentro de variante não aparece no livro "
+                f"({game.ignored_markers}); ponha o pedido num lance da linha principal.")
 
         self._render_mainline(game.moves)
 
@@ -269,6 +271,15 @@ class GameRenderer:
             self._elements.append(Result(result))
         self._out.html = section_html(idx, self._elements)
         return self._out
+
+    def _render_initial_markers(self, game, already_drawn):
+        """Diagrama e exercicio pedidos antes do primeiro lance: valem para a posicao inicial."""
+        if game.wants_initial_diagram and not already_drawn:
+            self._append_diagram(game.initial_fen, f"diagram_partida_{self._idx}", "o diagrama inicial",
+                                 flip_marker=game.initial_diagram_flipped)
+        if game.initial_exercise_question is not None:
+            self._append_exercise(game.initial_fen, game.initial_exercise_question,
+                                  game.moves[0].san if game.moves else "")
 
     # ------------------------------------------------------------ linha principal
 

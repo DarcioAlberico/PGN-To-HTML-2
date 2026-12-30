@@ -57,7 +57,7 @@ class EngineAnalysisTests(unittest.TestCase):
         for depth, expected in ((-5, 1), (None, 12)):
             with self.subTest(depth=depth):
                 engine = FakeEngine()
-                engine_analysis.analyze_game(two_move_game(), "sf", depth=depth, engine_factory=lambda _p: engine)
+                engine_analysis.analyze_game(two_move_game(), "sf", depth=depth, engine_factory=lambda _p, engine=engine: engine)
                 self.assertEqual(engine.limits[0].depth, expected)
 
     def test_plies_are_numbered_from_one(self):
@@ -163,7 +163,7 @@ class CssTests(unittest.TestCase):
         self.assertIn(".chess-merida-diagram", result)
         self.assertIn("body { color: red; }", result)  # o CSS do usuario continua
 
-    def test_bundle_links_its_stylesheet(self):
+    def test_bundle_carries_its_own_css(self):
         from models import ConversionResult
 
         with tempfile.TemporaryDirectory() as directory:
@@ -171,8 +171,9 @@ class CssTests(unittest.TestCase):
             html_export.write_html_bundle(path, ConversionResult(blocks=["<p>x</p>"]))
             with open(path, encoding="utf-8") as file_obj:
                 document = file_obj.read()
-        self.assertIn('<link rel="stylesheet" href="style.css">', document)
-        self.assertNotIn("<style>", document)
+            self.assertNotIn("style.css", os.listdir(directory))
+        self.assertIn("<style>", document)
+        self.assertIn(".mainline", document)
 
 
 # ---------------------------------------------------------------- fontes
