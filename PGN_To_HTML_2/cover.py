@@ -28,7 +28,7 @@ try:
     from .cover_base import (  # noqa: F401  (o resto do programa le daqui: cover.PALETTES...)
         BOTTOM_LIMIT, CATEGORIES, DIAGRAM_FEN, DY, HEIGHT, INNER, MARGIN, PALETTES, TITLE_FONTS,
         TYPEPAIRS, WIDTH, Layout, Palette, TypePair, bottom_block, circle, classic_piece, contrast, diagram,
-        diagram_squares, draw_behind, legible_on, luminance, mask, mix, piece, polygon,
+        diagram_squares, draw_behind, flatten, legible_on, luminance, mask, mix, piece, polygon,
         read_position, readable_on, rotated_piece, text_below,
     )
     from .cover_styles import STYLES
@@ -39,13 +39,14 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from cover_base import (  # noqa: F401  (o resto do programa le daqui: cover.PALETTES...)
         BOTTOM_LIMIT, CATEGORIES, DIAGRAM_FEN, DY, HEIGHT, INNER, MARGIN, PALETTES, TITLE_FONTS,
         TYPEPAIRS, WIDTH, Layout, Palette, TypePair, bottom_block, circle, classic_piece, contrast, diagram,
-        diagram_squares, draw_behind, legible_on, luminance, mask, mix, piece, polygon,
+        diagram_squares, draw_behind, flatten, legible_on, luminance, mask, mix, piece, polygon,
         read_position, readable_on, rotated_piece, text_below,
     )
     from cover_styles import STYLES
     from cover_textures import TEXTURES, texture_markup
     from text_find import fold as _fold
 
+PIECE_GREY = "#ececec"
 TITLE_REQUIRED = "Informe o título do livro."
 AUTHOR_REQUIRED = "Informe o autor do livro."
 
@@ -380,8 +381,9 @@ class Canvas:
         self.defs.append(f'<linearGradient id="{gid}" {coords}>{stop_tags}</linearGradient>')
         return f"url(#{gid})"
 
-    def board(self, x, y, cols, rows, square, light=None, dark=None, opacity=1.0, start_dark=False):
-        light, dark = light or self.p.light, dark or self.p.dark
+    def board(self, x, y, cols, rows, square, light=None, dark=None, opacity=1.0, start_dark=False, under=""):
+        """under: a cor lisa por baixo, se houver (cover_base.flatten)."""
+        (light, dark), opacity = flatten([light or self.p.light, dark or self.p.dark], opacity, under)
         group = [f'<g opacity="{opacity:.2f}">' if opacity < 1 else "<g>"]
         for row in range(rows):
             for col in range(cols):
@@ -393,8 +395,15 @@ class Canvas:
         group.append("</g>")
         self.add("".join(group))
 
-    def piece(self, symbol, x, y, size, fill, detail=None, opacity=1.0):
-        self.add(piece(symbol, x, y, size, fill, detail or self.p.bg, opacity))
+    def piece(self, symbol, x, y, size, fill, detail=None, opacity=1.0, under=""):
+        # O cavalo do python-chess tem a crina num cinza proprio, que piece nao recolore.
+        (fill, detail, mane), opacity = flatten([fill, detail or self.p.bg, PIECE_GREY], opacity, under)
+        self.add(piece(symbol, x, y, size, fill, detail, opacity).replace(PIECE_GREY, mane))
+
+    @property
+    def plain_bg(self):
+        """A cor do fundo da pagina, se ele for liso; com textura, vazio."""
+        return "" if self.settings.texture else self.p.bg
 
     def image(self, x, y, w, h):
         """Imagem do usuario na caixa; sem imagem, um fundo de exemplo."""
@@ -543,7 +552,7 @@ def draw_tabuleiro_canto(c):
 def draw_faixa_central(c):
     p = c.p
     c.page(p.bg)
-    c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9)
+    c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9, under=c.plain_bg)
     c.rect(0, 540, WIDTH, 600, p.accent)
     size, lines = c.fit_title(INNER, 140, 3)
     block = size * 1.08 * len(lines)
@@ -567,7 +576,7 @@ def draw_faixa_lateral(c):
 def draw_cavalo(c):
     p = c.p
     c.page(p.bg)
-    c.piece("n", 330, 760, 1050, p.accent, p.bg, opacity=0.95)
+    c.piece("n", 330, 760, 1050, p.accent, p.bg, opacity=0.95, under=c.plain_bg)
     y = c.title(MARGIN, 150, INNER, p.fg, align="left")
     y = c.subtitle(MARGIN, y + 36, INNER - 160, p.muted, align="left")
     c.author(MARGIN, y + 70, INNER - 300, p.fg, align="left")
@@ -640,7 +649,7 @@ def draw_fileira_peoes(c):
 def draw_tabuleiro_fundo(c):
     p = c.p
     c.page(p.bg)
-    c.board(0, (HEIGHT - WIDTH) / 2, 8, 8, WIDTH / 8, light="none", dark=p.fg, opacity=0.08)
+    c.board(0, (HEIGHT - WIDTH) / 2, 8, 8, WIDTH / 8, light="none", dark=p.fg, opacity=0.08, under=c.plain_bg)
     c.rect(0, 0, WIDTH, 26, p.accent)
     c.rect(0, HEIGHT - 26, WIDTH, 26, p.accent)
     y = c.title(MARGIN, 520, INNER, p.fg)
@@ -793,7 +802,7 @@ def draw_torre_faixa(c):
     c.rect(0, 0, band, HEIGHT, p.accent)
     c.piece("r", (band - 300) / 2, HEIGHT - 470, 300, p.on_accent, p.accent)
     for index, symbol in enumerate("pnb"):
-        c.piece(symbol, (band - 120) / 2, 160 + index * 150, 120, p.on_accent, p.accent, opacity=0.55)
+        c.piece(symbol, (band - 120) / 2, 160 + index * 150, 120, p.on_accent, p.accent, opacity=0.55, under=p.accent)
     left = band + 80
     width = WIDTH - left - 80
     y = c.title(left, 200, width, p.fg, size=120, align="left")
@@ -1014,7 +1023,7 @@ def draw_passeio_cavalo(c):
     p = c.p
     c.page(p.bg)
     square, left, top = 88, (WIDTH - 8 * 88) / 2, 130
-    c.board(left, top, 8, 8, square, opacity=0.45)
+    c.board(left, top, 8, 8, square, opacity=0.45, under=c.plain_bg)
     c.frame(left, top, 8 * square, 8 * square, p.fg, 3)
     points = [(left + (col + 0.5) * square, top + (row + 0.5) * square) for col, row in KNIGHT_TOUR]
     c.add(f'<path d="M{" L".join(f"{x:.1f},{y:.1f}" for x, y in points)}" fill="none" stroke="{p.accent}" '

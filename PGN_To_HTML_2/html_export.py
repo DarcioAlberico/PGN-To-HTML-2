@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import book_index, chess_diagrams, css_vars, figurines, page_size, theme_presets
+    from . import book_index, chess_diagrams, css_vars, exercise_solutions, figurines, page_size, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
     from .safe_write import write_text
@@ -15,6 +15,7 @@ except ImportError:
     import book_index
     import chess_diagrams
     import css_vars
+    import exercise_solutions
     import figurines
     import page_size
     import theme_presets
@@ -565,7 +566,8 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
 # v6: a posicao em texto saiu de dentro da figura (EPUB valido); a margem volta a ser a de antes.
 # v7: botoes de analise numa linha, centralizados, so com o nome do site.
-# v8: a regra de tela estreita so na tela; a pagina de 17 x 24 cm tem menos de 600 px de texto.
+# v8: a regra de tela estreita so na tela; a pagina de 17 x 24 cm tem menos de 600 px de texto. No papel, o
+# cabecalho nao se separa da partida, nem a legenda do diagrama.
 LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v8 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
@@ -582,7 +584,11 @@ img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
 .analysis-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 16px; text-align: center; }
 .analysis-links a { margin: 0; white-space: nowrap; }
-@media print { .analysis-links, .diagram-text { display: none; } }
+@media print {
+    .analysis-links, .diagram-text { display: none; }
+    .headers { break-inside: avoid; break-after: avoid; }
+    .diagram { break-inside: avoid; }
+}
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
 @media screen and (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
@@ -636,7 +642,7 @@ def toc_meta_parts(summary):
     ]
 
 
-def build_toc_html(summaries, indexes=()):
+def build_toc_html(summaries, indexes=(), solutions=False):
     summaries = [summary for summary in (summaries or []) if getattr(summary, "anchor", "")]
     if not summaries:
         return ""
@@ -654,7 +660,7 @@ def build_toc_html(summaries, indexes=()):
         items.append(f'<li><a href="#{anchor}">{title}</a>{meta_html}</li>')
 
     return ('<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Sumário</h2><ol>'
-            + "\n".join(items) + f"</ol>{book_index.toc_links_html(indexes)}</nav>")
+            + "\n".join(items) + f"</ol>{book_index.toc_links_html(indexes)}{_SOLUTIONS_LINK if solutions else ''}</nav>")
 
 
 def game_count_text(count):
@@ -678,6 +684,9 @@ def title_page_html(info, game_count):
                    for css_class, text in title_page_lines(info, game_count))
     return f'<header class="book-title"><h1>{_escape_html(info.title)}</h1>{body}</header>'
 
+
+_SOLUTIONS_LINK = (f'<p class="toc-indexes print-only"><a href="#{exercise_solutions.SECTION_ID}">'
+                   f"{exercise_solutions.TITLE}</a></p>")
 
 RUNNING_TITLE = "--book-running-title"
 
@@ -715,8 +724,10 @@ def gerar_html_final(
     )
     css_text = finalize_css(css_text, diagram_style)
     indexes = book_index.build_indexes(info.index, summaries)
-    content = (cover_html(info.cover) + title_page_html(info, len(summaries or [])) + build_toc_html(summaries, indexes)
-               + "<hr>".join(blocks) + book_index.indexes_html(indexes, page_numbers))
+    blocks, solutions = exercise_solutions.number_solutions(blocks)
+    content = (cover_html(info.cover) + title_page_html(info, len(summaries or []))
+               + build_toc_html(summaries, indexes, bool(solutions))
+               + "<hr>".join(blocks) + book_index.indexes_html(indexes, page_numbers, solutions))
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         f'<!DOCTYPE html><html lang="pt-BR"{_running_title_attribute(css_text, info.title)}>'

@@ -12,9 +12,11 @@ from dataclasses import dataclass
 
 try:
     from .eco_names import eco_code, family_name
+    from .exercise_solutions import SOLUTIONS_CSS
     from .text_find import fold
 except ImportError:
     from eco_names import eco_code, family_name
+    from exercise_solutions import SOLUTIONS_CSS
     from text_find import fold
 
 NONE, PLAYERS, OPENINGS, BOTH = "none", "players", "openings", "both"
@@ -193,12 +195,14 @@ def index_html(index, page_numbers=None, href="#{}".format):
             f'<h2 id="{index.id}-title">{index.title}</h2><p class="index-note">{note}</p>\n<ul>{items}</ul></section>')
 
 
-def indexes_html(indexes, page_numbers=None):
-    """Os indices no fim do HTML, com o proprio CSS; "" sem indice."""
-    if not indexes:
+def indexes_html(indexes, page_numbers=None, solutions=""):
+    """O fim do HTML: a lista de solucoes (exercise_solutions; so no papel) e os indices, com o proprio
+    CSS; "" sem nenhum dos dois."""
+    if not indexes and not solutions:
         return ""
-    return (f'<hr class="index-rule"><style>{INDEX_CSS}</style>\n'
-            + "\n".join(index_html(index, page_numbers) for index in indexes))
+    css = INDEX_CSS + (SOLUTIONS_CSS if solutions else "")
+    parts = ([solutions] if solutions else []) + [index_html(index, page_numbers) for index in indexes]
+    return ('<hr class="index-rule">' if indexes else "") + f"<style>{css}</style>\n" + "\n".join(parts)
 
 
 def toc_links_html(indexes):
