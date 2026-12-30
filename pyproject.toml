@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pgn-to-html"
-version = "2.0.0"
+version = "2.1.0"
 description = "Converte partidas PGN em livro de xadrez: HTML, EPUB, DOCX e PDF"
 readme = "README.md"
 license = "MIT"

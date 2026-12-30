@@ -116,5 +116,20 @@ class CliTests(unittest.TestCase):
         self.assertIn("inexistente", err)
 
 
+
+class VersionTests(unittest.TestCase):
+    def test_version_shown_is_the_one_in_pyproject(self):
+        import subprocess
+        import sys
+        import tomllib
+
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(repo, "pyproject.toml"), "rb") as source:
+            expected = tomllib.load(source)["project"]["version"]
+        done = subprocess.run([sys.executable, os.path.join(repo, "PGN_To_HTML_2", "cli.py"), "--version"],
+                              capture_output=True, text=True, check=True)
+        self.assertEqual(done.stdout.strip(), f"pgn-to-html {expected}")
+
+
 if __name__ == "__main__":
     unittest.main()

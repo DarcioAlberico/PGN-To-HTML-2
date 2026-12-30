@@ -9,14 +9,15 @@ Sem ele, os avisos vão para o stderr. Códigos de saída: 0 sem avisos; 2 com a
 mesmo assim); 1 em erro.
 """
 import argparse
-import importlib.metadata
 import json
 import os
 import sys
 
 try:
+    from .version import __version__
     from . import ai_guide, book_build, book_project, cli_options, converter, cover
 except ImportError:
+    from version import __version__
     import ai_guide
     import book_build
     import book_project
@@ -340,19 +341,12 @@ def _command(subparsers, name, action, summary):
     return parser
 
 
-def _version():
-    try:
-        return importlib.metadata.version("pgn-to-html")
-    except importlib.metadata.PackageNotFoundError:
-        return "(sem instalar)"
-
-
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="pgn-to-html", description="Converte PGN em livro de xadrez, com capa e diagramação.",
         epilog="Forma curta: pgn-to-html partidas.pgn -o livro.pdf [opções do comando converter]. "
                "pgn-to-html COMANDO --help mostra as opções de cada comando.")
-    parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--list-covers", action="store_true", help="lista todos os modelos de capa e sai")
     subparsers = parser.add_subparsers(dest="comando", metavar="COMANDO")
 
