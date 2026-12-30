@@ -189,7 +189,7 @@ O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, ma
 
 ## Temas CSS
 
-A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo, Coluna de jornal, Caderno de estudo, Sépia antigo, Relatório técnico, Letra grande, Compacto e **Noturno**) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 51 combinações. Os temas mudam mais que as cores:
+A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, E-reader, Estudo tático, Manuscrito editorial, Alto contraste, Revista enxadrista, Tabuleiro verde, Minimalista amplo, Coluna de jornal, Caderno de estudo, Sépia antigo, Relatório técnico, Letra grande, Compacto, **Noturno** e sete no estilo de editoras de xadrez) e **Comentários** (em caixa, faixa sem recuo ou recuo sem fundo): 72 combinações. Os temas mudam mais que as cores:
 
 | Tema | Formatação |
 |---|---|
@@ -199,6 +199,22 @@ A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, 
 | Relatório técnico | sem serifa, cabeçalho da partida numa faixa azul, lances e variantes em fonte de largura fixa |
 | Letra grande | 22 px, Verdana, entrelinha larga, sem justificar e sem itálico |
 | Compacto | letra menor, margens e espaços curtos, diagramas menores: mais partidas por página |
+
+### Modelos no estilo de editoras
+
+![Páginas do PDF nos sete modelos](docs/imagens/modelos-editoras.png)
+
+| Tema | Formatação |
+|---|---|
+| Estilo Quality Chess | Garamond em duas colunas, nomes em negrito à esquerda, sem fios nem caixas |
+| Estilo Quality Chess (treino) | duas colunas, nomes em branco numa tarja preta, legenda acima do diagrama |
+| Estilo Everyman Chess | uma coluna, texto com serifa e títulos sem serifa, partida entre dois fios |
+| Estilo New In Chess | duas colunas, títulos em Franklin Gothic, partida num quadro cinza arredondado |
+| Estilo Gambit | Times miúdo em duas colunas bem cheias, torneio em itálico no centro |
+| Estilo Thinkers Publishing | Times numa coluna, diagrama grande com a legenda à esquerda |
+| Estilo Solis | Garamond em duas colunas, partida num quadro cinza com sombra grossa, legenda sem serifa |
+
+As colunas aparecem no PDF, na impressão e na prévia em **Folha A4**; na tela e no EPUB o livro fica numa coluna só. Para o tabuleiro hachurado dos livros impressos, escolha também um diagrama em fonte (Cuernavaca, por exemplo). As fontes de texto são as do computador: sem a primeira da lista, entra a seguinte. O DOCX não usa temas. Os modelos são uma aproximação visual, sem ligação com as editoras nem uso das marcas ou das fontes delas.
 
 **Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama em fonte encolhe para caber.
 

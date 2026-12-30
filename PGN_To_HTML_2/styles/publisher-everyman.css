@@ -1,0 +1,44 @@
+/* Estilo Everyman Chess: uma coluna, texto com serifa e titulos sem serifa, partida entre dois
+   fios, pergunta do exercicio em destaque. */
+:root {
+    --book-font-body: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --book-font-ui: "Gill Sans MT", "Gill Sans", "Trebuchet MS", Arial, sans-serif;
+    --book-columns: auto;
+    --book-comment-space: 0.5em;
+    --book-variant-space: 0.5em;
+    --book-variant-indent: 1.6em;
+    --book-diagram-size: 320px;
+    --book-exercise-bg: #f1f1f1;
+    --book-exercise-border: #f1f1f1;
+}
+
+.headers {
+    padding: 8px 0;
+    border-top: 1px solid var(--book-rule);
+    border-bottom: 1px solid var(--book-rule);
+    text-align: center;
+}
+
+.headers,
+.book-title h1,
+.toc h2,
+.exercise h2,
+.exercise h3 {
+    font-family: var(--book-font-ui);
+}
+
+.headers .info {
+    font-size: 0.9em;
+}
+
+p.mainline {
+    margin: 0.6em 0;
+}
+
+p.comment {
+    text-indent: 0;
+}
+
+.exercise-question {
+    font-style: italic;
+}
