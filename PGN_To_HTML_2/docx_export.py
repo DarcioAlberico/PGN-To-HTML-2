@@ -11,7 +11,7 @@ import re
 import tempfile
 
 try:
-    from . import chess_diagrams, docx_fonts
+    from . import book_index, chess_diagrams, docx_fonts
     from .html_export import footer_lines, title_page_lines, toc_meta_parts
     from .models import BookInfo
     from .qt_pdf import PAGE_MARGIN_MM
@@ -36,6 +36,7 @@ try:
     )
     from .figurines import figurine_parts
 except ImportError:
+    import book_index
     import chess_diagrams
     import docx_fonts
     from html_export import footer_lines, title_page_lines, toc_meta_parts
@@ -72,6 +73,7 @@ try:
     from docx.oxml.shape import CT_Inline
     from docx.enum.section import WD_SECTION
     from docx.shared import Inches, Mm, Pt
+    from docx.text.paragraph import Paragraph
 
     HAS_DOCX = True
 except ImportError:
@@ -316,11 +318,28 @@ class DocxWriter:
         self._add_san(paragraph, exercise.solution)
 
 
+def _bookmark_name(anchor):
+    """Nome de indicador do Word (letras, algarismos e "_"): "game-3" -> "game_3"."""
+    return anchor.replace("-", "_")
+
+
+def _add_bookmark(paragraph, anchor, bookmark_id):
+    """Indicador no comeco do paragrafo: o destino dos links dos indices."""
+    for position, tag in enumerate(("w:bookmarkStart", "w:bookmarkEnd")):
+        mark = OxmlElement(tag)
+        mark.set(qn("w:id"), str(bookmark_id))
+        if tag == "w:bookmarkStart":
+            mark.set(qn("w:name"), _bookmark_name(anchor))
+        paragraph._p.insert(position + (paragraph._p.pPr is not None), mark)
+
+
 def _add_hyperlink(paragraph, url, text):
-    """Link clicavel no Word (w:hyperlink com relacao externa), azul e sublinhado."""
-    rel_id = paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    """Link clicavel no Word, azul e sublinhado: site (relacao externa) ou "#ancora" do livro (indicador)."""
     link = OxmlElement("w:hyperlink")
-    link.set(qn("r:id"), rel_id)
+    if url.startswith("#"):
+        link.set(qn("w:anchor"), _bookmark_name(url[1:]))
+    else:
+        link.set(qn("r:id"), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
     run = OxmlElement("w:r")
     props = OxmlElement("w:rPr")
     for tag, value in (("w:color", "0563C1"), ("w:u", "single")):
@@ -427,7 +446,7 @@ def _write_title_page(document, info, game_count):
     document.add_page_break()
 
 
-def _write_table_of_contents(document, summaries):
+def _write_table_of_contents(document, summaries, indexes=()):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title_run = title.add_run("Sumário")
@@ -439,6 +458,8 @@ def _write_table_of_contents(document, summaries):
         if meta:
             parts.append(meta)
         document.add_paragraph().add_run(" | ".join(parts))
+    for index in indexes:
+        _add_hyperlink(document.add_paragraph(), f"#{index.id}", index.title)
     document.add_paragraph()
 
 
@@ -459,14 +480,56 @@ def _new_document(info):
     return document
 
 
-def _write_games(document, conversion_result, temp_dir):
+def _write_games(document, conversion_result, temp_dir, with_bookmarks=False):
     writer = DocxWriter(document, conversion_result.diagram_style, temp_dir)
     last = len(conversion_result.block_elements) - 1
+    anchors = book_index.block_anchors(conversion_result.blocks) if with_bookmarks else {}
+    block_anchor = {position: anchor for anchor, position in anchors.items()}
     for index, elements in enumerate(conversion_result.block_elements):
+        before = document.element.body[-2]  # o ultimo e o w:sectPr; a folha de rosto vem antes de tudo
         for element in elements:
             writer.write(element)
+        if index in block_anchor:
+            # No primeiro paragrafo do bloco: o titulo da partida ou do exercicio.
+            first = next(before.itersiblings(qn("w:p")))
+            _add_bookmark(Paragraph(first, document), block_anchor[index], index)
         if index != last:
             document.add_paragraph()
+
+
+def _set_columns(section, count):
+    section._sectPr.find(qn("w:cols")).set(qn("w:num"), str(count))  # o modelo do python-docx traz o w:cols
+
+
+def _write_indexes(document, indexes, first_bookmark_id):
+    """Indices em duas colunas, em pagina nova; o numero e o da partida, com link para ela.
+
+    Sem numero de pagina: so o Word sabe em que pagina cada partida cai."""
+    _set_columns(document.add_section(WD_SECTION.NEW_PAGE), 2)
+    for position, index in enumerate(indexes):
+        title = document.add_paragraph()
+        title.paragraph_format.space_before = Pt(18 if position else 0)
+        title.paragraph_format.keep_with_next = True
+        run = title.add_run(index.title)
+        run.bold = True
+        run.font.size = Pt(14)
+        _add_bookmark(title, index.id, first_bookmark_id + position)
+        note = document.add_paragraph()
+        note.paragraph_format.keep_with_next = True
+        note.add_run(book_index.GAME_NOTE).italic = True
+        for entry in index.entries:
+            _write_index_entry(document.add_paragraph(), entry)
+    _set_columns(document.add_section(WD_SECTION.CONTINUOUS), 1)
+
+
+def _write_index_entry(paragraph, entry):
+    fmt = paragraph.paragraph_format
+    fmt.left_indent, fmt.first_line_indent, fmt.space_after = Inches(0.2), Inches(-0.2), Pt(3)
+    paragraph.add_run(entry.name + " ")
+    for position, reference in enumerate(book_index.references(entry)):
+        if position:
+            paragraph.add_run(", ")
+        _add_hyperlink(paragraph, f"#{reference.anchor}", reference.text)
 
 
 def _write_footer(document, lines):
@@ -495,14 +558,17 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
         raise ValueError("ConversionResult sem elementos de pagina para todos os blocos.")
 
     info = info or BookInfo()
+    indexes = book_index.build_indexes(info.index, conversion_result.summaries)
     document = _new_document(info)
     ensure_folder(docx_path)
     with replacing(docx_path) as draft, tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
         _write_cover(document, info.cover)
         _write_title_page(document, info, len(conversion_result.summaries))
         if conversion_result.summaries:
-            _write_table_of_contents(document, conversion_result.summaries)
-        _write_games(document, conversion_result, temp_dir)
+            _write_table_of_contents(document, conversion_result.summaries, indexes)
+        _write_games(document, conversion_result, temp_dir, with_bookmarks=bool(indexes))
+        if indexes:
+            _write_indexes(document, indexes, len(conversion_result.blocks))
         _write_footer(document, footer_lines(info, timestamp))
         content = io.BytesIO()  # como no EPUB: no erro o python-docx deixaria o arquivo aberto
         document.save(content)

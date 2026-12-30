@@ -135,6 +135,7 @@ def build_game_summary(game, idx):
         eco=_clean_header_value(headers.get("ECO", "")),
         result=_clean_header_value(headers.get("Result", "")),
         anchor=f"game-{idx}",
+        opening=_clean_header_value(headers.get("Opening", "")),
     )
 
 

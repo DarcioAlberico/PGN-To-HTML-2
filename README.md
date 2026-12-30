@@ -108,6 +108,7 @@ pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
 ```
 
 - `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`.
+- `--index players|openings|both`: índices de jogadores, de aberturas ou os dois no fim do livro.
 - `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam). Sem ela, brancas sempre embaixo.
 - `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
 - `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
@@ -127,6 +128,7 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
 - **Folha de rosto** com título, subtítulo, autor, número de partidas e editora (linhas vazias saem): no HTML e no EPUB, numa página própria no PDF e antes do sumário no DOCX.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.
+- **Índices no fim** (opcionais): jogadores, em ordem alfabética, e aberturas, por código ECO. Cada entrada traz o número das partidas, com link, no HTML, no EPUB e no DOCX; no PDF, o **número da página**. Escolha em painel Livro ▸ Conteúdo e análise ▸ **Índices no fim do livro** (na linha de comando, `--index`). O nome da abertura vem da tag `Opening`; sem ela, o programa escreve o da família do código ("B90 Defesa Siciliana"). O nome do jogador sai como está no PGN: "Tal, M" e "Tal, Mikhail" são duas entradas. No PDF, os temas que não numeram as páginas ganham o número no pé, e a exportação demora o dobro: o livro é impresso uma vez para saber a página de cada partida e outra com os números.
 - **Títulos de verdade:** o livro é `h1`, cada partida um `h2` (o leitor de tela navega por elas) e cada exercício um `h3`.
 - **Acessibilidade:** o diagrama tem texto alternativo com o lance e o estado da posição ("Diagrama após 17. Rd8#. Xeque-mate."; a FEN fica só em `data-fen`) e um bloco recolhível **"Posição em texto"** que lista as peças por cor, escondido na impressão; no DOCX, a descrição da figura traz os dois. O EPUB está em `pt-BR` e tem metadados de acessibilidade. Os temas têm contraste AA (WCAG), e os avisos do livro, pelo menos 5:1. No DOCX com diagrama em fonte, o diagrama vai numa tabela sem bordas, e o texto alternativo fica na tabela. A fonte de xadrez vai embutida no DOCX: o tabuleiro aparece num computador que não a tem instalada.
 
@@ -285,6 +287,7 @@ Pacote `PGN_To_HTML_2/`:
 |---|---|
 | `pgn_parsing.py` | Lê o PGN para o modelo, numa única passada; marcadores de comentário |
 | `domain.py` | Modelo imutável do livro: `Book`, `BookEntry`, `ParsedGame`, `InvalidGame`, `MoveItem` |
+| `book_index.py`, `eco_names.py` | Índices de jogadores e aberturas do fim do livro; nome das aberturas por faixa de ECO |
 | `game_html.py` | `GameRenderer`: do modelo aos elementos de página de cada partida |
 | `page.py` | Elementos de página (cabeçalho, lances, figura, variante, exercício) e sua forma HTML |
 | `converter.py` | API de conversão: `convert_pgn`, `export_book`, leitura de arquivo, filtros |

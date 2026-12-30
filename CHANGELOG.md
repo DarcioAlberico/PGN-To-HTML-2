@@ -2,6 +2,7 @@
 
 ## Atual
 
+- Índices no fim do livro: jogadores e aberturas (ECO), nos quatro formatos. No HTML, no EPUB e no DOCX, o número da partida com link; no PDF, o número da página. Opção "Índices no fim do livro" no painel (Sem índices, o padrão; os dois; ou só um) e `--index players|openings|both` na linha de comando. Sem a tag `Opening`, a abertura leva o nome da família do código ECO em português.
 - Capas: 36 estilos novos, 6 paletas (Rosa antigo, Ameixa e pêssego, Petróleo e cobre, Mostarda, Preto e ouro, Gelo e cobalto) e 5 tipografias (Geométrica, Livresca, Pesada, Manuscrita, Máquina de escrever): de 39 para 75 estilos e de 2.730 para 15.000 modelos. As capas já gravadas continuam iguais.
 - Editor de capas: estilos em sete grupos, favoritos, "Surpreenda-me", desfazer e refazer (Ctrl+Z, Ctrl+Y), oito texturas de fundo (também na contracapa), posição do diagrama por FEN e imagem arrastada para a janela. O grupo "Com imagem" entra no lugar da caixa "Só modelos com imagem".
 - Sete modelos de layout no estilo das editoras de xadrez: Quality Chess, Quality Chess (treino), Everyman Chess, New In Chess, Gambit, Thinkers Publishing e Solis (24 temas, 72 combinações). Quatro coisas mudam em relação aos outros temas: o PDF sai em duas colunas nos modelos que pedem, o comentário é texto corrido, só os lances da partida ficam em negrito e o diagrama vai em tons de cinza. A folha A4 da prévia mostra as colunas.

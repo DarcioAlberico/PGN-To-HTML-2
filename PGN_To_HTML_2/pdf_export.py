@@ -7,14 +7,15 @@ from dataclasses import replace
 from pathlib import Path
 
 try:
-    from . import chess_diagrams, qt_pdf
-    from .html_export import gerar_html_final
+    from . import book_index, chess_diagrams, qt_pdf
+    from .html_export import build_css, gerar_html_final
     from .models import BookInfo
     from .safe_write import ensure_folder, write_bytes
 except ImportError:
+    import book_index
     import chess_diagrams
     import qt_pdf
-    from html_export import gerar_html_final
+    from html_export import build_css, gerar_html_final
     from models import BookInfo
     from safe_write import ensure_folder, write_bytes
 
@@ -34,11 +35,20 @@ def _copy_pdf_support_files(conversion_result, output_dir):
                 shutil.copyfile(asset_path, os.path.join(diagram_dir, os.path.basename(asset_path)))
 
 
-def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, info=None, timestamp=True):
-    output_dir = os.path.dirname(html_path)
-    os.makedirs(output_dir, exist_ok=True)
-    _copy_pdf_support_files(conversion_result, output_dir)
+# Indice com numero de pagina pede folha numerada: os temas que nao numeram ganham o numero no pe.
+PAGE_NUMBER_CSS = """
+@page { @bottom-center { content: counter(page); font: 9pt Georgia, serif; } }
+@page :first { @bottom-center { content: none; } }
+"""
 
+
+def _numbered_css(css_text, conversion_result):
+    if css_text is None:
+        css_text = build_css(diagram_style=conversion_result.diagram_style)
+    return css_text if "counter(page)" in css_text else css_text + PAGE_NUMBER_CSS
+
+
+def _write_book_html(html_path, conversion_result, css_text=None, info=None, timestamp=True, page_numbers=None):
     # CSS embutido e finalizado por gerar_html_final, como no HTML e no EPUB:
     # fontes de diagrama e regras de layout (sem elas o exercicio se partia).
     with open(html_path, "w", encoding="utf-8") as file_obj:
@@ -51,6 +61,7 @@ def _write_pdf_html_bundle(html_path, conversion_result, css_text=None, info=Non
                 css_text=css_text,
                 info=info,
                 timestamp=timestamp,
+                page_numbers=page_numbers,
             )
         )
 
@@ -95,23 +106,51 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     with tempfile.TemporaryDirectory(prefix="pgn_pdf_") as temp_dir:
         html_path = os.path.join(temp_dir, "book.html")
         printed = os.path.join(temp_dir, "book.pdf")
-        _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp)
+        _copy_pdf_support_files(conversion_result, temp_dir)
 
-        pdf_renderer = renderer or default_pdf_renderer()
-        if pdf_renderer is qt_pdf.render_pdf_with_qt:  # so ele sabe cancelar no meio (3.7)
-            pdf_renderer(html_path, printed, cancel_event=cancel_event)
-        else:
-            pdf_renderer(html_path, printed)
-        if not os.path.exists(printed):
-            raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
+        def print_book(page_numbers=None):
+            _write_book_html(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp,
+                             page_numbers=page_numbers)
+            _run_renderer(renderer or default_pdf_renderer(), html_path, printed, cancel_event)
+
+        indexes = book_index.build_indexes(info.index, conversion_result.summaries)
+        if indexes:
+            css_text = _numbered_css(css_text, conversion_result)
+        print_book()
+        if indexes:
+            # Os indices ficam no fim: por os numeros neles nao muda a pagina de nenhuma partida.
+            pages = anchor_pages(printed)
+            if all(summary.anchor in pages for summary in conversion_result.summaries):
+                print_book(pages)
         ensure_folder(pdf_path)
-        write_bytes(pdf_path, finished_pdf(printed, cover_pdf, info))
+        write_bytes(pdf_path, finished_pdf(printed, cover_pdf, info, page_labels=bool(indexes)))
     return pdf_path
 
 
-def finished_pdf(printed_path, cover_pdf, info):
+def _run_renderer(pdf_renderer, html_path, printed, cancel_event):
+    if pdf_renderer is qt_pdf.render_pdf_with_qt:  # so ele sabe cancelar no meio (3.7)
+        pdf_renderer(html_path, printed, cancel_event=cancel_event)
+    else:
+        pdf_renderer(html_path, printed)
+    if not os.path.exists(printed):
+        raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
+
+
+def anchor_pages(printed_path):
+    """Ancora do HTML -> pagina (a partir de 1) em que ela saiu no PDF.
+
+    O Chromium grava um destino para cada ancora que tem link, e o sumario e os indices tem todos."""
+    from pypdf import PdfReader
+
+    with PdfReader(printed_path) as reader:
+        pages = {page.indirect_reference.idnum: number for number, page in enumerate(reader.pages, 1)}
+        return {name.lstrip("/"): pages[target.page.idnum] for name, target in reader.named_destinations.items()}
+
+
+def finished_pdf(printed_path, cover_pdf, info, page_labels=False):
     """Bytes do livro impresso com a pagina da capa (se houver) na frente, titulo e autor nos
-    metadados; os links internos ficam."""
+    metadados; os links internos ficam. page_labels: o leitor de PDF numera as paginas como o
+    livro impresso, sem contar a capa."""
     from pypdf import PdfReader, PdfWriter
 
     book = PdfReader(printed_path)
@@ -119,6 +158,9 @@ def finished_pdf(printed_path, cover_pdf, info):
     if cover_pdf:
         writer.append(PdfReader(io.BytesIO(cover_pdf)))
     writer.append(book)
+    if page_labels and cover_pdf:
+        writer.set_page_label(0, 0, prefix="Capa")
+        writer.set_page_label(1, len(writer.pages) - 1, style="/D")
     metadata = {key: value for key, value in (book.metadata or {}).items() if isinstance(value, str)}
     metadata["/Title"] = info.title
     if info.author:
