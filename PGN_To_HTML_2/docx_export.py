@@ -33,6 +33,7 @@ try:
         VarNested,
         analysis_urls,
         badge_label,
+        space_before,
     )
     from .figurines import figurine_parts
 except ImportError:
@@ -60,6 +61,7 @@ except ImportError:
         VarNested,
         analysis_urls,
         badge_label,
+        space_before,
     )
     from figurines import figurine_parts
 
@@ -195,7 +197,7 @@ class DocxWriter:
 
     def _add_variation_items(self, paragraph, items):
         for position, item in enumerate(items):
-            if position:
+            if position and space_before(item):
                 paragraph.add_run(" ").italic = True
             if isinstance(item, VarComment):
                 paragraph.add_run(_flat(item.text)).italic = True
@@ -285,7 +287,7 @@ class DocxWriter:
     def _write_moves(self, moves):
         paragraph = self._paragraph("mainline")
         for position, token in enumerate(moves.tokens):
-            if position:
+            if position and space_before(token):
                 paragraph.add_run(" ")
             if isinstance(token, InlineComment):
                 paragraph.add_run(_flat(token.text)).italic = True

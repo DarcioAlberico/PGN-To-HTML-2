@@ -165,7 +165,8 @@ Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para
 - **Cabeçalho** com jogadores, Elo, ECO, evento, local, rodada, data legível (`1999.03.??` vira `03/1999`), abertura e anotador. Valores desconhecidos (`?`, `-`, Elo `0`) ficam de fora. Partida sem jogadores aparece como "Partida N".
 - **Diagrama inicial** quando a partida começa de uma FEN, mesmo sem a tag `SetUp`. Todo diagrama tem a legenda "Brancas jogam" ou "Pretas jogam". O tabuleiro fica com as brancas embaixo; para virá-lo, veja [Tabuleiro invertido](#tabuleiro-invertido).
 - **Comentários** de até 120 caracteres (ajustável) ficam no parágrafo de lances, em itálico; os mais longos ganham parágrafo próprio.
-- **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro.
+- **Comandos de programa** dentro dos comentários (`[%clk]`, `[%eval]`, `[%csl]`...) não aparecem no livro. Da pergunta de treino do ChessBase (`[%tqu …]`) fica só a pergunta, e o lance nulo (`--`) não é impresso.
+- **Parágrafos num comentário**: deixe uma linha em branco ou escreva ` --- ` entre eles.
 - **Partida com erro de PGN** aparece com um aviso e o texto original preservado; as demais partidas seguem normais.
 - **Folha de rosto** com título, subtítulo, autor, número de partidas e editora (linhas vazias saem): no HTML e no EPUB, numa página própria no PDF e antes do sumário no DOCX.
 - **Sumário** com âncoras no HTML (`game-1`, `game-2`...), navegação no EPUB e título "Sumário" no DOCX.

@@ -8,6 +8,7 @@ docx_export.py. Antes, o DOCX relia o HTML com um HTMLParser que dependia
 dos nomes de classes CSS.
 """
 import html
+import re
 import urllib.parse
 from dataclasses import dataclass
 from typing import Optional
@@ -115,6 +116,23 @@ class Exercise:
     solution: str
 
 
+# ---------------------------------------------------------------- pontuação
+
+# Pontuacao que abre o comentario e pertence ao lance: "{, para enfrentar c6}", "{! forte}".
+# Reticencias nao: "{... d5 e melhor}" fala de um lance das pretas.
+LEADING_PUNCTUATION = re.compile(r"(?!\.\.)[.,;:!?)]+(?=\s|$)")
+
+
+def space_before(item):
+    """Espaco que separa um item do anterior: nenhum antes de um comentario que abre com pontuacao."""
+    is_comment = isinstance(item, (InlineComment, VarComment))
+    return "" if is_comment and LEADING_PUNCTUATION.match(item.text) else " "
+
+
+def _join_items(items, render):
+    return "".join((space_before(item) if position else "") + render(item) for position, item in enumerate(items))
+
+
 # ---------------------------------------------------------------- HTML
 
 def _escape_html(s):
@@ -185,22 +203,20 @@ def _render_notice(message, tone="warning"):
 
 
 def _variation_items_html(items):
-    parts = []
-    for item in items:
-        if isinstance(item, VarComment):
-            parts.append(f'<span class="cmt">{_escape_html(item.text)}</span>')
-        elif isinstance(item, VarNested):
-            parts.append(f"({_variation_items_html(item.items)})")
-        else:
-            parts.append(figurine_html(item.text))
-    return " ".join(parts)
+    return _join_items(items, _variation_item_html)
+
+
+def _variation_item_html(item):
+    if isinstance(item, VarComment):
+        return f'<span class="cmt">{_escape_html(item.text)}</span>'
+    if isinstance(item, VarNested):
+        return f"({_variation_items_html(item.items)})"
+    return figurine_html(item.text)
 
 
 def variation_plain_text(items):
-    parts = []
-    for item in items:
-        parts.append(f"({variation_plain_text(item.items)})" if isinstance(item, VarNested) else item.text)
-    return " ".join(parts)
+    return _join_items(
+        items, lambda item: f"({variation_plain_text(item.items)})" if isinstance(item, VarNested) else item.text)
 
 
 def _exercise_html(exercise):
@@ -231,7 +247,7 @@ def _move_token_html(token):
 
 
 def _moves_html(moves):
-    return '<p class="mainline">' + " ".join(_move_token_html(token) for token in moves.tokens) + "</p>"
+    return '<p class="mainline">' + _join_items(moves.tokens, _move_token_html) + "</p>"
 
 
 _HTML = {

@@ -55,6 +55,12 @@ class MoveItem:
     variations: Tuple[Tuple["MoveItem", ...], ...] = ()
 
 
+    @property
+    def is_null(self):
+        """Lance nulo (--): quem anota passa a vez para mostrar uma ameaca ou so para pendurar texto."""
+        return self.san == "--"
+
+
 Line = Tuple[MoveItem, ...]
 
 

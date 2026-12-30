@@ -16,12 +16,14 @@ try:
     from .engine_analysis import analyses_by_ply
     from .exercise_solutions import NOT_GIVEN
     from .models import DiagramAsset, ExerciseItem
+    from .pgn_parsing import paragraphs
     from .nags import get_nag_symbol
     from .page import (  # noqa: F401 (auxiliares reexportados)
         AnalysisLinks,
         Comment,
         Exercise,
         Figure,
+        LEADING_PUNCTUATION,
         Heading,
         Moves,
         MoveToken,
@@ -47,12 +49,14 @@ except ImportError:
     from engine_analysis import analyses_by_ply
     from exercise_solutions import NOT_GIVEN
     from models import DiagramAsset, ExerciseItem
+    from pgn_parsing import paragraphs
     from nags import get_nag_symbol
     from page import (  # noqa: F401 (auxiliares reexportados)
         AnalysisLinks,
         Comment,
         Exercise,
         Figure,
+        LEADING_PUNCTUATION,
         Heading,
         Moves,
         MoveToken,
@@ -194,25 +198,47 @@ def variation_items(line):
     """
     items = []
     needs_number = True
-    for move in line:
+    for move, next_move in zip(line, line[1:] + (None,)):
         # Comentario antes do lance: inicio de variante ou, quando o python-chess
         # o guarda assim, texto de uma variante so com comentario (B14).
         if move.starting_comment:
-            items.append(_var_comment(items, move.starting_comment))
+            items.extend(_var_comments(items, move.starting_comment))
             needs_number = True
-        items.append(VarMove(_move_token(move, needs_number) + _nag_symbols(move)))
-        needs_number = bool(move.comment)
+        token = _printed_move(move, needs_number, _between_moves(items, move, next_move))
+        if token:
+            items.append(VarMove(token))
+        needs_number = bool(move.comment) or move.is_null
         if move.comment:
-            items.append(_var_comment(items, move.comment))
+            items.extend(_var_comments(items, move.comment))
         for alternative in move.variations:
-            items.append(VarNested(tuple(variation_items(alternative))))
+            nested = tuple(variation_items(alternative))
+            if nested:
+                items.append(VarNested(nested))
             needs_number = True
     return items
 
 
-def _var_comment(items, text):
-    """Comentario que abre a variante comeca com maiuscula, como um paragrafo."""
-    return VarComment(text if items else capitalize_paragraph(text))
+def _var_comments(items, text):
+    """Comentario na variante, que e um paragrafo so. O que a abre comeca com maiuscula, como um paragrafo."""
+    text = _after(items, " ".join(paragraphs(text)))
+    if not text:
+        return []
+    return [VarComment(text if items else capitalize_paragraph(text))]
+
+
+_MOVE_SYMBOLS = ("!", "?", "!!", "??", "!?", "?!")
+
+
+def _after(items, text):
+    """O comentario sem a pontuacao inicial que nao tem onde ficar: a que abriria o paragrafo, e o "!"
+    que repete o simbolo do lance."""
+    match = LEADING_PUNCTUATION.match(text)
+    if not match:
+        return text
+    repeated = (items and isinstance(items[-1], (MoveToken, VarMove)) and match[0] in _MOVE_SYMBOLS
+                and items[-1].text.endswith(match[0]))
+    opening = not items and not match[0].strip(".,;:")
+    return text[match.end():].lstrip() if repeated or opening else text
 
 
 def side_to_move_caption(fen):
@@ -228,8 +254,31 @@ def _move_token(move, needs_number):
     return move.san
 
 
+def _printed_move(move, needs_number, between_moves):
+    """O lance com os simbolos. Do lance nulo, so os simbolos: "27. h5! seguido de 28. Ng4", como nos
+    livros, em vez de "27. h5! seguido de 27... -- 28. Ng4". Entre dois lances sem texto o "--" fica:
+    em "1. e4 2. d4" pareceria faltar um lance."""
+    hidden = move.is_null and not between_moves
+    return ("" if hidden else _move_token(move, needs_number)) + _nag_symbols(move)
+
+
+def _between_moves(items, move, next_move):
+    return bool(items and isinstance(items[-1], (MoveToken, VarMove)) and next_move and not next_move.is_null
+                and not (move.comment or move.variations or next_move.starting_comment or move.wants_diagram
+                         or move.exercise_question is not None))
+
+
 def _nag_symbols(move):
     return "".join(get_nag_symbol(nag) for nag in move.nags)
+
+
+def _reached_by(move):
+    """Lance que levou a posicao, para o texto alternativo do diagrama."""
+    return None if move.is_null else _move_token(move, True)
+
+
+def _solution(move):
+    return "" if move is None or move.is_null else move.san
 
 
 class GameRenderer:
@@ -259,7 +308,7 @@ class GameRenderer:
             self._append_diagram(fen, f"diagram_partida_{idx}", "o diagrama inicial",
                                  flip_marker=game.initial_diagram_flipped)
         if game.intro_comment:
-            self._elements.append(Comment(capitalize_paragraph(game.intro_comment)))
+            self._append_comment(_after((), game.intro_comment))
         self._render_initial_markers(game, already_drawn=bool(fen))
         if game.ignored_markers:
             self._out.warnings.append(
@@ -281,7 +330,7 @@ class GameRenderer:
                                  flip_marker=game.initial_diagram_flipped)
         if game.initial_exercise_question is not None:
             self._append_exercise(game.initial_fen, game.initial_exercise_question,
-                                  game.moves[0].san if game.moves else "")
+                                  _solution(game.moves[0] if game.moves else None))
 
     # ------------------------------------------------------------ linha principal
 
@@ -291,11 +340,13 @@ class GameRenderer:
         for position, move in enumerate(moves):
             if move.starting_comment:  # B14: comentario guardado antes do lance
                 needs_number = self._add_comment(buffer, move.starting_comment)
-            buffer.append(self._mainline_token(move, needs_number=needs_number))
-            needs_number = False
+            next_move = moves[position + 1] if position + 1 < len(moves) else None
+            token = _printed_move(move, needs_number, _between_moves(buffer, move, next_move))
+            if token:
+                buffer.append(MoveToken(token, self.move_analyses.get(move.ply)))
+            needs_number = move.is_null
             if move.comment:
                 needs_number = self._add_comment(buffer, move.comment)
-            next_move = moves[position + 1] if position + 1 < len(moves) else None
             if self._break_paragraph(buffer, move, next_move):
                 needs_number = True
         self._flush(buffer)
@@ -309,22 +360,33 @@ class GameRenderer:
             broke = True
         if move.variations:
             self._flush(buffer)
-            self._elements.extend(Variation(tuple(variation_items(line))) for line in move.variations)
+            lines = (tuple(variation_items(line)) for line in move.variations)
+            self._elements.extend(Variation(items) for items in lines if items)
             broke = True
         return broke
 
     def _add_comment(self, buffer, text):
         """Comentario curto fica no paragrafo de lances; o longo ganha paragrafo proprio."""
-        if len(text) <= self.inline_comment_max:
+        text = _after(buffer, text)
+        if not text:
+            return True
+        if len(text) <= self.inline_comment_max and len(paragraphs(text)) == 1:
             # No inicio do paragrafo de lances, o comentario abre o paragrafo: maiuscula.
             buffer.append(InlineComment(text if buffer else capitalize_paragraph(text)))
         else:
+            # "5. Bb5" + ", para enfrentar...": a pontuacao fica na linha dos lances, e o texto continua.
+            punctuation = LEADING_PUNCTUATION.match(text) if buffer else None
+            if punctuation:
+                buffer.append(InlineComment(punctuation[0]))
+                text = text[punctuation.end():]
             self._flush(buffer)
-            self._elements.append(Comment(capitalize_paragraph(text)))
+            self._append_comment(text, continues=bool(punctuation) and punctuation[0][-1] in ",;:")
         return True
 
-    def _mainline_token(self, move, needs_number):
-        return MoveToken(_move_token(move, needs_number) + _nag_symbols(move), self.move_analyses.get(move.ply))
+    def _append_comment(self, text, continues=False):
+        for part in paragraphs(text):
+            self._elements.append(Comment(part if continues else capitalize_paragraph(part)))
+            continues = False
 
     def _flush(self, buffer):
         if buffer:
@@ -335,11 +397,11 @@ class GameRenderer:
         if move.wants_diagram:
             self._append_diagram(
                 move.fen_after, f"diagram_partida_{self._idx}", f"o diagrama após o lance {move.move_number}",
-                move=_move_token(move, True), flip_marker=move.diagram_flipped,
+                move=_reached_by(move), flip_marker=move.diagram_flipped,
             )
         if move.exercise_question is not None:
-            self._append_exercise(move.fen_after, move.exercise_question, next_move.san if next_move else "",
-                                  move=_move_token(move, True))
+            self._append_exercise(move.fen_after, move.exercise_question, _solution(next_move),
+                                  move=_reached_by(move))
 
     # ------------------------------------------------------------ diagramas e exercícios
 
