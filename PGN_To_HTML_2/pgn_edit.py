@@ -128,7 +128,7 @@ def _annotated(game, source, notes, number):
             head = source[:points[index]]
             # Na linha de uma tag, o comentario seria lido como parte dela.
             only_tags = head and _HEADERS.match(head).end() == len(head)
-            line = "\n\n" if only_tags and not head.endswith("\n") else ""
+            line = "\n\n" if only_tags and not head[-1].isspace() else ""
             source = head + line + inserts[index] + source[points[index]:]
         if _kept(game, next(converter.iter_pgn_games(source), None), inserts):
             return source

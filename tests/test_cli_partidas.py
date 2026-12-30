@@ -67,7 +67,7 @@ def test_varias_notas_em_varias_partidas():
     assert entries[0].game.moves[0].exercise_question == "Qual 'lance'?"
 
 
-@pytest.mark.parametrize("source", [POSITION, POSITION + "\n\n{ [%evp\n0,29]\n[#] 1... ? }"])
+@pytest.mark.parametrize("source", [POSITION, POSITION + "\n\n *", POSITION + "\n\n{ [%evp\n0,29]\n[#] 1... ? }"])
 def test_nota_em_partida_so_com_posicao(source):
     """O comentário na linha da última tag sumia; linha de comentário com [ não é tag."""
     text = pgn_edit.annotate(source, [{"game": 1, "move": "0", "diagram": True}])

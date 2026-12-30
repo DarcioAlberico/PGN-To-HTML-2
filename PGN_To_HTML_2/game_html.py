@@ -198,7 +198,7 @@ def variation_items(line):
     """
     items = []
     needs_number = True
-    for move, next_move in zip(line, line[1:] + (None,)):
+    for move, next_move in zip(line, line[1:] + (None,), strict=False):
         # Comentario antes do lance: inicio de variante ou, quando o python-chess
         # o guarda assim, texto de uma variante so com comentario (B14).
         if move.starting_comment:
