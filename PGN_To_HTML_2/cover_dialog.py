@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """Criador e editor de capas (janela Qt).
 
-Galeria com todos os modelos (cover.list_templates), filtros por estilo,
-paleta e tipografia, previa grande e o formulario: titulo e autor
-obrigatorios, subtitulo e editora opcionais, imagem do usuario e ajustes de
-cor, fonte, tamanho e alinhamento. "Usar esta capa" so habilita com titulo e
+Galeria com todos os modelos (cover.list_templates), filtros por grupo, estilo,
+paleta e tipografia, favoritos e recentes, sorteio, desfazer e refazer, previa grande e o formulario: titulo e autor
+obrigatorios, subtitulo e editora opcionais, imagem do usuario (escolhida ou
+arrastada para a janela), posicao do diagrama e ajustes de cor, textura,
+fonte, tamanho e alinhamento. "Usar esta capa" so habilita com titulo e
 autor preenchidos.
 
 As miniaturas sao desenhadas sob demanda (so as visiveis) com o titulo e o
@@ -12,13 +13,14 @@ autor digitados, e guardadas ate o texto ou a imagem mudarem.
 """
 import hashlib
 import os
+import random
 import re
 import shutil
 from collections import OrderedDict
 from dataclasses import replace
 
 from PySide6.QtCore import QAbstractListModel, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -29,6 +31,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListView,
@@ -39,16 +42,21 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 try:
     from . import cover, cover_print, cover_spread
+    from .cover_history import History
+    from .cover_textures import TEXTURES
     from .ui_messages import number, plural
     from .cover_raster import build_spread, svg_to_image, text_contrasts, write_cover_file, write_spread_pdf
 except ImportError:
     import cover
+    from cover_history import History
+    from cover_textures import TEXTURES
     from ui_messages import number, plural
     import cover_print
     import cover_spread
@@ -60,9 +68,15 @@ COLOR_FIELDS = (("bg", "Fundo"), ("fg", "Texto"), ("accent", "Destaque"))
 EXPORT_FILTERS = "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)"
 PRINT_FILTER = "PDF para gráfica: PDF/X-1a, sangria de 3 mm, DesignCraft (*.pdf)"
 SPREAD_FILTER = "PDF com sangria de 3 mm (*.pdf)"
-# Campos da capa completa: "Restaurar o modelo" nao mexe neles (sao do livro, nao do modelo).
-BOOK_FIELDS = ("image_path", "focus_x", "focus_y", "back_text", "isbn", "pages", "paper", "spine_mm", "back_color")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+# Campos da janela "Capa completa": o desfazer do editor nao mexe neles.
+SPREAD_FIELDS = ("back_text", "isbn", "pages", "paper", "spine_mm", "back_color")
+# "Restaurar o modelo" nao mexe nestes (sao do livro, nao do modelo).
+BOOK_FIELDS = ("image_path", "focus_x", "focus_y", "position", *SPREAD_FIELDS)
 RECENT_LIMIT = 12  # modelos em "Usados recentemente"
+FAVORITE_LIMIT = 200
+ALL_LAYOUTS = "Todos os estilos"
+THUMB_FIELDS = ("image_path", "focus_x", "focus_y", "texture", "position")  # valem em qualquer miniatura
 # Copia guardada da imagem: "<nome original>-<16 hex do conteudo>.ext" (antes so "<16 hex>.ext").
 _STORED_IMAGE = re.compile(r"^(?:(?P<stem>.+)-)?[0-9a-f]{16}(?P<ext>\.[A-Za-z0-9]+)$")
 
@@ -123,6 +137,7 @@ class TemplateModel(QAbstractListModel):
         super().__init__(parent)
         self.thumbnail = thumbnail
         self.templates = []
+        self._rows = {}
 
     def rowCount(self, parent=None):
         return 0 if parent is not None and parent.isValid() else len(self.templates)
@@ -144,6 +159,7 @@ class TemplateModel(QAbstractListModel):
     def set_templates(self, templates):
         self.beginResetModel()
         self.templates = list(templates)
+        self._rows = {template.id: row for row, template in enumerate(self.templates)}
         self.endResetModel()
 
     def refresh_thumbnails(self):
@@ -152,14 +168,11 @@ class TemplateModel(QAbstractListModel):
                                   [Qt.ItemDataRole.DecorationRole])
 
     def row_of(self, template_id):
-        for row, template in enumerate(self.templates):
-            if template.id == template_id:
-                return row
-        return -1
+        return self._rows.get(template_id, -1)
 
 
 # Miniaturas guardadas (as mais recentes). Cada uma tem ~318 KB; sem limite, percorrer a
-# galeria inteira (2.170 modelos) levava o processo de 72 MB a 761 MB.
+# galeria inteira (eram 2.170 modelos) levava o processo de 72 MB a 761 MB.
 THUMB_CACHE_SIZE = 200
 PREFERRED_SIZE = (1320, 800)
 SCREEN_SHARE = 0.95  # deixa a borda da tela e a barra de tarefas a vista
@@ -220,6 +233,8 @@ class CoverEditorDialog(QDialog):
         self.removed = False
         self._thumbs = OrderedDict()  # (modelo, textos) -> QIcon, da menos para a mais recente
         self._saved_colors = {}  # paleta -> cores personalizadas deixadas ao trocar de paleta
+        self.history = History(self._undoable())
+        self.setAcceptDrops(True)
         self._installed_fonts = {name.lower() for name in QFontDatabase.families()}
 
         self.preview_timer = QTimer(self, singleShot=True, interval=80, timeout=self.update_preview)
@@ -272,7 +287,7 @@ class CoverEditorDialog(QDialog):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Buscar…")
         self.search_edit.setToolTip("Busca pelo nome do estilo, da paleta ou da tipografia (ex.: medalhão vinho).")
-        self.search_edit.setMinimumWidth(120)
+        self.search_edit.setMinimumWidth(100)
         self.search_edit.setAccessibleName("Buscar modelo")
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.textChanged.connect(self.apply_filters)
@@ -283,26 +298,37 @@ class CoverEditorDialog(QDialog):
         box.addLayout(title_row)
 
         filters = QFormLayout()
-        self.layout_filter = self._filter_combo("Todos os estilos", [(l.name, l.id) for l in cover.LAYOUTS])
+        self.category_filter = self._filter_combo("Todos os grupos", [(name, key) for key, name in cover.CATEGORIES])
+        self.category_filter.currentIndexChanged.disconnect(self.apply_filters)
+        self.category_filter.currentIndexChanged.connect(self.on_category_changed)
+        self.layout_filter = self._filter_combo(ALL_LAYOUTS, self._layout_items(""))
         self.palette_filter = self._filter_combo("Todas as paletas", [(p.name, p.id) for p in cover.PALETTES])
         self.type_filter = self._filter_combo("Todas as tipografias", [(t.name, t.id) for t in cover.TYPEPAIRS])
+        filters.addRow("&Grupo:", self.category_filter)
         filters.addRow("&Estilo:", self.layout_filter)
         filters.addRow("&Paleta:", self.palette_filter)
         filters.addRow("Ti&pografia:", self.type_filter)
-        self.image_only_check = QCheckBox("Só modelos com imagem")
-        self.image_only_check.toggled.connect(self.apply_filters)
         self.recent_check = QCheckBox("Recentes")
         self.recent_check.setAccessibleName("Só modelos usados recentemente")
         self.recent_check.toggled.connect(self.apply_filters)
+        self.favorite_check = QCheckBox("Favoritos")
+        self.favorite_check.setAccessibleName("Só modelos favoritos")
+        self.favorite_check.toggled.connect(self.apply_filters)
         checks = QHBoxLayout()
-        checks.addWidget(self.image_only_check)
+        checks.addWidget(self.favorite_check)
         checks.addWidget(self.recent_check)
         checks.addStretch(1)
         filters.addRow(checks)  # linha inteira: com a coluna dos rotulos a galeria ficava larga demais
         box.addLayout(filters)
 
         self.count_label = QLabel()
-        box.addWidget(self.count_label)
+        self.random_button = QPushButton("Su&rpreenda-me")
+        self.random_button.setToolTip("Sorteia um dos modelos da galeria, com os filtros escolhidos.")
+        self.random_button.clicked.connect(self.pick_random)
+        count_row = QHBoxLayout()
+        count_row.addWidget(self.count_label, 1)
+        count_row.addWidget(self.random_button)
+        box.addLayout(count_row)
 
         self.model = TemplateModel(self.thumbnail, self)
         self.gallery = QListView()
@@ -320,8 +346,15 @@ class CoverEditorDialog(QDialog):
         box.addWidget(self.gallery, 1)
         return panel
 
+    @staticmethod
+    def _layout_items(category):
+        return [(layout.name, layout.id) for layout in cover.LAYOUTS if category in ("", layout.category)]
+
     def _filter_combo(self, all_label, items):
         combo = QComboBox()
+        # O nome mais comprido da lista nao manda na largura da galeria (a lista aberta mostra tudo).
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(18)
         combo.addItem(all_label, "")
         for label, value in items:
             combo.addItem(label, value)
@@ -338,13 +371,32 @@ class CoverEditorDialog(QDialog):
         self.template_name_label = QLabel()
         self.template_name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.template_name_label.setWordWrap(True)
-        box.addWidget(self.template_name_label)
+        self.undo_button = self._tool_button("↶", "Desfazer (Ctrl+Z)", self.undo)
+        self.redo_button = self._tool_button("↷", "Refazer (Ctrl+Y)", self.redo)
+        self.favorite_button = self._tool_button("☆", "Guardar nos favoritos", self.toggle_favorite)
+        for sequence, action in ((QKeySequence.StandardKey.Undo, self.undo), (QKeySequence.StandardKey.Redo, self.redo)):
+            QShortcut(sequence, self, activated=action)  # num campo de texto, o Ctrl+Z e o do proprio campo
+        name_row = QHBoxLayout()
+        name_row.addWidget(self.undo_button)
+        name_row.addWidget(self.redo_button)
+        name_row.addWidget(self.template_name_label, 1)
+        name_row.addWidget(self.favorite_button)
+        box.addLayout(name_row)
         self.contrast_label = QLabel()
         self.contrast_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.contrast_label.setWordWrap(True)
         set_style_property(self.contrast_label, "role", "warning")
         box.addWidget(self.contrast_label)
         return panel
+
+    @staticmethod
+    def _tool_button(symbol, name, action):
+        button = QToolButton()
+        button.setText(symbol)
+        button.setToolTip(name)
+        button.setAccessibleName(name)
+        button.clicked.connect(lambda _checked=False: action())
+        return button
 
     def _build_form(self, info):
         panel = QWidget()
@@ -461,13 +513,33 @@ class CoverEditorDialog(QDialog):
         scale_row.addWidget(self.scale_label)
         custom_form.addRow("Tamanho do título:", scale_row)
         self.align_combo = QComboBox()
-        for label, value in (("(o do modelo)", ""), ("Esquerda", "left"), ("Centro", "center"), ("Direita", "right")):
+        for label, value in (("(modelo)", ""), ("Esquerda", "left"), ("Centro", "center"), ("Direita", "right")):
             self.align_combo.addItem(label, value)
         self.align_combo.currentIndexChanged.connect(self.on_adjustment_changed)
-        custom_form.addRow("A&linhamento:", self.align_combo)
+        # Alinhamento e textura na mesma linha, e os dois botoes tambem: o editor precisa caber em 1093 x 650.
+        self.texture_combo = QComboBox()
+        self.texture_combo.setAccessibleName("Textura do fundo")
+        self.texture_combo.addItem("Fundo liso", "")
+        for texture_id, (name, *_rest) in TEXTURES.items():
+            self.texture_combo.addItem(name, texture_id)
+        self.texture_combo.currentIndexChanged.connect(self.on_adjustment_changed)
+        for combo in (self.align_combo, self.texture_combo):  # dois lado a lado: encolhem se faltar largura
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(6)
+        align_row = QHBoxLayout()
+        align_row.addWidget(self.align_combo, 1)
+        align_row.addWidget(self.texture_combo, 1)
+        align_label = QLabel("A&linhar e fundo:")  # addRow com um layout nao liga o atalho a nenhum campo
+        align_label.setBuddy(self.align_combo)
+        custom_form.addRow(align_label, align_row)
+        self.position_button = QPushButton("Posição…")
+        self.position_button.clicked.connect(self.choose_position)
         reset = QPushButton("Restaurar o modelo")
         reset.clicked.connect(self.reset_adjustments)
-        custom_form.addRow("", reset)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.position_button)
+        buttons.addWidget(reset)
+        custom_form.addRow(buttons)
         return custom
 
     def _build_buttons(self):
@@ -519,6 +591,7 @@ class CoverEditorDialog(QDialog):
     def sync_controls(self):
         """Controles a partir de self.settings (sem disparar redesenhos em cascata)."""
         widgets = (self.show_text_check, self.overlay_slider, self.font_combo, self.scale_slider, self.align_combo,
+                   self.texture_combo,
                    *self.focus_sliders.values())
         for widget in widgets:
             widget.blockSignals(True)
@@ -531,12 +604,29 @@ class CoverEditorDialog(QDialog):
             self.font_combo.setCurrentIndex(max(index, 0))
             self.scale_slider.setValue(round(self.settings.title_scale * 100))
             self.align_combo.setCurrentIndex(max(self.align_combo.findData(self.settings.align), 0))
+            self.texture_combo.setCurrentIndex(max(self.texture_combo.findData(self.settings.texture), 0))
         finally:
             for widget in widgets:
                 widget.blockSignals(False)
         self.scale_label.setText(f"{self.scale_slider.value()}%")
         self._sync_image_controls()
         self._sync_color_buttons()
+        self._sync_position_button()
+        self._sync_favorite_button()
+
+    def _sync_position_button(self):
+        usable = self.current_template().layout.uses_position
+        self.position_button.setEnabled(usable)
+        names = ", ".join(f"“{layout.name}”" for layout in cover.LAYOUTS if layout.uses_position)
+        self.position_button.setToolTip("Escolhe a posição do diagrama da capa (FEN)." if usable
+                                        else f"Só nos estilos com diagrama: {names}.")
+
+    def _sync_favorite_button(self):
+        favorite = self.settings.template_id in self.favorite_ids
+        name = "Tirar dos favoritos" if favorite else "Guardar nos favoritos"
+        self.favorite_button.setText("★" if favorite else "☆")
+        self.favorite_button.setToolTip(name)
+        self.favorite_button.setAccessibleName(name)
 
     def _sync_image_controls(self):
         has_image = bool(self.settings.image_path)
@@ -582,8 +672,8 @@ class CoverEditorDialog(QDialog):
         if icon is not None:
             self._thumbs.move_to_end(key)
         else:
-            settings = cover.CoverSettings(template_id=template.id, image_path=self.settings.image_path,
-                                           focus_x=self.settings.focus_x, focus_y=self.settings.focus_y)
+            settings = cover.CoverSettings(template_id=template.id,
+                                           **{name: getattr(self.settings, name) for name in THUMB_FIELDS})
             svg = cover.render_cover_svg(settings, self._sample_text())
             image = svg_to_image(svg, THUMB_W * 2)
             pixmap = QPixmap.fromImage(image)
@@ -596,7 +686,7 @@ class CoverEditorDialog(QDialog):
         return icon
 
     def _thumb_key(self):
-        return (self._sample_text(), self.settings.image_path, self.settings.focus_x, self.settings.focus_y)
+        return (self._sample_text(), *(getattr(self.settings, name) for name in THUMB_FIELDS))
 
     def refresh_thumbnails(self):
         key = self._thumb_key()
@@ -604,38 +694,57 @@ class CoverEditorDialog(QDialog):
         self.model.refresh_thumbnails()
 
     def filtered_templates(self):
-        if self.recent_check.isChecked():  # na ordem de uso, o mais recente primeiro
-            candidates = [cover.get_template(template_id) for template_id in self.recent_ids]
-        else:
-            candidates = cover.list_templates()
+        candidates = cover.list_templates()
+        # Recentes: na ordem de uso; favoritos: na ordem em que foram guardados (o ultimo primeiro).
+        for check, ids in ((self.recent_check, self.recent_ids), (self.favorite_check, self.favorite_ids)):
+            if check.isChecked():
+                allowed = {template.id for template in candidates}
+                candidates = [cover.get_template(template_id) for template_id in ids if template_id in allowed]
         return cover.filter_templates(candidates, self.layout_filter.currentData(), self.palette_filter.currentData(),
-                                      self.type_filter.currentData(), self.image_only_check.isChecked(),
-                                      self.search_edit.text())
+                                      self.type_filter.currentData(), query=self.search_edit.text(),
+                                      category=self.category_filter.currentData())
+
+    def on_category_changed(self, *_args):
+        self._fill_layout_filter()
+        self.apply_filters()
+
+    def _fill_layout_filter(self):
+        """Lista de estilos so com os do grupo escolhido; o estilo marcado fica, se for do grupo."""
+        chosen = self.layout_filter.currentData()
+        blocked = self.layout_filter.blockSignals(True)
+        self.layout_filter.clear()
+        for name, layout_id in [(ALL_LAYOUTS, ""), *self._layout_items(self.category_filter.currentData())]:
+            self.layout_filter.addItem(name, layout_id)
+        self.layout_filter.setCurrentIndex(max(self.layout_filter.findData(chosen), 0))
+        self.layout_filter.blockSignals(blocked)
 
     # Filtros lembrados entre uma abertura e outra (antes a galeria sempre voltava ao comeco).
-    _FILTER_KEYS = (("layout", "layout_filter"), ("palette", "palette_filter"), ("type", "type_filter"))
+    # O grupo vem antes do estilo: e ele que enche a lista de estilos.
+    _FILTER_KEYS = (("category", "category_filter"), ("layout", "layout_filter"), ("palette", "palette_filter"), ("type", "type_filter"))
 
     def gallery_state(self):
         state = {key: getattr(self, combo).currentData() for key, combo in self._FILTER_KEYS}
-        state.update(image_only=self.image_only_check.isChecked(), recent_only=self.recent_check.isChecked(),
-                     search=self.search_edit.text(), recent=list(self.recent_ids))
+        state.update(recent_only=self.recent_check.isChecked(), favorite_only=self.favorite_check.isChecked(),
+                     search=self.search_edit.text(), recent=list(self.recent_ids), favorites=list(self.favorite_ids))
         return state
 
     @staticmethod
-    def _saved_recent_ids(state):
-        """Modelos recentes gravados: so ids que ainda existem, sem repetir, ate RECENT_LIMIT."""
-        recent = state.get("recent")
+    def _saved_ids(state, key, limit):
+        """Modelos gravados (recentes ou favoritos): so ids que ainda existem, sem repetir, ate limit."""
+        saved = state.get(key)
         return list(dict.fromkeys(
-            template_id for template_id in (recent if isinstance(recent, list) else [])
-            if isinstance(template_id, str) and cover.get_template(template_id)))[:RECENT_LIMIT]
+            template_id for template_id in (saved if isinstance(saved, list) else [])
+            if isinstance(template_id, str) and cover.get_template(template_id)))[:limit]
 
     def _restore_gallery(self, state):
-        self.recent_ids = self._saved_recent_ids(state)
+        self.recent_ids = self._saved_ids(state, "recent", RECENT_LIMIT)
+        self.favorite_ids = self._saved_ids(state, "favorites", FAVORITE_LIMIT)
+        self._sync_favorite_check()
         self.recent_check.setEnabled(bool(self.recent_ids))
         self.recent_check.setToolTip("Os últimos modelos que você usou." if self.recent_ids
                                      else "Nenhuma capa usada ainda.")
-        widgets = (self.layout_filter, self.palette_filter, self.type_filter, self.image_only_check,
-                   self.recent_check, self.search_edit)
+        widgets = (self.category_filter, self.layout_filter, self.palette_filter, self.type_filter,
+                   self.recent_check, self.favorite_check, self.search_edit)
         for widget in widgets:
             widget.blockSignals(True)
         try:
@@ -649,9 +758,13 @@ class CoverEditorDialog(QDialog):
 
     def _set_saved_filters(self, state):
         """Poe nos controles os filtros gravados; valor estranho vira "todos" ou vazio."""
+        if state.get("image_only") is True:  # gravado antes dos grupos: era a caixa "So modelos com imagem"
+            state = {"category": "imagem", **state}
         for key, combo in self._FILTER_KEYS:
             getattr(self, combo).setCurrentIndex(max(getattr(self, combo).findData(state.get(key) or ""), 0))
-        self.image_only_check.setChecked(state.get("image_only") is True)
+            if key == "category":
+                self._fill_layout_filter()
+        self.favorite_check.setChecked(state.get("favorite_only") is True and bool(self.favorite_ids))
         self.recent_check.setChecked(state.get("recent_only") is True and bool(self.recent_ids))
         search = state.get("search")
         self.search_edit.setText(search if isinstance(search, str) else "")
@@ -659,7 +772,8 @@ class CoverEditorDialog(QDialog):
     def _clear_filters(self):
         for _key, combo in self._FILTER_KEYS:
             getattr(self, combo).setCurrentIndex(0)
-        self.image_only_check.setChecked(False)
+        self._fill_layout_filter()
+        self.favorite_check.setChecked(False)
         self.recent_check.setChecked(False)
         self.search_edit.clear()
 
@@ -672,6 +786,7 @@ class CoverEditorDialog(QDialog):
     def apply_filters(self, *_args):
         templates = self.filtered_templates()
         self.model.set_templates(templates)
+        self.random_button.setEnabled(bool(templates))
         self.count_label.setText(plural(len(templates), "modelo", "modelos") if templates else "Nenhum modelo com esses filtros.")
         self.select_in_gallery(self.settings.template_id)
 
@@ -692,6 +807,63 @@ class CoverEditorDialog(QDialog):
         self.settings = replace(self.settings, template_id=template_id, **self._colors_for(template_id))
         self.sync_controls()
         self.preview_timer.start()
+
+    def pick_random(self):
+        """Sorteia um modelo da galeria filtrada, diferente do atual."""
+        rows = [row for row, template in enumerate(self.model.templates) if template.id != self.settings.template_id]
+        if rows:
+            self.gallery.setCurrentIndex(self.model.index(random.choice(rows)))
+
+    def toggle_favorite(self):
+        template_id = self.settings.template_id
+        if template_id in self.favorite_ids:
+            self.favorite_ids.remove(template_id)
+        else:
+            self.favorite_ids = [template_id, *self.favorite_ids][:FAVORITE_LIMIT]
+        self._sync_favorite_button()
+        self._sync_favorite_check()
+
+    def _sync_favorite_check(self):
+        """Sem favoritos, a caixa desmarca (a galeria volta inteira) e fica desabilitada."""
+        self.favorite_check.setEnabled(bool(self.favorite_ids))
+        self.favorite_check.setToolTip("Os modelos que você guardou com ☆." if self.favorite_ids
+                                       else "Nenhum favorito: use o botão ☆ sob a prévia.")
+        if not self.favorite_check.isChecked():
+            return
+        if self.favorite_ids:
+            self.apply_filters()
+        else:
+            self.favorite_check.setChecked(False)
+
+    # ------------------------------------------------------------ desfazer
+
+    def _undoable(self):
+        """As escolhas que o desfazer cobre: tudo menos a capa completa, que tem a janela dela."""
+        blank = cover.CoverSettings()
+        return replace(self.settings, **{name: getattr(blank, name) for name in SPREAD_FIELDS})
+
+    def undo(self):
+        self._restore(self.history.undo())
+
+    def redo(self):
+        self._restore(self.history.redo())
+
+    def _restore(self, settings):
+        if settings is None:
+            return
+        old_key = self._thumb_key()
+        self.settings = replace(settings, **{name: getattr(self.settings, name) for name in SPREAD_FIELDS})
+        self.status_label.setText("")
+        self.sync_controls()
+        self.select_in_gallery(self.settings.template_id)
+        if self._thumb_key() != old_key:
+            self.refresh_thumbnails()
+        self.update_preview()
+
+    def _remember(self):
+        self.history.push(self._undoable())
+        self.undo_button.setEnabled(self.history.can_undo)
+        self.redo_button.setEnabled(self.history.can_redo)
 
     def _colors_for(self, template_id):
         """Cores personalizadas ao trocar de modelo: ficam se a paleta e a mesma (mudou so o desenho ou
@@ -719,7 +891,7 @@ class CoverEditorDialog(QDialog):
         self.thumbs_timer.start()
 
     def on_adjustment_changed(self, *_args):
-        focus = (self.settings.focus_x, self.settings.focus_y)
+        thumb_key = self._thumb_key()
         self.settings = replace(
             self.settings,
             show_text=self.show_text_check.isChecked(),
@@ -727,14 +899,15 @@ class CoverEditorDialog(QDialog):
             title_family=self.font_combo.currentData() or "",
             title_scale=self.scale_slider.value() / 100,
             align=self.align_combo.currentData() or "",
+            texture=self.texture_combo.currentData() or "",
             focus_x=self.focus_sliders["focus_x"].value() / 100,
             focus_y=self.focus_sliders["focus_y"].value() / 100,
         )
         self.scale_label.setText(f"{self.scale_slider.value()}%")
         self._sync_image_controls()
         self.preview_timer.start()
-        if focus != (self.settings.focus_x, self.settings.focus_y):
-            self.thumbs_timer.start()  # as miniaturas com foto usam o mesmo enquadramento
+        if thumb_key != self._thumb_key():
+            self.thumbs_timer.start()  # as miniaturas usam o mesmo enquadramento e a mesma textura
 
     def choose_color(self, field, label):
         palette = cover.resolve_palette(self.current_template(), self.settings)
@@ -745,11 +918,46 @@ class CoverEditorDialog(QDialog):
         self._sync_color_buttons()
         self.preview_timer.start()
 
+    def choose_position(self):
+        """Pede o FEN ate ele ser valido; vazio volta a posicao do modelo."""
+        text = self.settings.position
+        while True:
+            text, accepted = QInputDialog.getText(
+                self, "Posição do diagrama", "FEN da posição (vazio: a do modelo):", text=text)
+            if not accepted:
+                return
+            text = _plain_text(text)
+            if not text or cover.read_position(text):
+                break
+            QMessageBox.warning(self, "Posição do diagrama",
+                                "Não foi possível ler essa posição. Cole o FEN inteiro ou só a parte das peças, "
+                                "como em “8/8/4k3/8/4P3/4K3/8/8”.")
+        self.settings = replace(self.settings, position=text)
+        self.refresh_thumbnails()
+        self.preview_timer.start()
+
     def reset_adjustments(self):
         self.settings = cover.CoverSettings(template_id=self.settings.template_id,
                                             **{name: getattr(self.settings, name) for name in BOOK_FIELDS})
         self.sync_controls()
+        self.refresh_thumbnails()
         self.preview_timer.start()
+
+    @staticmethod
+    def _dropped_image(mime):
+        """Caminho da primeira imagem entre os arquivos arrastados, ou vazio."""
+        paths = [url.toLocalFile() for url in mime.urls()]
+        return next((path for path in paths if path.lower().endswith(IMAGE_SUFFIXES)), "")
+
+    def dragEnterEvent(self, event):
+        if self._dropped_image(event.mimeData()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        path = self._dropped_image(event.mimeData())
+        if path:
+            event.acceptProposedAction()
+            self.set_image(path)
 
     def import_image(self):
         path, _ = QFileDialog.getOpenFileName(self, "Importar imagem da capa", self.last_dir, IMAGE_FILTER)
@@ -799,6 +1007,7 @@ class CoverEditorDialog(QDialog):
         self.preview_timer.start()
 
     def update_preview(self):
+        self._remember()
         template = self.current_template()
         svg = cover.render_cover_svg(self.settings, self._sample_text())
         self.preview_label.set_svg(svg)

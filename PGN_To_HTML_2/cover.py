@@ -23,58 +23,34 @@ import re
 from dataclasses import asdict, dataclass, fields, replace
 from functools import lru_cache
 
-import chess.svg
-
 try:
     from . import plain_text
+    from .cover_base import (  # noqa: F401  (o resto do programa le daqui: cover.PALETTES...)
+        BOTTOM_LIMIT, CATEGORIES, DIAGRAM_FEN, DY, HEIGHT, INNER, MARGIN, PALETTES, TITLE_FONTS,
+        TYPEPAIRS, WIDTH, Layout, Palette, TypePair, bottom_block, circle, classic_piece, contrast, diagram,
+        diagram_squares, draw_behind, legible_on, luminance, mask, mix, piece, polygon,
+        read_position, readable_on, rotated_piece, text_below,
+    )
+    from .cover_styles import STYLES
+    from .cover_textures import TEXTURES, texture_markup
     from .text_find import fold as _fold
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import plain_text
+    from cover_base import (  # noqa: F401  (o resto do programa le daqui: cover.PALETTES...)
+        BOTTOM_LIMIT, CATEGORIES, DIAGRAM_FEN, DY, HEIGHT, INNER, MARGIN, PALETTES, TITLE_FONTS,
+        TYPEPAIRS, WIDTH, Layout, Palette, TypePair, bottom_block, circle, classic_piece, contrast, diagram,
+        diagram_squares, draw_behind, legible_on, luminance, mask, mix, piece, polygon,
+        read_position, readable_on, rotated_piece, text_below,
+    )
+    from cover_styles import STYLES
+    from cover_textures import TEXTURES, texture_markup
     from text_find import fold as _fold
-
-WIDTH, HEIGHT = 1200, 1697  # proporcao do A4 (1:raiz de 2): a capa ocupa a folha inteira
-DY = HEIGHT - 1800  # os layouts nasceram em 1200 x 1800; o que fica no pe da pagina sobe DY
-BOTTOM_LIMIT = HEIGHT - 24  # nenhum texto passa daqui (pe da folha)
-MARGIN = 100
 
 TITLE_REQUIRED = "Informe o título do livro."
 AUTHOR_REQUIRED = "Informe o autor do livro."
 
 
 # ----------------------------------------------------------------- dados
-
-
-@dataclass(frozen=True)
-class Palette:
-    id: str
-    name: str
-    bg: str  # fundo
-    fg: str  # texto sobre o fundo (contraste AA)
-    accent: str  # faixas, blocos, molduras
-    on_accent: str  # texto sobre accent (contraste AA)
-    light: str  # casa clara (decorativa)
-    dark: str  # casa escura (decorativa)
-    muted: str  # subtitulo e editora sobre o fundo (contraste AA)
-
-
-@dataclass(frozen=True)
-class TypePair:
-    id: str
-    name: str
-    title_family: str
-    body_family: str
-    title_weight: str = "700"
-    uppercase: bool = False
-    italic: bool = False
-    width_factor: float = 0.56  # largura media de um caractere, em em
-
-
-@dataclass(frozen=True)
-class Layout:
-    id: str
-    name: str
-    draw: object  # funcao(canvas) -> None
-    uses_image: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,6 +106,8 @@ class CoverSettings:
     # recorte era sempre pelo centro e podia cortar o assunto da foto.
     focus_x: float = 0.5
     focus_y: float = 0.5
+    texture: str = ""  # textura do fundo (cover_textures.TEXTURES)
+    position: str = ""  # FEN do diagrama, nos estilos com diagrama; vazio = a do modelo
     # Capa completa para grafica (cover_spread): contracapa e lombada.
     back_text: str = ""  # sinopse
     isbn: str = ""  # como o usuario digitou (com hifens)
@@ -163,6 +141,10 @@ class CoverSettings:
                 setattr(settings, name, "")
         if settings.align not in ALIGNMENTS:
             settings.align = ""
+        if settings.texture not in TEXTURES:
+            settings.texture = ""
+        if read_position(settings.position) is None:
+            settings.position = ""
         if get_template(settings.template_id) is None:
             settings.template_id = default_template_id()
         return settings
@@ -205,97 +187,7 @@ def alt_text(text):
     return ", ".join(parts)
 
 
-# ----------------------------------------------------------------- contraste (WCAG 2.2)
-
-
-def _channel(value):
-    value /= 255
-    return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
-
-
-def luminance(color):
-    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
-
-
-def contrast(color_a, color_b):
-    high, low = sorted((luminance(color_a), luminance(color_b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def readable_on(color):
-    """Preto ou branco, o que contrastar mais com color."""
-    return "#FFFFFF" if contrast("#FFFFFF", color) >= contrast("#111111", color) else "#111111"
-
-
-def legible_on(background, candidates, minimum=4.5):
-    """A cor de candidates que mais contrasta com background; abaixo do minimo, preto ou branco.
-
-    As casas claras e escuras sao decorativas e nem sempre contrastam entre si
-    (a auditoria do FigCraft achou letras a-h a 2,3:1 sobre as colunas)."""
-    best = max(candidates, key=lambda color: contrast(color, background))
-    return best if contrast(best, background) >= minimum else readable_on(background)
-
-
-# ----------------------------------------------------------------- catalogo
-
-PALETTES = (
-    Palette("marfim", "Ébano e marfim", "#F5F0E6", "#1C1A17", "#1C1A17", "#F5F0E6", "#EDE3CF", "#2B2620", "#5A5246"),
-    Palette("torneio", "Verde de torneio", "#F3F1E7", "#1F3A2B", "#2E5E43", "#FFFFFF", "#EEEED2", "#769656", "#4A5A4F"),
-    Palette("marinho", "Azul-marinho e ouro", "#14213D", "#F4EBD0", "#C9A227", "#14213D", "#E5D3A1", "#24375E", "#C9B98A"),
-    Palette("vinho", "Vinho e creme", "#5B1A2B", "#F8EBD8", "#E8C07D", "#3A0F1B", "#F3DFC1", "#7A2A3E", "#E7C9B5"),
-    Palette("grafite", "Grafite e coral", "#22252A", "#F2F2F2", "#E0533D", "#16181C", "#3A3F47", "#2C3036", "#B8BDC6"),
-    Palette("sepia", "Sépia antigo", "#EADBC0", "#3B2A1A", "#7A4E2D", "#FBF3E4", "#F2E6CF", "#B58863", "#6B513A"),
-    Palette("areia", "Areia e ferrugem", "#E9E2D4", "#2D2A26", "#A4522A", "#FFFFFF", "#F3EDE2", "#8C7B66", "#5E574D"),
-    Palette("floresta", "Floresta", "#1E3B2F", "#EEF3E8", "#A7C957", "#14261E", "#C9DDB0", "#2D5443", "#B9CDB0"),
-    Palette("oceano", "Oceano", "#E8F1F5", "#0E2A3B", "#0B5D7A", "#FFFFFF", "#CFE3EC", "#2F7FA0", "#3C5A6B"),
-    Palette("terracota", "Terracota", "#F6E9DF", "#3D1F12", "#B34A26", "#FFFFFF", "#F0D5C2", "#C4693F", "#6E4330"),
-    Palette("lavanda", "Lavanda", "#EFEAF6", "#2A1E44", "#5B3E96", "#FFFFFF", "#DDD3EE", "#8E79B9", "#55467A"),
-    Palette("noite", "Noite e âmbar", "#0F1020", "#E9E6FF", "#F2C14E", "#1A1426", "#2A2C4A", "#1B1D36", "#B3AFD6"),
-    Palette("papel", "Papel e tinta", "#FFFFFF", "#111111", "#D7263D", "#FFFFFF", "#EEEEEE", "#222222", "#555555"),
-    Palette("madeira", "Madeira", "#F0D9B5", "#2B1B0E", "#B58863", "#1E120A", "#F0D9B5", "#B58863", "#5C3F26"),
-)
-
-TYPEPAIRS = (
-    TypePair("classica", "Serifa clássica", "Georgia, 'Times New Roman', serif", "Georgia, 'Times New Roman', serif",
-             width_factor=0.56),
-    TypePair("elegante", "Elegante", "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
-             "'Palatino Linotype', 'Book Antiqua', Palatino, serif", title_weight="400", italic=True,
-             width_factor=0.5),
-    TypePair("moderna", "Moderna", "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
-             "'Segoe UI', 'Helvetica Neue', Arial, sans-serif", width_factor=0.56),
-    TypePair("impacto", "Impacto", "Impact, 'Arial Narrow', sans-serif", "'Segoe UI', Arial, sans-serif",
-             title_weight="400", uppercase=True, width_factor=0.62),
-    TypePair("editorial", "Editorial", "Georgia, 'Times New Roman', serif", "'Trebuchet MS', 'Segoe UI', sans-serif",
-             uppercase=True, width_factor=0.76),
-)
-
-# Fontes oferecidas no editor (as de TYPEPAIRS e outras comuns no Windows).
-TITLE_FONTS = (
-    "Georgia", "Palatino Linotype", "Book Antiqua", "Times New Roman", "Cambria", "Garamond",
-    "Segoe UI", "Arial", "Arial Black", "Trebuchet MS", "Verdana", "Tahoma", "Impact", "Century Gothic",
-    "Franklin Gothic Medium", "Bookman Old Style", "Constantia", "Calibri",
-)
-
-
 # ----------------------------------------------------------------- pecas e imagens
-
-
-def _piece_markup(symbol, fill, detail):
-    """Peca do python-chess (45 x 45) recolorida: fill no corpo, detail nos tracos claros."""
-    markup = chess.svg.PIECES[symbol.lower()]  # pecas pretas: corpo cheio, detalhes claros
-    markup = re.sub(r'\s(id|class)="[^"]*"', "", markup)
-    # Em dois passos: se fill for branco, a segunda troca nao pode pega-lo.
-    markup = re.sub(r"#000000\b|#000\b", "@FILL@", markup)
-    markup = re.sub(r"#ffffff\b|#fff\b", "@DETAIL@", markup, flags=re.IGNORECASE)
-    return markup.replace("@FILL@", fill).replace("@DETAIL@", detail)
-
-
-def piece(symbol, x, y, size, fill, detail, opacity=1.0):
-    scale = size / 45
-    opacity_attr = f' opacity="{opacity:.2f}"' if opacity < 1 else ""
-    return (f'<g transform="translate({x:.1f},{y:.1f}) scale({scale:.4f})"{opacity_attr}>'
-            f"{_piece_markup(symbol, fill, detail)}</g>")
 
 
 @lru_cache(maxsize=64)
@@ -445,6 +337,7 @@ class Canvas:
         self.t = template.typepair
         self.title_family = (f"'{settings.title_family}', {self.t.title_family}"
                              if settings.title_family else self.t.title_family)
+        self.position = read_position(settings.position) or read_position(DIAGRAM_FEN)
         self.parts = []
         self.lowest_text = 0.0  # pe do texto mais baixo (linha de base + descendente)
         self.bottom_limit = BOTTOM_LIMIT  # o layout aperta quando tem moldura embaixo
@@ -463,6 +356,12 @@ class Canvas:
         if rx:
             attrs += f' rx="{rx}"'
         self.add(f"<rect {attrs}/>")
+
+    def page(self, fill):
+        """Fundo da folha inteira, com a textura escolhida no editor."""
+        self.rect(0, 0, WIDTH, HEIGHT, fill)
+        texts = (self.p.fg, self.p.muted) if fill == self.p.bg else (self.p.on_accent,)
+        self.add(texture_markup(self.settings.texture, fill, texts))
 
     def frame(self, x, y, w, h, color, width):
         self.rect(x, y, w, h, "none", stroke=color, stroke_width=width)
@@ -595,20 +494,11 @@ class Canvas:
 
 # ----------------------------------------------------------------- layouts
 
-INNER = WIDTH - 2 * MARGIN
-
-
-def _bottom_block(c, top, color, muted, align="center", x=MARGIN, width=INNER):
-    """Autor e editora empilhados a partir de top."""
-    y = c.author(x, top, width, color, align=align)
-    if c.text.publisher:
-        c.publisher(x, max(y + 60, HEIGHT - 170), width, muted, align=align)
-
 
 def draw_classico(c):
     p = c.p
     c.bottom_limit = HEIGHT - 72 - 20  # acima da moldura interna
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.frame(50, 50, WIDTH - 100, HEIGHT - 100, p.accent, 6)
     c.frame(72, 72, WIDTH - 144, HEIGHT - 144, p.accent, 2)
     y = c.title(MARGIN + 40, 430, INNER - 80, p.fg)
@@ -617,22 +507,22 @@ def draw_classico(c):
     c.rect(WIDTH / 2 - 14, y + 56, 28, 28, p.accent)
     king_y = max(y + 130, 1080 + DY)
     c.piece("k", WIDTH / 2 - 90, king_y, 180, p.accent)
-    _bottom_block(c, max(1380 + DY, king_y + 230), p.fg, p.muted)
+    bottom_block(c, max(1380 + DY, king_y + 230), p.fg, p.muted)
 
 
 def draw_tabuleiro_topo(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.board(0, 0, 8, 4, WIDTH / 8)
     c.rect(0, 600, WIDTH, 12, p.accent)
     y = c.title(MARGIN, 700, INNER, p.fg, max_lines=3, align="left")  # 4 linhas empurravam o autor para fora
     y = c.subtitle(MARGIN, y + 36, INNER, p.muted, align="left")
-    _bottom_block(c, max(1420 + DY, y + 80), p.fg, p.muted, align="left")
+    bottom_block(c, max(1420 + DY, y + 80), p.fg, p.muted, align="left")
 
 
 def draw_tabuleiro_canto(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     corner_x, corner_y = 880, 1460 - 560 * 2 ** 0.5  # ponta de cima do tabuleiro girado
     c.add('<g transform="translate(880,1460) rotate(45)">')
     c.board(-560, -560, 8, 8, 140)
@@ -652,31 +542,31 @@ def draw_tabuleiro_canto(c):
 
 def draw_faixa_central(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.board(0, 120, 8, 1, WIDTH / 8, opacity=0.9)
     c.rect(0, 540, WIDTH, 600, p.accent)
     size, lines = c.fit_title(INNER, 140, 3)
     block = size * 1.08 * len(lines)
     y = c.title(MARGIN, 540 + (600 - block) / 2 - 20, INNER, p.on_accent, max_lines=3)
     c.subtitle(MARGIN, min(y + 24, 1070), INNER, p.on_accent, size=44)
-    _bottom_block(c, 1240, p.fg, p.muted)
+    bottom_block(c, 1240, p.fg, p.muted)
 
 
 def draw_faixa_lateral(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.board(0, 0, 1, 8, HEIGHT / 8)
     c.rect(HEIGHT / 8, 0, 10, HEIGHT, p.accent)
     left = HEIGHT / 8 + 90
     width = WIDTH - left - MARGIN + 20
     y = c.title(left, 320, width, p.fg, size=130, align="left")
     y = c.subtitle(left, y + 36, width, p.muted, align="left")
-    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
+    bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
 
 
 def draw_cavalo(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.piece("n", 330, 760, 1050, p.accent, p.bg, opacity=0.95)
     y = c.title(MARGIN, 150, INNER, p.fg, align="left")
     y = c.subtitle(MARGIN, y + 36, INNER - 160, p.muted, align="left")
@@ -687,7 +577,7 @@ def draw_cavalo(c):
 
 def draw_minimalista(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(MARGIN, 220, 160, 10, p.accent)
     y = c.title(MARGIN, 290, INNER - 120, p.fg, size=110, align="left")
     c.subtitle(MARGIN, y + 30, INNER - 200, p.muted, size=46, align="left")
@@ -699,7 +589,7 @@ def draw_minimalista(c):
 
 def draw_blocos(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(0, 0, WIDTH, 1060, p.accent)
     c.board(WIDTH - 2 * 75 - MARGIN, MARGIN, 2, 2, 75, light=p.on_accent, dark="none")
     size, lines = c.fit_title(INNER, 150, 4)
@@ -708,12 +598,12 @@ def draw_blocos(c):
         top -= 120
     y = c.title(MARGIN, top, INNER, p.on_accent, align="left")
     c.subtitle(MARGIN, y + 30, INNER, p.on_accent, align="left")
-    _bottom_block(c, 1170, p.fg, p.muted, align="left")
+    bottom_block(c, 1170, p.fg, p.muted, align="left")
 
 
 def draw_coordenadas(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     step_x, step_y = WIDTH / 8, HEIGHT / 8
     for index in range(1, 8):
         c.line(index * step_x, 0, index * step_x, HEIGHT, p.muted, 2, opacity=0.35)
@@ -735,7 +625,7 @@ def draw_coordenadas(c):
 
 def draw_fileira_peoes(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(0, 1240 + DY, WIDTH, HEIGHT - 1240 - DY, p.accent)
     for index in range(8):
         c.piece("p", index * WIDTH / 8 + 7, 1100 + DY, 136, p.accent, p.bg)
@@ -749,29 +639,29 @@ def draw_fileira_peoes(c):
 
 def draw_tabuleiro_fundo(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.board(0, (HEIGHT - WIDTH) / 2, 8, 8, WIDTH / 8, light="none", dark=p.fg, opacity=0.08)
     c.rect(0, 0, WIDTH, 26, p.accent)
     c.rect(0, HEIGHT - 26, WIDTH, 26, p.accent)
     y = c.title(MARGIN, 520, INNER, p.fg)
     y = c.subtitle(MARGIN, y + 40, INNER, p.muted)
-    _bottom_block(c, max(1360 + DY, y + 80), p.fg, p.muted)
+    bottom_block(c, max(1360 + DY, y + 80), p.fg, p.muted)
 
 
 def draw_medalhao(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.add(f'<circle cx="{WIDTH / 2}" cy="520" r="320" fill="{p.accent}"/>')
     c.add(f'<circle cx="{WIDTH / 2}" cy="520" r="345" fill="none" stroke="{p.accent}" stroke-width="4"/>')
     c.piece("k", WIDTH / 2 - 205, 305, 410, p.on_accent, p.accent)
     y = c.title(MARGIN, 930, INNER, p.fg, size=120, max_lines=3)
     y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
-    _bottom_block(c, max(1440 + DY, y + 70), p.fg, p.muted)
+    bottom_block(c, max(1440 + DY, y + 70), p.fg, p.muted)
 
 
 def draw_diagonal(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.add(f'<path d="M0,{1180 + DY} L{WIDTH},{820 + DY} L{WIDTH},{HEIGHT} L0,{HEIGHT} Z" fill="{p.accent}"/>')
     c.add(f'<path d="M0,{1130 + DY} L{WIDTH},{770 + DY}" stroke="{p.accent}" stroke-width="8"/>')
     y = c.title(MARGIN, 180, INNER, p.fg, align="left")
@@ -783,7 +673,7 @@ def draw_diagonal(c):
 
 def draw_colunas(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     for index in range(8):
         column = p.dark if index % 2 else p.light
         c.rect(index * WIDTH / 8, 0, WIDTH / 8, 760, column)
@@ -793,12 +683,12 @@ def draw_colunas(c):
     c.rect(0, 760, WIDTH, 14, p.accent)
     y = c.title(MARGIN, 860, INNER, p.fg, max_lines=3)
     y = c.subtitle(MARGIN, y + 36, INNER, p.muted)
-    _bottom_block(c, max(1450 + DY, y + 70), p.fg, p.muted)
+    bottom_block(c, max(1450 + DY, y + 70), p.fg, p.muted)
 
 
 def draw_rei_dama(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(0, HEIGHT - 420, WIDTH, 420, p.accent)
     c.piece("q", 210, 900 + DY, 460, p.fg, p.bg)
     c.piece("k", 530, 880 + DY, 480, p.accent, p.bg)
@@ -828,7 +718,7 @@ def draw_foto_cheia(c):
 
 def draw_foto_janela(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.image(MARGIN, MARGIN, INNER, 830)
     c.frame(MARGIN - 16, MARGIN - 16, INNER + 32, 862, p.accent, 8)
     if not c.show_text():
@@ -842,7 +732,7 @@ def draw_foto_janela(c):
 
 def draw_foto_metade(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.accent)
+    c.page(p.accent)
     c.image(0, 0, WIDTH, 1000 + DY)
     c.board(0, 1000 + DY, 8, 1, WIDTH / 8, opacity=1.0)
     if not c.show_text():
@@ -867,50 +757,18 @@ def draw_capa_propria(c):
 
 # ----------------------------------------------------------------- layouts novos (2026-12-02)
 
-DIAGRAM_FEN = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4"  # mate do pastor
 OPENING_MOVES = ("1. e4 e5", "2. Cf3 Cc6", "3. Bb5 a6", "4. Ba4 Cf6", "5. O-O Be7", "6. Te1 b5")
-
-
-def mix(color_a, color_b, weight=0.5):
-    """Cor entre color_a (weight 0) e color_b (weight 1)."""
-    channels = [round(int(color_a[i:i + 2], 16) * (1 - weight) + int(color_b[i:i + 2], 16) * weight)
-                for i in (1, 3, 5)]
-    return "#" + "".join(f"{value:02X}" for value in channels)
-
-
-def diagram_squares(p):
-    """Casas de um diagrama com pecas classicas (brancas contornadas e pretas) visiveis nas duas.
-
-    Casa clara: a cor da paleta mais clara (contraste com as pecas pretas).
-    Casa escura: um tom medio, nem tao escuro que esconda a peca preta nem tao
-    claro que se confunda com a casa clara."""
-    light = max((p.light, p.bg, p.fg), key=lambda color: contrast(color, "#000000"))
-    candidates = [p.dark, p.accent, p.muted, mix(light, p.accent), mix(light, p.dark), mix(light, "#808080")]
-    candidates = [color for color in candidates if contrast(color, light) >= 1.6] or [mix(light, "#000000", 0.45)]
-    dark = max(candidates, key=lambda color: min(contrast(color, "#000000"), contrast(color, "#FFFFFF")))
-    return light, dark
-
-
-def classic_piece(symbol, x, y, size):
-    """Peca do python-chess nas cores de diagrama (branca com contorno preto, preta cheia)."""
-    markup = re.sub(r'\s(id|class)="[^"]*"', "", chess.svg.PIECES[symbol])
-    return f'<g transform="translate({x:.1f},{y:.1f}) scale({size / 45:.4f})">{markup}</g>'
 
 
 def draw_diagrama(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     square, left, top = 90, 240, 130  # casas de 90 px: sobra lugar para titulo longo, subtitulo e autor
-    light, dark = diagram_squares(p)
     c.rect(left - 22, top - 22, 8 * square + 44, 8 * square + 44, p.accent)
-    c.board(left, top, 8, 8, square, light=light, dark=dark)
-    board = chess.Board(DIAGRAM_FEN)
-    for square_index, piece_obj in board.piece_map().items():
-        col, row = chess.square_file(square_index), 7 - chess.square_rank(square_index)
-        c.add(classic_piece(piece_obj.symbol(), left + col * square + 4, top + row * square + 4, square - 8))
+    diagram(c, left, top, square)
     y = c.title(MARGIN, 940, INNER, p.fg, size=120, max_lines=3)
     y = c.subtitle(MARGIN, y + 24, INNER, p.muted, size=44)
-    _bottom_block(c, max(1420 + DY, y + 60), p.fg, p.muted)
+    bottom_block(c, max(1420 + DY, y + 60), p.fg, p.muted)
 
 
 def draw_tabuleiro_inteiro(c):
@@ -931,7 +789,7 @@ def draw_tabuleiro_inteiro(c):
 def draw_torre_faixa(c):
     p = c.p
     band = 380
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(0, 0, band, HEIGHT, p.accent)
     c.piece("r", (band - 300) / 2, HEIGHT - 470, 300, p.on_accent, p.accent)
     for index, symbol in enumerate("pnb"):
@@ -940,12 +798,12 @@ def draw_torre_faixa(c):
     width = WIDTH - left - 80
     y = c.title(left, 200, width, p.fg, size=120, align="left")
     y = c.subtitle(left, y + 30, width, p.muted, size=44, align="left")
-    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
+    bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left", x=left, width=width)
 
 
 def draw_exercito(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     y = c.title(MARGIN, 170, INNER, p.fg, size=130, max_lines=3)
     y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
     c.line(WIDTH / 2 - 100, y + 50, WIDTH / 2 + 100, y + 50, p.accent, 5)
@@ -962,20 +820,20 @@ def draw_exercito(c):
 
 def draw_dama(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     # Cor solida ja misturada (fundo + 14% do destaque), e nao opacidade: mesmo visual, sem
     # transparencia na impressao, e a auditoria de contraste ve o fundo real sob o titulo.
     c.piece("q", 80, 330, 1040, mix(p.bg, p.accent, 0.14), p.bg)
     y = c.title(MARGIN, 560, INNER, p.fg, size=140, max_lines=4)
     y = c.subtitle(MARGIN, y + 34, INNER, p.muted, size=48)
     c.rect(WIDTH / 2 - 14, y + 50, 28, 28, p.accent)
-    _bottom_block(c, max(1430 + DY, y + 130), p.fg, p.muted)
+    bottom_block(c, max(1430 + DY, y + 130), p.fg, p.muted)
 
 
 def draw_molduras(c):
     p = c.p
     c.bottom_limit = HEIGHT - (40 + 4 * 26) - 20  # acima da quinta moldura
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     for index, width in enumerate((10, 6, 4, 2, 1)):
         inset = 40 + index * 26
         c.frame(inset, inset, WIDTH - 2 * inset, HEIGHT - 2 * inset, p.accent, width)
@@ -989,7 +847,7 @@ def draw_molduras(c):
 
 def draw_notacao(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     rule_x = 800
     c.rect(rule_x, 200, 8, 1150 + DY, p.accent)
     for index, move in enumerate(OPENING_MOVES):
@@ -998,12 +856,12 @@ def draw_notacao(c):
     width = rule_x - MARGIN - 60
     y = c.title(MARGIN, 200, width, p.fg, size=120, max_lines=5, align="left")
     y = c.subtitle(MARGIN, y + 30, width, p.muted, size=44, align="left")
-    _bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left")
+    bottom_block(c, max(1400 + DY, y + 80), p.fg, p.muted, align="left")
 
 
 def draw_ataque(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     king_x, king_y, king = 720, 1060 + DY, 400
     target = (king_x + king / 2, king_y + king * 0.55)
     for start in ((0, 1000 + DY), (0, 1380 + DY), (260, HEIGHT)):
@@ -1020,7 +878,7 @@ def draw_ataque(c):
 
 def draw_casas_soltas(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     square = 120
     for row in range(7):
         for col in range(10):
@@ -1031,12 +889,12 @@ def draw_casas_soltas(c):
                 c.rect(col * square, row * square, square - 6, square - 6, color)
     y = c.title(MARGIN, 940 + DY, INNER, p.fg, size=130, max_lines=3, align="left")
     y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46, align="left")
-    _bottom_block(c, max(1440 + DY, y + 60), p.fg, p.muted, align="left")
+    bottom_block(c, max(1440 + DY, y + 60), p.fg, p.muted, align="left")
 
 
 def draw_cartaz(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.accent)
+    c.page(p.accent)
     y = c.title(MARGIN, 150, INNER, p.on_accent, size=200, max_lines=4, align="left")
     c.rect(MARGIN, y + 50, INNER, 14, p.on_accent)
     y = c.subtitle(MARGIN, y + 100, INNER, p.on_accent, size=50, align="left")
@@ -1048,16 +906,12 @@ def draw_cartaz(c):
 
 def draw_foto_medalhao(c):
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     size, left, top = 780, (WIDTH - 780) / 2, 130
     c.image(left, top, size, size)
     radius, cx, cy = size / 2, WIDTH / 2, top + size / 2
-    # Mascara: quadrado com furo redondo (evenodd), na cor do fundo, sobre a foto.
-    # A mascara passa 20 px da foto em cada lado: rente a borda, a foto vazava um fio no PDF.
-    pad = 20
-    c.add(f'<path fill="{p.bg}" fill-rule="evenodd" d="M{left - pad},{top - pad} h{size + 2 * pad} '
-          f'v{size + 2 * pad} h-{size + 2 * pad} Z '
-          f'M{cx - radius},{cy} a{radius},{radius} 0 1,0 {2 * radius},0 a{radius},{radius} 0 1,0 -{2 * radius},0 Z"/>')
+    mask(c, (left, top, size, size), f"M{cx - radius},{cy} a{radius},{radius} 0 1,0 {2 * radius},0 "
+         f"a{radius},{radius} 0 1,0 -{2 * radius},0 Z", p.bg)
     c.add(f'<circle cx="{cx}" cy="{cy}" r="{radius + 14}" fill="none" stroke="{p.accent}" stroke-width="8"/>')
     if not c.show_text():
         return
@@ -1071,7 +925,7 @@ def draw_foto_medalhao(c):
 def draw_foto_lateral(c):
     p = c.p
     photo = 540
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.image(0, 0, photo, HEIGHT)
     c.rect(photo, 0, 12, HEIGHT, p.accent)
     if not c.show_text():
@@ -1088,39 +942,10 @@ def draw_foto_lateral(c):
 # ------------------------------------------------------------ estilos de 2026-12-04 (+560 modelos)
 
 
-def _circle(c, cx, cy, r, fill, stroke=None, width=0, opacity=1.0):
-    attrs = f'cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}"'
-    if opacity < 1:
-        attrs += f' fill-opacity="{opacity:.2f}"'
-    if stroke:
-        attrs += f' stroke="{stroke}" stroke-width="{width}"'
-    c.add(f"<circle {attrs}/>")
-
-
-def _polygon(c, points, fill, opacity=1.0):
-    path = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points) + " Z"
-    extra = f' fill-opacity="{opacity:.2f}"' if opacity < 1 else ""
-    c.add(f'<path d="{path}" fill="{fill}"{extra}/>')
-
-
-def _rotated_piece(c, symbol, cx, cy, size, angle, fill, detail):
-    """Peca girada em torno do proprio centro (o rei tombado)."""
-    c.add(f'<g transform="translate({cx:.1f},{cy:.1f}) rotate({angle})">'
-          f"{piece(symbol, -size / 2, -size / 2, size, fill, detail)}</g>")
-
-
-def _text_below(c, top, align="center", x=MARGIN, width=INNER, min_author=1300):
-    """Subtitulo, autor e editora a partir de top, todos sobre o fundo."""
-    y = c.subtitle(x, top, width, c.p.muted, size=46, align=align)
-    y = c.author(x, max(min_author, y + 50), width, c.p.fg, size=54, align=align)
-    if c.text.publisher:
-        c.publisher(x, max(y + 40, HEIGHT - 150), width, c.p.muted, size=30, align=align)
-
-
 def draw_relogio(c):
     """Relogio de partida: dois mostradores, um botao baixado (a vez e do outro lado)."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     y = c.title(MARGIN, 150, INNER, p.fg, size=128, max_lines=3)
     y = c.subtitle(MARGIN, y + 30, INNER, p.muted, size=46)
     top = max(820, y + 120)
@@ -1130,7 +955,7 @@ def draw_relogio(c):
     c.rect(left, top, width, height, p.accent, rx=34)
     for side in (-1, 1):
         cx, cy = WIDTH / 2 + side * 180, top + height / 2
-        _circle(c, cx, cy, 140, p.bg, p.fg, 6)
+        circle(c, cx, cy, 140, p.bg, p.fg, 6)
         for tick in range(12):
             angle = tick * math.pi / 6
             inner = 112 if tick % 3 else 98
@@ -1139,8 +964,8 @@ def draw_relogio(c):
         minutes = 0.0 if side < 0 else 4.6  # o da direita marca cinco para a hora: bandeira quase caindo
         c.line(cx, cy, cx + 96 * math.sin(minutes * 1.0472), cy - 96 * math.cos(minutes * 1.0472), p.fg, 7)
         c.line(cx, cy, cx + 60 * math.sin(minutes * 0.0873 + 1.2), cy - 60 * math.cos(minutes * 0.0873 + 1.2), p.fg, 9)
-        _circle(c, cx, cy, 11, p.fg)
-    _polygon(c, [(WIDTH / 2 + 180 + 10, top + 46), (WIDTH / 2 + 180 + 42, top + 58), (WIDTH / 2 + 180 + 10, top + 70)],
+        circle(c, cx, cy, 11, p.fg)
+    polygon(c, [(WIDTH / 2 + 180 + 10, top + 46), (WIDTH / 2 + 180 + 42, top + 58), (WIDTH / 2 + 180 + 10, top + 70)],
              p.accent)  # a bandeira
     c.author(MARGIN, top + height + 90, INNER, p.fg, size=58)
     if c.text.publisher:
@@ -1150,20 +975,20 @@ def draw_relogio(c):
 def draw_brancas_pretas(c):
     """Pagina partida ao meio: rei claro no fundo escuro e rei escuro no claro, frente a frente."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     c.rect(0, 0, WIDTH / 2, 760, p.fg)
     size = 380
     c.piece("k", (WIDTH / 2 - size) / 2, 200, size, p.bg, p.fg)
     c.piece("k", WIDTH / 2 + (WIDTH / 2 - size) / 2, 200, size, p.fg, p.bg)
     c.rect(0, 760, WIDTH, 12, p.accent)
     y = c.title(MARGIN, 850, INNER, p.fg, size=120, max_lines=3)
-    _text_below(c, y + 30)
+    text_below(c, y + 30)
 
 
 def draw_rei_tombado(c):
     """O fim da partida: o rei deitado no tabuleiro e a dama de pe."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     y = c.title(MARGIN, 150, INNER, p.fg, size=128, max_lines=3, align="left")
     c.subtitle(MARGIN, y + 30, INNER - 320, p.muted, size=46, align="left")
     board_top, square = 1010, WIDTH / 8
@@ -1172,7 +997,7 @@ def draw_rei_tombado(c):
     king = 330
     c.add(f'<ellipse cx="470" cy="{board_top - 6}" rx="{king * 0.5:.1f}" ry="16" fill="{p.fg}" fill-opacity="0.18"/>')
     # Deitado, o rei ocupa ~60% da caixa na vertical: o centro a 0,3 do tamanho acima do tabuleiro.
-    _rotated_piece(c, "k", 470, board_top - 8 - king * 0.3, king, -90, p.fg, p.bg)
+    rotated_piece(c, "k", 470, board_top - 8 - king * 0.3, king, -90, p.fg, p.bg)
     c.piece("q", 840, board_top - 270, 260, p.accent, p.bg)
     y = c.author(MARGIN, board_top + 2 * square + 60, INNER, p.fg, size=56, align="left")
     if c.text.publisher:
@@ -1187,7 +1012,7 @@ KNIGHT_TOUR = ((0, 7), (1, 5), (2, 7), (4, 6), (6, 7), (7, 5), (6, 3), (7, 1), (
 def draw_passeio_cavalo(c):
     """Tabuleiro esmaecido com o caminho do cavalo, salto a salto, ate onde ele esta."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     square, left, top = 88, (WIDTH - 8 * 88) / 2, 130
     c.board(left, top, 8, 8, square, opacity=0.45)
     c.frame(left, top, 8 * square, 8 * square, p.fg, 3)
@@ -1195,12 +1020,12 @@ def draw_passeio_cavalo(c):
     c.add(f'<path d="M{" L".join(f"{x:.1f},{y:.1f}" for x, y in points)}" fill="none" stroke="{p.accent}" '
           f'stroke-width="8" stroke-linejoin="round"/>')
     for index, (x, y) in enumerate(points[:-1]):
-        _circle(c, x, y, 13, p.bg if index == 0 else p.accent, p.accent, 5)
+        circle(c, x, y, 13, p.bg if index == 0 else p.accent, p.accent, 5)
     end_x, end_y = points[-1]
-    _circle(c, end_x, end_y, square * 0.62, p.bg, p.accent, 6)
+    circle(c, end_x, end_y, square * 0.62, p.bg, p.accent, 6)
     c.piece("n", end_x - square * 0.5, end_y - square * 0.5, square, p.fg, p.bg)
     y = c.title(MARGIN, top + 8 * square + 80, INNER, p.fg, size=118, max_lines=3)
-    _text_below(c, y + 26, min_author=1340)
+    text_below(c, y + 26, min_author=1340)
 
 
 MOSAIC_PIECES = "kqrbnp"
@@ -1209,7 +1034,7 @@ MOSAIC_PIECES = "kqrbnp"
 def draw_mosaico(c):
     """Faixa de ladrilhos com as seis pecas, em xadrez de duas cores."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     tile = WIDTH / 6
     for row in range(3):
         for col in range(6):
@@ -1222,24 +1047,24 @@ def draw_mosaico(c):
                     p.on_accent if on_accent else p.fg, p.accent if on_accent else p.bg)
     c.rect(0, 3 * tile, WIDTH, 10, p.fg)
     y = c.title(MARGIN, 3 * tile + 90, INNER, p.fg, size=124, max_lines=3, align="left")
-    _text_below(c, y + 26, align="left")
+    text_below(c, y + 26, align="left")
 
 
 def draw_promocao(c):
     """Uma coluna do tabuleiro: o peao embaixo, a seta e a dama na oitava casa."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     square, left, top = 130, WIDTH - MARGIN - 130, 110
     c.board(left, top, 1, 8, square)
     c.frame(left, top, square, 8 * square, p.fg, 3)
     cx = left + square / 2
     for row, symbol in ((7, "p"), (0, "q")):
         cy = top + (row + 0.5) * square
-        _circle(c, cx, cy, square * 0.47, p.bg, p.accent, 5)
+        circle(c, cx, cy, square * 0.47, p.bg, p.accent, 5)
         c.piece(symbol, cx - square * 0.4, cy - square * 0.42, square * 0.8, p.fg, p.bg)
     tip, tail = top + square + 18, top + 7 * square - 18
     c.line(cx, tail, cx, tip + 40, p.accent, 10)
-    _polygon(c, [(cx - 30, tip + 46), (cx + 30, tip + 46), (cx, tip)], p.accent)
+    polygon(c, [(cx - 30, tip + 46), (cx + 30, tip + 46), (cx, tip)], p.accent)
     width = left - MARGIN - 60
     y = c.title(MARGIN, 150, width, p.fg, size=120, max_lines=5, align="left")
     y = c.subtitle(MARGIN, y + 30, width, p.muted, size=44, align="left")
@@ -1251,18 +1076,18 @@ def draw_promocao(c):
 def draw_art_deco(c):
     """Sol nascente de raios, em duas intensidades da cor de destaque, com o rei num medalhao."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     y = c.title(MARGIN, 140, INNER, p.fg, size=124, max_lines=3)
     cx, cy, radius, rays = WIDTH / 2, max(1060, y + 470), 440, 16
     for index in range(rays):
         start, end = math.pi * index / rays, math.pi * (index + 1) / rays
-        _polygon(c, [(cx, cy), (cx - radius * math.cos(start), cy - radius * math.sin(start)),
+        polygon(c, [(cx, cy), (cx - radius * math.cos(start), cy - radius * math.sin(start)),
                      (cx - radius * math.cos(end), cy - radius * math.sin(end))],
                  p.accent, 1.0 if index % 2 == 0 else 0.45)
     c.rect(MARGIN, cy, INNER, 8, p.accent)
-    _circle(c, cx, cy, 170, p.bg, p.accent, 10)
+    circle(c, cx, cy, 170, p.bg, p.accent, 10)
     c.piece("k", cx - 115, cy - 125, 230, p.fg, p.bg)
-    _text_below(c, cy + 200, min_author=cy + 250)
+    text_below(c, cy + 200, min_author=cy + 250)
 
 
 def _perspective_board(c, top, bottom, top_width, bottom_width):
@@ -1281,7 +1106,7 @@ def _perspective_board(c, top, bottom, top_width, bottom_width):
             a, b = col / 8, (col + 1) / 8
             quad = [(WIDTH / 2 - h0 + 2 * h0 * a, y0), (WIDTH / 2 - h0 + 2 * h0 * b, y0),
                     (WIDTH / 2 - h1 + 2 * h1 * b, y1), (WIDTH / 2 - h1 + 2 * h1 * a, y1)]
-            _polygon(c, quad, p.dark if (row + col) % 2 else p.light)
+            polygon(c, quad, p.dark if (row + col) % 2 else p.light)
     y_end, half_end = edge(1)
     c.rect(WIDTH / 2 - half_end, y_end, 2 * half_end, 22, p.accent)  # borda da frente
 
@@ -1289,55 +1114,56 @@ def _perspective_board(c, top, bottom, top_width, bottom_width):
 def draw_perspectiva(c):
     """Tabuleiro em perspectiva com o rei de pe no fundo."""
     p = c.p
-    c.rect(0, 0, WIDTH, HEIGHT, p.bg)
+    c.page(p.bg)
     y = c.title(MARGIN, 140, INNER, p.fg, size=124, max_lines=3)
     top = max(860, y + 290)
     _perspective_board(c, top, top + 420, 560, 1060)
     king = 250
     c.piece("k", WIDTH / 2 - king / 2, top - king * 0.86, king, p.fg, p.bg)
-    _text_below(c, top + 420 + 70, min_author=top + 420 + 150)
+    text_below(c, top + 420 + 70, min_author=top + 420 + 150)
 
 
 LAYOUTS = (
-    Layout("classico", "Clássico emoldurado", draw_classico),
-    Layout("tabuleiro-topo", "Tabuleiro no topo", draw_tabuleiro_topo),
-    Layout("tabuleiro-canto", "Tabuleiro em diagonal", draw_tabuleiro_canto),
-    Layout("faixa-central", "Faixa central", draw_faixa_central),
-    Layout("faixa-lateral", "Faixa lateral", draw_faixa_lateral),
-    Layout("cavalo", "Cavalo monumental", draw_cavalo),
-    Layout("minimalista", "Minimalista", draw_minimalista),
-    Layout("blocos", "Bloco de cor", draw_blocos),
-    Layout("coordenadas", "Grade de coordenadas", draw_coordenadas),
-    Layout("peoes", "Fileira de peões", draw_fileira_peoes),
-    Layout("tabuleiro-fundo", "Tabuleiro ao fundo", draw_tabuleiro_fundo),
-    Layout("medalhao", "Medalhão do rei", draw_medalhao),
-    Layout("diagonal", "Corte diagonal", draw_diagonal),
-    Layout("colunas", "Colunas a–h", draw_colunas),
-    Layout("rei-dama", "Rei e dama", draw_rei_dama),
-    Layout("diagrama", "Diagrama de posição", draw_diagrama),
-    Layout("tabuleiro-inteiro", "Tabuleiro inteiro", draw_tabuleiro_inteiro),
-    Layout("torre-faixa", "Torre na faixa", draw_torre_faixa),
-    Layout("exercito", "Exército completo", draw_exercito),
-    Layout("dama", "Dama em destaque", draw_dama),
-    Layout("molduras", "Molduras concêntricas", draw_molduras),
-    Layout("notacao", "Abertura em notação", draw_notacao),
-    Layout("ataque", "Linhas de ataque", draw_ataque),
-    Layout("casas-soltas", "Casas soltas", draw_casas_soltas),
-    Layout("cartaz", "Cartaz", draw_cartaz),
-    Layout("relogio", "Relógio de partida", draw_relogio),
-    Layout("brancas-pretas", "Brancas e pretas", draw_brancas_pretas),
-    Layout("rei-tombado", "Rei tombado", draw_rei_tombado),
-    Layout("passeio-cavalo", "Passeio do cavalo", draw_passeio_cavalo),
-    Layout("mosaico", "Mosaico de peças", draw_mosaico),
-    Layout("promocao", "Promoção do peão", draw_promocao),
-    Layout("art-deco", "Raios art déco", draw_art_deco),
-    Layout("perspectiva", "Tabuleiro em perspectiva", draw_perspectiva),
-    Layout("foto-cheia", "Foto em página inteira", draw_foto_cheia, uses_image=True),
-    Layout("foto-janela", "Foto emoldurada", draw_foto_janela, uses_image=True),
-    Layout("foto-metade", "Foto e faixa", draw_foto_metade, uses_image=True),
-    Layout("foto-medalhao", "Foto em medalhão", draw_foto_medalhao, uses_image=True),
-    Layout("foto-lateral", "Foto lateral", draw_foto_lateral, uses_image=True),
-    Layout("capa-propria", "Capa própria (imagem inteira)", draw_capa_propria, uses_image=True),
+    Layout("classico", "Clássico emoldurado", draw_classico, category="classicos"),
+    Layout("tabuleiro-topo", "Tabuleiro no topo", draw_tabuleiro_topo, category="tabuleiro"),
+    Layout("tabuleiro-canto", "Tabuleiro em diagonal", draw_tabuleiro_canto, category="tabuleiro"),
+    Layout("faixa-central", "Faixa central", draw_faixa_central, category="modernos"),
+    Layout("faixa-lateral", "Faixa lateral", draw_faixa_lateral, category="modernos"),
+    Layout("cavalo", "Cavalo monumental", draw_cavalo, category="pecas"),
+    Layout("minimalista", "Minimalista", draw_minimalista, category="modernos"),
+    Layout("blocos", "Bloco de cor", draw_blocos, category="modernos"),
+    Layout("coordenadas", "Grade de coordenadas", draw_coordenadas, category="tabuleiro"),
+    Layout("peoes", "Fileira de peões", draw_fileira_peoes, category="pecas"),
+    Layout("tabuleiro-fundo", "Tabuleiro ao fundo", draw_tabuleiro_fundo, category="tabuleiro"),
+    Layout("medalhao", "Medalhão do rei", draw_medalhao, category="classicos"),
+    Layout("diagonal", "Corte diagonal", draw_diagonal, category="geometricos"),
+    Layout("colunas", "Colunas a–h", draw_colunas, category="tabuleiro"),
+    Layout("rei-dama", "Rei e dama", draw_rei_dama, category="pecas"),
+    Layout("diagrama", "Diagrama de posição", draw_diagrama, category="tabuleiro", uses_position=True),
+    Layout("tabuleiro-inteiro", "Tabuleiro inteiro", draw_tabuleiro_inteiro, category="tabuleiro"),
+    Layout("torre-faixa", "Torre na faixa", draw_torre_faixa, category="modernos"),
+    Layout("exercito", "Exército completo", draw_exercito, category="pecas"),
+    Layout("dama", "Dama em destaque", draw_dama, category="classicos"),
+    Layout("molduras", "Molduras concêntricas", draw_molduras, category="classicos"),
+    Layout("notacao", "Abertura em notação", draw_notacao, category="tabuleiro"),
+    Layout("ataque", "Linhas de ataque", draw_ataque, category="temas"),
+    Layout("casas-soltas", "Casas soltas", draw_casas_soltas, category="geometricos"),
+    Layout("cartaz", "Cartaz", draw_cartaz, category="modernos"),
+    Layout("relogio", "Relógio de partida", draw_relogio, category="temas"),
+    Layout("brancas-pretas", "Brancas e pretas", draw_brancas_pretas, category="pecas"),
+    Layout("rei-tombado", "Rei tombado", draw_rei_tombado, category="temas"),
+    Layout("passeio-cavalo", "Passeio do cavalo", draw_passeio_cavalo, category="tabuleiro"),
+    Layout("mosaico", "Mosaico de peças", draw_mosaico, category="geometricos"),
+    Layout("promocao", "Promoção do peão", draw_promocao, category="temas"),
+    Layout("art-deco", "Raios art déco", draw_art_deco, category="geometricos"),
+    Layout("perspectiva", "Tabuleiro em perspectiva", draw_perspectiva, category="tabuleiro"),
+    Layout("foto-cheia", "Foto em página inteira", draw_foto_cheia, uses_image=True, category="imagem"),
+    Layout("foto-janela", "Foto emoldurada", draw_foto_janela, uses_image=True, category="imagem"),
+    Layout("foto-metade", "Foto e faixa", draw_foto_metade, uses_image=True, category="imagem"),
+    Layout("foto-medalhao", "Foto em medalhão", draw_foto_medalhao, uses_image=True, category="imagem"),
+    Layout("foto-lateral", "Foto lateral", draw_foto_lateral, uses_image=True, category="imagem"),
+    Layout("capa-propria", "Capa própria (imagem inteira)", draw_capa_propria, uses_image=True, category="imagem"),
+    *STYLES,
 )
 
 
@@ -1363,17 +1189,24 @@ def get_template(template_id):
     return _templates_by_id().get(template_id or "")
 
 
+@lru_cache(maxsize=None)
+def _haystack(template_name, template_id):
+    return _fold(f"{template_name} {template_id}")
+
+
 def template_matches(template, query):
     """Busca da galeria: cada palavra precisa aparecer no nome do estilo, da paleta ou da tipografia."""
-    haystack = _fold(f"{template.name} {template.id}")
+    haystack = _haystack(template.name, template.id)
     return all(word in haystack for word in _fold(query).split())
 
 
-def filter_templates(candidates, layout_id="", palette_id="", type_id="", image_only=False, query=""):
-    """Filtros da galeria: estilo, paleta e tipografia ("" = todos), so com imagem, e a busca."""
+def filter_templates(candidates, layout_id="", palette_id="", type_id="", image_only=False, query="",
+                     category=""):
+    """Filtros da galeria: estilo, paleta, tipografia e categoria ("" = todos), so com imagem, e a busca."""
     def keep(template):
         wanted = ((layout_id, template.layout.id == layout_id), (palette_id, template.palette.id == palette_id),
-                  (type_id, template.typepair.id == type_id), (image_only, template.layout.uses_image))
+                  (type_id, template.typepair.id == type_id), (image_only, template.layout.uses_image),
+                  (category, template.layout.category == category))
         return all(matches for asked, matches in wanted if asked)
 
     return [template for template in candidates if keep(template) and template_matches(template, query)]
