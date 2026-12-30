@@ -6,10 +6,10 @@ import chess.pgn
 
 try:
     from .models import PgnValidationIssue
-    from .pgn_parsing import LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
+    from .pgn_parsing import TolerantGameBuilder, LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
 except ImportError:
     from models import PgnValidationIssue
-    from pgn_parsing import LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
+    from pgn_parsing import TolerantGameBuilder, LineCounter, clean_pgn_text, first_text_position, is_empty_game, misread_errors
 
 
 IMPORTANT_HEADERS = ("White", "Black", "Result")
@@ -39,7 +39,7 @@ def _read_quietly(pgn_io):
     was_disabled = pgn_logger.disabled
     pgn_logger.disabled = True
     try:
-        return chess.pgn.read_game(pgn_io)
+        return chess.pgn.read_game(pgn_io, Visitor=TolerantGameBuilder)
     finally:
         pgn_logger.disabled = was_disabled
 

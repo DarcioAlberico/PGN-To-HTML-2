@@ -6,6 +6,7 @@ PGN To HTML 2 transforma partidas de xadrez (PGN) em livro: PDF, EPUB, HTML e DO
 
 O livro é um arquivo de projeto (JSON). Caminhos relativos valem a partir da pasta dele. Roteiro:
 1. analisar_pgn: partidas, problemas e título e autor sugeridos. Confirme título e autor com o usuário se o PGN não os traz.
+   ler_partida mostra uma partida inteira; escolher_partidas junta e separa partidas num PGN novo.
 2. salvar_projeto: cria o projeto; chamadas seguintes mudam só os campos enviados.
 3. comparar_capas: várias capas lado a lado. Escolha uma e refine com capa (cores, fonte, textura, posição).
 4. previa: olhe as páginas e ajuste layout (tema, variáveis, CSS). Repita até ficar bom.
@@ -18,7 +19,7 @@ Os ids de temas, estilos, paletas, tipografias, texturas e variáveis estão em 
 DESIGN = """\
 # Capa
 
-Modelo do catálogo: cover.template = "estilo.paleta.tipografia" (só o estilo também vale). Por cima dele:
+Modelo do catálogo: cover.template = "estilo.paleta.tipografia" (só o estilo também vale; "auto" sorteia um pelo título). Por cima dele:
 bg, fg, accent (#RRGGBB), title_font, title_scale (0.5 a 1.6), align, texture; position (FEN) nos estilos com
 diagrama; image, overlay, focus_x e focus_y nos estilos de foto. A capa exige título e autor.
 
@@ -63,7 +64,15 @@ book.page_size: "17x24" dá a página de livro de xadrez impresso (17 x 24 cm) n
 ajustadas; combina com os temas publisher-*. "a4" é o padrão. Vale também para a capa em PDF e para a capa
 completa (full), que fica no mesmo tamanho do miolo.
 
-Dentro do PGN, {#diagram Legenda} num comentário põe um diagrama e {#exercise Pergunta} cria um exercício.
+# Diagramas, comentários e exercícios nos lances
+
+content.notes soma ao livro sem mudar o PGN. Leia a partida (ler_partida) e aponte o lance:
+[{"game": 1, "move": "17...", "diagram": true, "comment": "As pretas ameaçam mate."},
+ {"game": 2, "move": "23", "exercise": "Como as brancas ganham?"}]
+"17" é o lance das brancas, "17..." o das pretas, "0" a posição inicial; sem move, a posição final. Ponha diagrama nos
+momentos decisivos (dois a quatro por partida), onde o leitor sem tabuleiro se perderia. Não escreva análise de que não
+tem certeza: o comentário sai no livro como se fosse do autor, então combine o texto com o usuário. Ao mudar uma nota,
+mande a lista inteira.
 """
 
 COMMAND_LINE = """\
@@ -75,6 +84,9 @@ pgn-to-html capas --category pecas --sheet capas.png          # compara capas nu
 pgn-to-html capa livro.json -o capa.png --cover cavalo.marinho.elegante
 pgn-to-html previa livro.json -o previa --pages 1-3           # páginas em PNG
 pgn-to-html converter livro.json                              # grava o que está em output
+pgn-to-html ler partidas.pgn --game 3                         # uma partida, com comentários
+pgn-to-html partidas a.pgn b.pgn -o novo.pgn --unique --sort data
+pgn-to-html lote pasta -o livros --format pdf --cover auto    # um livro por PGN
 
 Todo comando aceita --json: o resultado sai em stdout como um objeto com "ok"; em erro, {"ok": false, "error": ...}.
 Código de saída: 0 sem avisos, 2 com avisos (o arquivo é gravado), 1 em erro. `projeto esquema` mostra o JSON

@@ -138,7 +138,7 @@ def test_docx_avisa_que_nao_usa_o_tema(pgn, tmp_path):
     (["--cover-set", "pages=muitas", "--author", "A"], "cover.pages: deveria ser um número inteiro"),
     (["--cover", "cavallo", "--author", "A"], "cavalo"),
     (["--cover", "cavalo.marino", "--author", "A"], "Você quis dizer marinho"),
-    (["--cover", "cavalo"], "autor"),
+    (["--cover", "cavalo", "--author", " "], "autor"),
     (["--engine", "motor-que-nao-existe"], "motor não encontrado"),
     (["--depth", "9"], "informe o executável"),
 ])

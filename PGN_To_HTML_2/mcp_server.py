@@ -20,19 +20,22 @@ import chess
 import chess.svg
 
 try:
-    from . import ai_guide, book_build, book_project, chess_diagrams
+    from . import ai_guide, book_build, book_project, chess_diagrams, converter, pgn_edit
     from .book_project import COVER_SCHEMA, SCHEMA, ProjectError
 except ImportError:
     import ai_guide
     import book_build
     import book_project
     import chess_diagrams
+    import converter
+    import pgn_edit
     from book_project import COVER_SCHEMA, SCHEMA, ProjectError
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600, -32601, -32602
 MAX_PAGES = 4  # paginas por chamada de previa: cada uma e uma imagem na conversa
 MAX_COVERS = 16
+MAX_GAMES = 50  # partidas listadas na resposta
 JPEG_ABOVE = 250_000  # bytes: acima disto a imagem vai em JPEG (ha clientes com limite de 1 MB)
 
 
@@ -74,6 +77,16 @@ class Server:
             "analisar_pgn": (self.inspect, "Partidas, problemas e título e autor sugeridos de um arquivo PGN.", _params(
                 ["pgn"], pgn=_text("Arquivo PGN"), search=_text("Palavras em jogador, evento, ECO ou resultado"),
                 limit=_integer("Quantas partidas e problemas listar (padrão 50)", 1, 500))),
+            "ler_partida": (self.read_game, "Uma partida inteira do PGN: cabeçalho, lances, comentários e variantes.", _params(
+                ["pgn", "game"], pgn=_text("Arquivo PGN"), game=_integer("Número da partida", 1, 1_000_000))),
+            "escolher_partidas": (self.choose_games, "Junta, escolhe e ordena partidas de um ou mais PGN num PGN novo.", _params(
+                ["pgns", "output"], pgns={"type": "array", "items": {"type": "string"}, "description": "Arquivos PGN"},
+                output=_text("PGN a criar"),
+                games=_text("Só estas: '1-3,7'. A numeração segue de um arquivo para o outro"),
+                search=_text("Palavras em jogador, evento, ECO ou resultado"),
+                sort=_text("Ordem das partidas", enum=list(pgn_edit.SORTS)),
+                unique={"type": "boolean", "description": "Tira as repetidas; fica a mais comentada"},
+                overwrite=_OVERWRITE)),
             "salvar_projeto": (self.save_project, "Cria o projeto do livro ou muda os campos enviados de um que existe.",
                                _params(["project_file", "changes"], project_file=_FILE, changes=SCHEMA,
                                        replace={"type": "boolean", "description": "true: descarta o que estava no projeto"})),
@@ -164,6 +177,17 @@ class Server:
 
     def inspect(self, pgn, search="", limit=50):
         return book_build.inspect_pgn(self.path(pgn), search, limit), []
+
+    def read_game(self, pgn, game):
+        text, _warning = converter.read_pgn_file(self.path(pgn))
+        return pgn_edit.read_game(text, game), []
+
+    def choose_games(self, pgns, output, games="", search="", sort="", unique=False, overwrite=False):
+        if not pgns:
+            raise ValueError("pgns: informe ao menos um arquivo")
+        report = book_build.write_games([self.path(pgn) for pgn in pgns], self._target(output, overwrite), games, overwrite,
+                                        search=search, sort=sort, unique=unique)
+        return {**report, "games": report["games"][:MAX_GAMES]}, []
 
     def save_project(self, project_file, changes, replace=False):
         path = self._project_path(project_file)

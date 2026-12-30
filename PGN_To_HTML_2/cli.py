@@ -10,20 +10,23 @@ mesmo assim); 1 em erro.
 """
 import argparse
 import json
+import logging
 import os
 import sys
 
 try:
     from .version import __version__
-    from . import ai_guide, book_build, book_project, cli_options, converter, cover
+    from . import ai_guide, book_batch, book_build, book_project, cli_options, converter, cover, pgn_edit
 except ImportError:
     from version import __version__
     import ai_guide
+    import book_batch
     import book_build
     import book_project
     import cli_options
     import converter
     import cover
+    import pgn_edit
 
 EXIT_OK, EXIT_ERROR, EXIT_WARNINGS = 0, 1, 2
 
@@ -71,6 +74,35 @@ def _convert(args):
     report = book_build.build_book(project, _progress(args))
     count = report["blocks"]
     return _finish(args, report, [f"{count} bloco(s) gravado(s) em {entry['path']}" for entry in report["files"]])
+
+
+def _batch(args):
+    for option, value in (("--title", args.title), ("--games", args.games), ("--diagram", args.diagrams)):
+        if value:
+            raise ValueError(f"{option} vale para um livro só; no lote, o título vem do nome de cada arquivo")
+    base = book_batch.model_from(book_project.load(args.model)) if args.model else {}
+    model = book_project.validate(book_project.merge(base, cli_options.changes_from(args)))
+    books = book_batch.plan(book_batch.find_pgns(args.entradas, args.recursive), args.output, args.formats or ["pdf"])
+    extra = [path for path in (args.model, *book_project.input_paths(model)) if path and os.path.isfile(path)]
+    todo = [(pgn, outputs) for pgn, outputs in books if args.force or not book_batch.is_current([pgn, *extra], outputs)]
+    report = {"total": len(books), "skipped": len(books) - len(todo), "warnings": []}
+    if args.dry_run:
+        report["books"] = [{"pgn": pgn, "output": outputs} for pgn, outputs in todo]
+        return _finish(args, report, [f"{pgn} -> {', '.join(outputs)}" for pgn, outputs in todo] + [_batch_total(report)])
+    entries = book_batch.build_all(model, todo, args.jobs, lambda message: print(message, file=sys.stderr, flush=True))
+    failed = [entry for entry in entries if entry["status"] == book_batch.FAILED]
+    report.update(books=entries, failed=len(failed), done=len(entries) - len(failed), warnings=[
+        f"{name}: {warning.removeprefix(name + ': ')}" for entry in entries for name in [os.path.basename(entry["pgn"])]
+        for warning in entry["warnings"]])
+    code = _finish(args, report, [_batch_total(report)])
+    return EXIT_ERROR if failed else code
+
+
+def _batch_total(report):
+    if "failed" not in report:
+        return f"{len(report['books'])} livro(s) a gerar, {report['skipped']} em dia"
+    return (f"{report['done']} livro(s) gerado(s), {report['failed']} com erro, {report['skipped']} em dia "
+            "(--force refaz)")
 
 
 def _new_project(args):
@@ -156,6 +188,20 @@ def _inspect(args):
               f"{game['eco']}\t{game['result']}" for game in report["games"]]
     lines.append(f"{report['total_games']} partida(s), {report['total_issues']} problema(s)")
     return _finish(args, report, lines)
+
+
+def _games(args):
+    report = book_build.write_games(args.pgns, args.output, args.games or "", args.force, search=args.search,
+                                    sort=args.sort, unique=args.unique)
+    return _finish(args, report, [f"{report['total_games']} partida(s) em {report['files'][0]['path']}"])
+
+
+def _read(args):
+    """Uma partida: a IA le daqui os comentarios e os numeros dos lances."""
+    text, warning = converter.read_pgn_file(args.pgn)
+    report = pgn_edit.read_game(text, args.game, limit=sys.maxsize)
+    report["warnings"] = ([warning] if warning else []) + report.pop("errors")
+    return _finish(args, report, [report["pgn"]])
 
 
 def _validate(args):
@@ -247,6 +293,23 @@ def _parser_convert(add):
     _add_all_options(parser)
 
 
+def _parser_batch(add):
+    parser = add("lote", _batch, "gera um livro para cada PGN de uma pasta, vários ao mesmo tempo")
+    parser.add_argument("entradas", nargs="+", metavar="PGN|PASTA", help="pastas, arquivos ou padrões (livros/*.pgn)")
+    parser.add_argument("-o", "--output", required=True, metavar="PASTA", help="pasta dos livros")
+    parser.add_argument("--format", dest="formats", action="append", choices=["pdf", "epub", "docx", "html"],
+                        help="formato (padrão pdf); repita para vários")
+    parser.add_argument("-r", "--recursive", action="store_true", help="entra nas subpastas e as repete na saída")
+    parser.add_argument("--model", metavar="PROJETO", help="projeto .json com a diagramação e a capa de todos")
+    parser.add_argument("-j", "--jobs", type=_positive, default=book_batch.default_jobs(), metavar="N",
+                        help="livros ao mesmo tempo (padrão %(default)s)")
+    parser.add_argument("--force", action="store_true", help="refaz também os livros mais novos que o PGN")
+    parser.add_argument("--dry-run", action="store_true", help="só mostra o que seria gerado")
+    parser.epilog = ("Título e autor vêm do nome do arquivo ('Autor - Título.pgn') ou do anotador; --author vale para os "
+                     "que não têm. --cover auto dá uma capa diferente a cada livro. Mudou só as opções? Use --force.")
+    _add_all_options(parser)
+
+
 def _parser_project(add):
     parser = add("projeto", None, "cria, confere e descreve o arquivo de projeto do livro")
     actions = parser.add_subparsers(dest="acao", required=True, metavar="AÇÃO")
@@ -302,6 +365,20 @@ def _parser_pgn(add):
     parser.add_argument("--search", default="", metavar="TEXTO", help="palavras em jogador, evento, ECO ou resultado")
     parser.add_argument("-n", "--limit", type=_positive, default=50, metavar="N", help="quantas partidas mostrar")
 
+    parser = add("ler", _read, "mostra uma partida do PGN, com comentários e variantes")
+    parser.add_argument("pgn", help="arquivo PGN")
+    parser.add_argument("--game", type=_positive, default=1, metavar="N", help="número da partida (padrão 1)")
+
+    parser = add("partidas", _games, "escolhe, junta e ordena partidas de um ou mais PGN num PGN novo")
+    parser.add_argument("pgns", nargs="+", metavar="PGN", help="arquivos de origem (não são alterados)")
+    parser.add_argument("-o", "--output", required=True, metavar="ARQUIVO.pgn", help="PGN a criar")
+    parser.add_argument("--games", metavar="N-M,N", help="só estas; a numeração segue de um arquivo para o outro")
+    parser.add_argument("--search", default="", metavar="TEXTO", help="palavras em jogador, evento, ECO ou resultado")
+    parser.add_argument("--sort", default="", choices=pgn_edit.SORTS, help="ordena (padrão: a ordem dos arquivos)")
+    parser.add_argument("--unique", action="store_true",
+                        help="tira as repetidas (mesmos jogadores e lances); fica a mais comentada")
+    parser.add_argument("--force", action="store_true", help="troca o arquivo se ele já existe")
+
     parser = add("validar", _validate, "relatório completo dos problemas de um PGN")
     parser.add_argument("pgn", help="arquivo PGN")
 
@@ -354,7 +431,7 @@ def build_parser():
     def add(name, action, summary):
         return _command(subparsers, name, action, summary)
 
-    for group in (_parser_convert, _parser_project, _parser_covers, _parser_preview, _parser_pgn, _parser_design,
+    for group in (_parser_convert, _parser_batch, _parser_project, _parser_covers, _parser_preview, _parser_pgn, _parser_design,
                   _parser_ai):
         group(add)
     parser.commands = tuple(subparsers.choices)
@@ -380,6 +457,7 @@ def _print_anything():
 
 def main(argv=None):
     _print_anything()
+    logging.getLogger("chess.pgn").setLevel(logging.CRITICAL)  # os erros do PGN ja saem como avisos nossos
     parser = build_parser()
     args = parser.parse_args(_arguments(parser, list(sys.argv[1:] if argv is None else argv)))
     if args.list_covers:
