@@ -53,10 +53,20 @@ def _keys(pairs):
     return [key for key, _label in pairs]
 
 
+NOTE_SCHEMA = {**_object(
+    "Nota num lance da linha principal: comentário, diagrama ou exercício. O PGN não muda.",
+    game=_number("Número da partida no PGN", 1, 10_000_000, "integer"),
+    move=_text("Depois do lance '17' (brancas) ou '17...' (pretas); '0' é a posição inicial; sem isto, o último lance"),
+    comment=_text("Texto do comentário"),
+    diagram=_flag("Diagrama da posição"),
+    flip=_flag("Diagrama com as pretas embaixo"),
+    exercise=_text("Pergunta: a posição vira exercício (veja content.mode)"),
+), "required": ["game"]}
+
 COVER_SCHEMA = _object(
     "Capa. Use um modelo do catálogo (template) ou um desenho próprio (svg). Exige title e author em book.",
     template=_text("Modelo 'estilo.paleta.tipografia' (ex.: cavalo.marinho.elegante). Só o estilo, ou "
-                   "'estilo.paleta', também vale. As listas estão em opcoes/capas."),
+                   "'estilo.paleta', também vale; auto escolhe um pelo título e autor. As listas estão em opcoes/capas."),
     svg=_text("Capa desenhada em SVG: o texto do SVG (começa com '<') ou o caminho de um .svg. viewBox "
               "'0 0 1200 1697'. Aceita os atalhos <text-box>, <chess-piece> e <chess-board> (veja o guia)."),
     image=_text("Imagem do usuário (PNG, JPEG, WEBP, BMP, GIF) para os estilos de foto ou para href=\"@image\" no svg."),
@@ -114,6 +124,8 @@ SCHEMA = _object(
         search=_text("Só as partidas com estas palavras em jogadores, evento, ECO ou resultado"),
         mode=_text("Livro, só exercícios ou os dois", enum=["book", "exercises", "both"]),
         inline_limit=_number("Comentário de até N caracteres fica no parágrafo de lances (0: nunca)", 0, 1000, "integer"),
+        notes={"type": "array", "items": NOTE_SCHEMA,
+               "description": "Comentários, diagramas e exercícios somados às partidas. Ao mudar, mande a lista inteira"},
     ),
     layout=LAYOUT_SCHEMA,
     cover=COVER_SCHEMA,

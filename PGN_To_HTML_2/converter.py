@@ -34,7 +34,7 @@ try:
     )
     from .nags import get_nag_symbol
     from .models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
-    from .pgn_parsing import clean_pgn_text, is_empty_game, parse_book
+    from .pgn_parsing import TolerantGameBuilder, clean_pgn_text, first_text_position, is_empty_game, parse_book
     from .pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 except ImportError:
     import chess_diagrams
@@ -50,7 +50,7 @@ except ImportError:
     )
     from nags import get_nag_symbol
     from models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
-    from pgn_parsing import clean_pgn_text, is_empty_game, parse_book
+    from pgn_parsing import TolerantGameBuilder, clean_pgn_text, first_text_position, is_empty_game, parse_book
     from pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 
 
@@ -164,15 +164,22 @@ def iter_pgn_games(pgn_text):
 def iter_pgn_entries(pgn_text):
     """Como iter_pgn_games, mas devolve (partida, texto original da partida)."""
     text = clean_pgn_text(pgn_text)
+    for game, start, end in iter_pgn_spans(text):
+        yield game, text[start:end].strip()
+
+
+def iter_pgn_spans(text):
+    """(partida, inicio, fim) de cada partida num texto que ja passou por clean_pgn_text."""
     pgn_io = io.StringIO(text)
     while True:
         start = pgn_io.tell()
-        game = chess.pgn.read_game(pgn_io)
+        game = chess.pgn.read_game(pgn_io, Visitor=TolerantGameBuilder)
         if game is None:
             break
         if is_empty_game(game.headers, bool(game.comment or game.variations)):
             continue
-        yield game, text[start:pgn_io.tell()].strip()
+        end = pgn_io.tell()
+        yield game, first_text_position(text, start, end), end
 
 
 def _cp1252_char(value):
@@ -461,7 +468,7 @@ def _analyse_entry(result, entry, options):
     cancel = options.cancel_event.is_set if options.cancel_event is not None else None
     try:
         analyses = analyze_game(
-            chess.pgn.read_game(io.StringIO(entry.source)),
+            chess.pgn.read_game(io.StringIO(entry.source), Visitor=TolerantGameBuilder),
             options.engine_path,
             depth=options.engine_depth,
             game_index=entry.index,

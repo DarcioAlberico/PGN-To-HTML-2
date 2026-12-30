@@ -2,6 +2,12 @@
 
 ## Não lançado
 
+- **Linha de comando, `lote`**: um livro para cada PGN de uma pasta, vários ao mesmo tempo, refazendo só o que mudou.
+- Linha de comando, `partidas` (junta, escolhe, ordena e tira repetidas num PGN novo) e `ler` (uma partida inteira). A IA tem as duas como `escolher_partidas` e `ler_partida`.
+- Diagramas, comentários e exercícios em lances escolhidos, sem mudar o PGN: `--diagram 1:17...` e `content.notes` no projeto.
+- `--cover auto`: uma capa do catálogo escolhida pelo título e autor.
+- Na linha de comando, o título e o autor vêm do nome do arquivo quando não são dados, como já era na janela. Antes o livro saía como "Livro de Xadrez".
+- Corrigido: um PGN com parêntese sobrando depois de lance ilegal derrubava a lista de partidas, a validação e o `analisar`.
 - **Página de 17 × 24 cm**, o formato de livro de xadrez impresso, no PDF, no DOCX e na impressão do HTML: margens de 15 mm, letra 12% menor e capa na folha inteira. Opção "Formato da página" no painel, `--page-size 17x24` na linha de comando e `book.page_size` no projeto. O A4 continua o padrão. A prévia "Folha A4" passou a se chamar "Folha impressa" e mostra o formato do livro.
 - **Capa em 17 × 24 cm**: a capa avulsa em PDF, a capa completa (contracapa, lombada e capa) e o PDF para gráfica saem no formato do livro. O código de barras mantém o tamanho, e a sinopse não fica menor que corpo 9. `--page-size` também no comando `capa`.
 - **Soluções dos exercícios no PDF.** Saíam fechadas: o leitor via a palavra "Solução" e nunca a resposta. Agora cada exercício traz o número da solução, e a lista vai no fim do livro, com links. Vale também para a impressão do HTML; na tela a solução continua abrindo com um clique.

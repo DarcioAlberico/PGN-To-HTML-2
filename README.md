@@ -112,11 +112,14 @@ Essa é a forma curta do comando `converter`. Todos os comandos (`pgn-to-html CO
 | Comando | O que faz |
 |---|---|
 | `converter` | Gera o livro a partir de um PGN ou de um projeto `.json`; `-o` repetido grava vários formatos de uma vez |
+| `lote` | [Um livro para cada PGN](#lote) de uma pasta, vários ao mesmo tempo |
 | `projeto novo`, `validar`, `esquema` | Cria, confere e descreve o [arquivo de projeto](#projeto-do-livro) |
 | `capa` | Só a capa, em PNG, SVG ou PDF; `--full` faz contracapa, lombada e capa; `--print`, o PDF/X-1a para gráfica; `--page-size 17x24`, no formato de livro |
 | `capas` | Procura modelos de capa por estilo, paleta, tipografia, categoria ou texto; `--sheet` monta uma imagem com as capas lado a lado |
 | `previa` | Páginas do livro em PNG, para conferir a diagramação sem gerar o livro inteiro |
 | `analisar`, `validar` | Partidas, título e autor sugeridos e problemas de um PGN |
+| `ler` | Uma partida inteira, com comentários e variantes |
+| `partidas` | Escolhe, junta (`--unique` tira as repetidas) e ordena (`--sort`) partidas de vários PGN num PGN novo |
 | `diagrama` | Diagrama avulso, de um FEN ou de um lance de uma partida |
 | `opcoes`, `css` | Tudo o que se pode escolher (temas, variáveis, paletas...) e o CSS final do livro |
 | `guia`, `mcp` | [Uso por uma IA](#uso-por-uma-ia) |
@@ -130,6 +133,27 @@ Opções do livro (valem em `converter`, `projeto novo` e `previa`):
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação, contraste baixo) vão para o stderr. Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
 - `--json` (depois do comando): o resultado, ou o erro, sai em stdout como um objeto JSON.
+
+Sem `--title` e `--author`, o título e o autor vêm do nome do arquivo (`Autor - Título.pgn`) ou do anotador das partidas, como na janela.
+
+#### Diagramas e comentários sem mexer no PGN
+
+`--diagram 1:17...` põe um diagrama depois do 17º lance das pretas da partida 1 (`1:17`, das brancas; `1:0`, na posição inicial; `1`, na final). No projeto, `content.notes` aceita também comentários e exercícios:
+
+```json
+"content": {"notes": [
+  {"game": 1, "move": "17...", "diagram": true, "comment": "As pretas ameaçam mate."},
+  {"game": 2, "move": "23", "exercise": "Como as brancas ganham?"}
+]}
+```
+
+#### Lote
+
+```powershell
+pgn-to-html lote C:\Livros\pgn -o C:\Livros\pdf --format pdf --format epub --theme publisher-quality --cover auto
+```
+
+Um livro por PGN, quatro ao mesmo tempo (`--jobs N`). `--recursive` entra nas subpastas; `--model livro.json` usa a diagramação e a capa de um projeto; `--cover auto` dá uma capa diferente a cada livro; `--dry-run` só mostra a lista. Rodar de novo refaz só os livros mais velhos que o PGN (`--force` refaz todos: use depois de mudar as opções). Um PGN com defeito não para os outros. O HTML de cada livro sai em pasta própria. Sem autor no arquivo e sem `--author`, o livro sai sem capa, com aviso.
 
 #### Projeto do livro
 
@@ -153,7 +177,7 @@ claude mcp add pgn-to-html -- pgn-to-html mcp --root C:\Livros
 
 Com o executável, sem Python, o comando é o caminho do `pgn-to-html-cli.exe` seguido de `mcp --root C:\Livros`. Depois é só pedir: "faça um livro com `linares.pgn`, capa escura com a posição final da primeira partida".
 
-- **Ferramentas:** `guia`, `opcoes`, `analisar_pgn`, `salvar_projeto`, `comparar_capas`, `capa`, `previa`, `gerar_livro` e `diagrama`. O livro fica num projeto `.json` comum, que você também abre pela linha de comando.
+- **Ferramentas:** `guia`, `opcoes`, `analisar_pgn`, `ler_partida`, `escolher_partidas`, `salvar_projeto`, `comparar_capas`, `capa`, `previa`, `gerar_livro` e `diagrama`. O livro fica num projeto `.json` comum, que você também abre pela linha de comando.
 - **Capa:** a IA usa um dos modelos do catálogo ou desenha uma do zero em SVG, com atalhos para peças, tabuleiros e texto que se ajusta à caixa. O programa confere o contraste e avisa o que saiu da folha.
 - **Limites:** a IA só lê e grava dentro das pastas de `--root` (padrão: a pasta atual), não troca um livro já gravado sem dizer que quer trocar e só usa motor de análise se você ligar com `--engine`.
 - **Sem MCP:** uma IA com acesso ao terminal usa os mesmos comandos com `--json`; `pgn-to-html guia` ensina o caminho.
@@ -343,6 +367,7 @@ Pacote `PGN_To_HTML_2/`:
 | `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
 | `cli.py`, `cli_options.py` | Linha de comando: comandos e opções do livro |
 | `book_project.py`, `book_build.py` | Projeto do livro (esquema e validação) e o que o programa faz sem janela: livro, capa, prévia, análise |
+| `pgn_edit.py`, `book_batch.py` | Ler, escolher e anotar partidas; um livro por PGN em vários processos |
 | `mcp_server.py`, `ai_guide.py` | Servidor MCP e guia para a IA |
 | `cover_svg.py`, `page_images.py` | Capa desenhada em SVG; páginas do PDF e folha de capas em imagem |
 | `cover_base.py`, `cover.py`, `cover_styles.py`, `cover_textures.py` | Capa: medidas, cores, paletas e tipografias; catálogo de modelos e SVG; estilos novos; texturas de fundo |

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import tempfile
+import zlib
 
 import chess
 import chess.pgn
@@ -15,7 +16,7 @@ import chess.svg
 
 try:
     from . import book_project, book_suggest, chess_diagrams, converter, cover, cover_spread, cover_svg, css_vars
-    from . import games_filter, html_export, theme_presets
+    from . import games_filter, html_export, pgn_edit, theme_presets
     from .book_project import ProjectError, closest
     from .game_html import INLINE_COMMENT_MAX
     from .page_size import PAGE_SIZES
@@ -32,6 +33,7 @@ except ImportError:
     import css_vars
     import games_filter
     import html_export
+    import pgn_edit
     import theme_presets
     from book_project import ProjectError, closest
     from game_html import INLINE_COMMENT_MAX
@@ -43,6 +45,7 @@ except ImportError:
 _COVER_FIELDS = {"template": "template_id", "image": "image_path", "title_font": "title_family"}
 PHOTO_LAYOUT = "foto-cheia"  # so com a imagem, sem modelo
 PREVIEW_GAMES = 3
+AUTO_TEMPLATE = "auto"
 
 
 # ----------------------------------------------------------------- capa
@@ -66,6 +69,15 @@ def resolve_template(name):
                         "(veja: pgn-to-html capas ou --list-covers)"])
 
 
+def auto_template(project):
+    """Modelo escolhido pelo titulo e autor: o mesmo livro sai sempre igual, e livros diferentes variam."""
+    has_image = bool(project.get("cover", {}).get("image"))
+    pool = [template.id for template in cover.list_templates()
+            if template.layout.uses_image == has_image and not template.layout.uses_position]
+    book = project.get("book", {})
+    return pool[zlib.crc32(f"{book.get('title')}|{book.get('author')}".encode()) % len(pool)]
+
+
 def cover_settings(project):
     """cover.CoverSettings do projeto; o que from_dict trocaria pelo padrao em silencio vira erro."""
     data = {_COVER_FIELDS.get(name, name): value for name, value in project.get("cover", {}).items() if name != "svg"}
@@ -80,6 +92,8 @@ def cover_settings(project):
         problems += [f"cover.isbn: {problem}"] if problem else []
     if problems:
         raise ProjectError(problems)
+    if data.get("template_id") == AUTO_TEMPLATE:
+        data["template_id"] = auto_template(project)
     data["template_id"] = resolve_template(data.get("template_id") or (
         PHOTO_LAYOUT if data.get("image_path") else cover.default_template_id()))
     return cover.CoverSettings.from_dict(data)
@@ -287,7 +301,8 @@ def css_notes(css):
 def _source_text(project):
     if not project.get("pgn"):
         raise ProjectError(["pgn: informe o arquivo PGN."])
-    return converter.read_pgn_file(project["pgn"])
+    text, warning = converter.read_pgn_file(project["pgn"])
+    return pgn_edit.annotate(text, project.get("content", {}).get("notes")), warning
 
 
 def _selected_games(content, text):
@@ -473,8 +488,7 @@ def inspect_pgn(path, search="", limit=50):
         "file": os.path.abspath(path),
         "suggested_title": title or "", "suggested_author": author or "",
         "total_games": len(games),
-        "games": [{"number": game.index, "white": game.white, "black": game.black, "event": game.event,
-                   "date": game.date, "eco": game.eco, "result": game.result} for game in games[:limit]],
+        "games": [game_entry(game) for game in games[:limit]],
         "total_issues": len(issues),
         "issues": [issue_entry(issue) for issue in issues[:limit]],
         "warnings": [encoding_warning] if encoding_warning else [],
@@ -483,21 +497,36 @@ def inspect_pgn(path, search="", limit=50):
 
 def position_after(path, game_number=1, move=""):
     """FEN depois de um lance da linha principal: '17' (das brancas), '17...' (das pretas); vazio = final."""
-    match = re.fullmatch(r"(\d+)(\.\.\.|\.)?", move.strip()) if move else None
-    if move and not match:
-        raise ValueError(f"lance inválido: {move!r} (use 17 para o das brancas ou 17... para o das pretas)")
-    games = converter.iter_pgn_games(converter.read_pgn_file(path)[0])
-    game = next((item for number, item in enumerate(games, 1) if number == game_number), None)
-    if game is None:
-        raise ValueError(f"partida {game_number} não encontrada em {os.path.basename(path)}")
-    node = game.end()
-    if match:
-        color = chess.BLACK if match.group(2) == "..." else chess.WHITE
-        node = next((item for item in game.mainline() if item.parent.board().fullmove_number == int(match.group(1))
-                     and item.parent.board().turn == color), None)
-        if node is None:
-            raise ValueError(f"a partida {game_number} não tem o lance {move}")
-    return node.board().fen()
+    try:
+        game, _source = pgn_edit.find_game(converter.read_pgn_file(path)[0], game_number)
+        index = pgn_edit.move_index(game, move)
+    except ValueError as exc:
+        raise ValueError(f"{os.path.basename(path)}, partida {game_number}: {exc}") from exc
+    board = game.board()
+    for played in list(game.mainline_moves())[:index]:
+        board.push(played)
+    return board.fen()
+
+
+def write_games(paths, output, games="", overwrite=False, **choice):
+    """Junta, escolhe e ordena partidas de um ou mais PGN num PGN novo."""
+    if _extension(output) != ".pgn":
+        raise ValueError(f"a saída é um arquivo .pgn: {output}")
+    if os.path.realpath(output) in {os.path.realpath(path) for path in paths}:
+        raise ValueError(f"a saída é o próprio arquivo de entrada: {output}")
+    if os.path.exists(output) and not overwrite:
+        raise ValueError(f"já existe: {output}")
+    read = [converter.read_pgn_file(path) for path in paths]
+    numbers = book_project.parse_numbers(games) if games else None
+    text, chosen = pgn_edit.choose_games([text for text, _warning in read], numbers, **choice)
+    save_text(output, text)
+    return {"files": [_file_entry(output)], "total_games": len(chosen), "games": [game_entry(game) for game in chosen],
+            "warnings": [warning for _text, warning in read if warning]}
+
+
+def game_entry(game):
+    return {"number": game.index, "white": game.white, "black": game.black, "event": game.event, "date": game.date,
+            "eco": game.eco, "result": game.result}
 
 
 def write_diagram(fen, path, size=600, flipped=False):

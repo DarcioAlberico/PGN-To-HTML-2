@@ -179,6 +179,18 @@ def _join(first, second):
     return " ".join(part for part in (first, second) if part)
 
 
+class TolerantGameBuilder(chess.pgn.GameBuilder):
+    """O do python-chess quebra quando sobra um parentese depois de um lance ilegal; _BookVisitor tambem tolera."""
+
+    def begin_variation(self):
+        self.variation_stack.append(self.variation_stack[-1].parent or self.variation_stack[0])
+        self.in_variation = False
+
+    def end_variation(self):
+        if len(self.variation_stack) > 1:
+            self.variation_stack.pop()
+
+
 class _BookVisitor(chess.pgn.BaseVisitor):
     def begin_game(self):
         self.root = _Node()

@@ -3,11 +3,13 @@
 import os
 
 try:
-    from . import book_index, book_project, html_export, page_size, theme_presets
+    from . import book_index, book_project, book_suggest, converter, html_export, page_size, theme_presets
     from .book_project import COVER_SCHEMA, ProjectError, closest
 except ImportError:
     import book_index
     import book_project
+    import book_suggest
+    import converter
     import html_export
     import page_size
     import theme_presets
@@ -62,6 +64,9 @@ def add_content_options(parser):
     group = parser.add_argument_group("conteúdo")
     group.add_argument("--games", metavar="N-M,N", help="só estas partidas, por número: 1-3,7")
     group.add_argument("--search", metavar="TEXTO", help="só as partidas com estas palavras (jogador, evento, ECO, resultado)")
+    group.add_argument("--diagram", dest="diagrams", action="append", default=[], metavar="PARTIDA:LANCE",
+                       help="diagrama depois de um lance: 1:17 (brancas), 1:17... (pretas), 1:0 (início), 1 (final); "
+                            "repita para vários")
     group.add_argument("--exercise-mode", choices=["book", "exercises", "both"],
                        help="livro (padrão), só os exercícios ou os dois")
     group.add_argument("--index", choices=book_index.KINDS,
@@ -82,6 +87,16 @@ def _assignments(items, option):
             raise ProjectError([f"{option}: escreva NOME=VALOR, não {item!r}."])
         pairs[name.strip()] = value.strip()
     return pairs
+
+
+def _diagram_notes(items):
+    notes = []
+    for item in items:
+        game, _separator, move = item.partition(":")
+        if not game.strip().isdigit():
+            raise ProjectError([f"--diagram: escreva PARTIDA:LANCE (exemplo: 1:17...), não {item!r}."])
+        notes.append({"game": int(game), "move": move.strip(), "diagram": True})
+    return notes
 
 
 def _cover_value(name, text):
@@ -131,7 +146,8 @@ def changes_from(args):
         output=[_path(path) for path in get("books") or []],
         book=_given(**{name: get(name) for name in ("title", "subtitle", "author", "publisher", "footer", "index",
                                                   "page_size")}),
-        content=_given(games=get("games"), search=get("search"), mode=get("exercise_mode")),
+        content=_given(games=get("games"), search=get("search"), mode=get("exercise_mode"),
+                       notes=_diagram_notes(get("diagrams") or [])),
         layout=_given(theme=theme, comments=comments, diagram_style=get("style"), flip=get("flip"),
                       dark_adapt=get("dark_adapt"), css_file=_path(get("css")),
                       variables=_assignments(get("var") or [], "--var")),
@@ -145,13 +161,24 @@ def changes_from(args):
     return changes
 
 
+def _suggested(pgn):
+    """Projeto de um PGN com o titulo e o autor que o arquivo sugere, como a janela faz ao abrir."""
+    path = os.path.abspath(pgn)
+    text = converter.read_pgn_file(path)[0] if os.path.isfile(path) else ""  # ausente: o erro sai ao gerar
+    title, author = book_suggest.suggest(path, text)
+    return {"pgn": path, "book": _given(title=title, author=author)}
+
+
 def project_from(source, args):
     """Projeto completo: o arquivo dado (.json, um projeto; qualquer outro, um PGN) mais as opcoes."""
     if source and source.lower().endswith(".json"):
         base = book_project.load(source)
     else:
-        base = {"pgn": os.path.abspath(source)} if source else {}
-    project = book_project.merge(base, changes_from(args))
+        base = _suggested(source) if source else {}
+    changes = changes_from(args)
+    if "notes" in changes.get("content", {}):  # --diagram soma aos que o projeto ja tem
+        changes["content"]["notes"] = base.get("content", {}).get("notes", []) + changes["content"]["notes"]
+    project = book_project.merge(base, changes)
     if getattr(args, "cover", None) and not getattr(args, "cover_svg", None):
         project["cover"].pop("svg", None)  # pedir um modelo troca a capa desenhada do projeto
     return book_project.validate(project)
