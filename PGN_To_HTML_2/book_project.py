@@ -124,6 +124,8 @@ SCHEMA = _object(
         search=_text("Só as partidas com estas palavras em jogadores, evento, ECO ou resultado"),
         mode=_text("Livro, só exercícios ou os dois", enum=["book", "exercises", "both"]),
         inline_limit=_number("Comentário de até N caracteres fica no parágrafo de lances (0: nunca)", 0, 1000, "integer"),
+        auto_diagrams=_number("Até N diagramas por partida nos momentos decisivos (símbolos, comentários, variantes e "
+                              "avaliações do PGN), contando os que ela já tem", 0, 10, "integer"),
         notes={"type": "array", "items": NOTE_SCHEMA,
                "description": "Comentários, diagramas e exercícios somados às partidas. Ao mudar, mande a lista inteira"},
     ),

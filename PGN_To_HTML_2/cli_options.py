@@ -67,6 +67,8 @@ def add_content_options(parser):
     group.add_argument("--diagram", dest="diagrams", action="append", default=[], metavar="PARTIDA:LANCE",
                        help="diagrama depois de um lance: 1:17 (brancas), 1:17... (pretas), 1:0 (início), 1 (final); "
                             "repita para vários")
+    group.add_argument("--auto-diagrams", type=int, metavar="N",
+                       help="até N diagramas por partida nos momentos decisivos, pelo que o anotador marcou")
     group.add_argument("--exercise-mode", choices=["book", "exercises", "both"],
                        help="livro (padrão), só os exercícios ou os dois")
     group.add_argument("--index", choices=book_index.KINDS,
@@ -156,6 +158,8 @@ def changes_from(args):
     )
     if inline is not None:
         changes.setdefault("content", {})["inline_limit"] = inline
+    if get("auto_diagrams") is not None:
+        changes.setdefault("content", {})["auto_diagrams"] = get("auto_diagrams")
     if get("no_timestamp"):
         changes["timestamp"] = False
     return changes

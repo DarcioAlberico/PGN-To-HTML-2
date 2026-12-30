@@ -6,11 +6,12 @@ PGN To HTML 2 transforma partidas de xadrez (PGN) em livro: PDF, EPUB, HTML e DO
 
 O livro é um arquivo de projeto (JSON). Caminhos relativos valem a partir da pasta dele. Roteiro:
 1. analisar_pgn: partidas, problemas e título e autor sugeridos. Confirme título e autor com o usuário se o PGN não os traz.
-   ler_partida mostra uma partida inteira; escolher_partidas junta e separa partidas num PGN novo.
+   ler_partida mostra até oito partidas inteiras por chamada; escolher_partidas junta e separa partidas num PGN novo.
 2. salvar_projeto: cria o projeto; chamadas seguintes mudam só os campos enviados.
 3. comparar_capas: várias capas lado a lado. Escolha uma e refine com capa (cores, fonte, textura, posição).
-4. previa: olhe as páginas e ajuste layout (tema, variáveis, CSS). Repita até ficar bom.
-5. gerar_livro: grava os arquivos de output.
+4. ver_diagramas: confira numa imagem só todos os diagramas do livro.
+5. previa: olhe as páginas (game mostra uma partida; duas ou três bastam) e ajuste layout (tema, variáveis, CSS). Repita até ficar bom.
+6. gerar_livro: grava os arquivos de output.
 Sempre olhe a imagem devolvida e os "warnings" (contraste baixo, texto fora da folha, opção ignorada) antes de seguir.
 Não invente dados do livro: subtítulo, editora, ISBN, sinopse e legendas só entram se o usuário deu ou o PGN traz.
 Os ids de temas, estilos, paletas, tipografias, texturas e variáveis estão em opcoes: não invente nomes.
@@ -65,6 +66,9 @@ ajustadas; combina com os temas publisher-*. "a4" é o padrão. Vale também par
 completa (full), que fica no mesmo tamanho do miolo.
 
 # Diagramas, comentários e exercícios nos lances
+
+content.auto_diagrams = N põe até N diagramas por partida onde o anotador marcou os momentos decisivos: comece por aí
+num livro com muitas partidas, veja o resultado em ver_diagramas e acerte com content.notes o que faltar.
 
 content.notes soma ao livro sem mudar o PGN. Leia a partida (ler_partida) e aponte o lance:
 [{"game": 1, "move": "17...", "diagram": true, "comment": "As pretas ameaçam mate."},

@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import sys
+import time
 
 try:
     from .version import __version__
@@ -29,6 +30,7 @@ except ImportError:
     import pgn_edit
 
 EXIT_OK, EXIT_ERROR, EXIT_WARNINGS = 0, 1, 2
+MAX_SHEET = 60  # diagramas numa imagem
 
 
 # ----------------------------------------------------------------- saida
@@ -70,6 +72,38 @@ def _progress(args):
 # ----------------------------------------------------------------- comandos
 
 def _convert(args):
+    return _watch(args) if args.watch else _convert_once(args)
+
+
+def _watched_files(args):
+    """{arquivo: data} do que o livro le; com o projeto quebrado, so o arquivo dado."""
+    paths = [args.entrada]
+    try:
+        paths += book_project.input_paths(cli_options.project_from(args.entrada, args))
+    except (ValueError, OSError):
+        pass
+    return {path: os.path.getmtime(path) for path in paths if os.path.isfile(path)}
+
+
+def _watch(args, wait=time.sleep):
+    """Gera de novo sempre que um arquivo do livro muda, ate Ctrl+C. Erro nao para: o usuario esta editando."""
+    code, seen = EXIT_OK, None
+    try:
+        while True:
+            current = _watched_files(args)
+            if current != seen:
+                seen = current
+                try:
+                    code = _convert_once(args)
+                except Exception as exc:
+                    code = _fail(args, exc)
+                print("Esperando mudanças (Ctrl+C encerra)...", file=sys.stderr, flush=True)
+            wait(1)
+    except KeyboardInterrupt:
+        return code
+
+
+def _convert_once(args):
     project = cli_options.project_from(args.entrada, args)
     report = book_build.build_book(project, _progress(args))
     count = report["blocks"]
@@ -170,7 +204,7 @@ def _check_filters(args):
 
 def _preview(args):
     project = cli_options.project_from(args.entrada, args)
-    result = book_build.preview_pages(project, args.pages, args.width)
+    result = book_build.preview_pages(project, args.pages, args.width, args.game)
     os.makedirs(args.output, exist_ok=True)
     files = []
     for number, png in result["pages"]:
@@ -222,6 +256,18 @@ def _diagram(args):
         raise ValueError("informe um FEN ou --pgn (com --game e --move)")
     fen = args.fen or book_build.position_after(args.pgn, args.game, args.move)
     return _finish(args, *_with_lines(book_build.write_diagram(fen, args.output, args.size, args.flip)))
+
+
+def _diagrams(args):
+    """Os diagramas que o livro vai ter: conferir sem procurar pagina por pagina."""
+    found = book_build.list_diagrams(cli_options.project_from(args.entrada, args))
+    report = {"total": len(found), "diagrams": found}
+    if args.sheet and found:
+        report.update(book_build.save_png(args.sheet, book_build.diagram_sheet(found[:MAX_SHEET])))
+        if len(found) > MAX_SHEET:
+            report["warnings"] = [f"A imagem mostra os {MAX_SHEET} primeiros diagramas; escolha outros com --games."]
+    lines = [f"{item['game']}\t{item['white']} – {item['black']}\t{item['move']}\t{item['fen']}" for item in found]
+    return _finish(args, report, [*lines, f"{len(found)} diagrama(s)"] + (_saved(report) if "files" in report else []))
 
 
 def _options(args):
@@ -290,6 +336,8 @@ def _parser_convert(add):
     parser.add_argument("-o", "--output", dest="books", action="append", metavar="ARQUIVO",
                         help="arquivo de saída (.html, .epub, .docx ou .pdf); repita para gravar vários formatos")
     parser.add_argument("-v", "--verbose", action="store_true", help="mostra o andamento no stderr")
+    parser.add_argument("--watch", action="store_true",
+                        help="gera de novo sempre que o PGN, o projeto, o CSS ou a capa mudar (Ctrl+C encerra)")
     _add_all_options(parser)
 
 
@@ -355,7 +403,16 @@ def _parser_preview(add):
     parser.add_argument("entrada", help="arquivo PGN ou projeto .json")
     parser.add_argument("-o", "--output", required=True, metavar="PASTA", help="pasta das imagens")
     parser.add_argument("--pages", default="1-3", metavar="N-M,N", help="páginas (padrão 1-3)")
+    parser.add_argument("--game", type=_positive, metavar="N",
+                        help="só esta partida; --pages conta a partir da página em que ela começa")
     parser.add_argument("--width", type=_positive, default=900, metavar="PX", help="largura da imagem (padrão 900)")
+    _add_all_options(parser)
+
+
+def _parser_diagrams(add):
+    parser = add("diagramas", _diagrams, "lista os diagramas que o livro vai ter e os mostra numa imagem")
+    parser.add_argument("entrada", help="arquivo PGN ou projeto .json")
+    parser.add_argument("--sheet", metavar="IMAGEM.png", help="grava uma imagem com os diagramas lado a lado")
     _add_all_options(parser)
 
 
@@ -431,7 +488,7 @@ def build_parser():
     def add(name, action, summary):
         return _command(subparsers, name, action, summary)
 
-    for group in (_parser_convert, _parser_batch, _parser_project, _parser_covers, _parser_preview, _parser_pgn, _parser_design,
+    for group in (_parser_convert, _parser_batch, _parser_project, _parser_covers, _parser_preview, _parser_diagrams, _parser_pgn, _parser_design,
                   _parser_ai):
         group(add)
     parser.commands = tuple(subparsers.choices)

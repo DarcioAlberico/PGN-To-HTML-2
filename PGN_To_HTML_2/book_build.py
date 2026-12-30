@@ -15,7 +15,7 @@ import chess.pgn
 import chess.svg
 
 try:
-    from . import book_project, book_suggest, chess_diagrams, converter, cover, cover_spread, cover_svg, css_vars
+    from . import auto_diagrams, book_project, book_suggest, chess_diagrams, converter, cover, cover_spread, cover_svg, css_vars
     from . import games_filter, html_export, pgn_edit, theme_presets
     from .book_project import ProjectError, closest
     from .game_html import INLINE_COMMENT_MAX
@@ -23,6 +23,7 @@ try:
     from .models import BookInfo
     from .safe_write import ensure_folder, write_bytes, write_text
 except ImportError:
+    import auto_diagrams
     import book_project
     import book_suggest
     import chess_diagrams
@@ -324,6 +325,49 @@ def _selected_games(content, text):
     return set(wanted)
 
 
+def _book_text(project, text):
+    """(texto com os diagramas automaticos, partidas escolhidas ou None)."""
+    content = project.get("content", {})
+    selected = _selected_games(content, text)
+    if content.get("auto_diagrams"):
+        text = auto_diagrams.add(text, content["auto_diagrams"], selected)
+    return text, selected
+
+
+def list_diagrams(project):
+    """Diagramas que o livro vai ter: {"game", "white", "black", "move", "fen", "flip"}; move "0" e o inicio."""
+    text, selected = _book_text(project, _source_text(project)[0])
+    to_move = project.get("layout", {}).get("flip", False)
+    found = []
+    for entry in converter.parse_book(text).entries:
+        game = entry.game
+        if (selected is not None and entry.index not in selected) or not hasattr(game, "moves"):
+            continue
+        # A posicao de uma partida que comeca de um FEN e sempre desenhada.
+        start = game.initial_fen if game.wants_initial_diagram else game.headers.get("FEN")
+        spots = [("0", start, game.initial_diagram_flipped)] if start else []
+        spots += [(f"{move.move_number}{'.' if move.white else '...'}{move.san}", move.fen_after, move.diagram_flipped)
+                  for move in game.moves if move.wants_diagram]
+        found += [{"game": entry.index, "white": game.headers.get("White") or "?", "black": game.headers.get("Black") or "?",
+                   "move": move, "fen": fen, "flip": flip != (to_move and fen.split()[1] == "b")}
+                  for move, fen, flip in spots]
+    return found
+
+
+def diagram_sheet(diagrams, width=280):
+    """PNG com os diagramas de list_diagrams lado a lado."""
+    try:
+        from . import page_images
+    except ImportError:
+        import page_images
+    items = []
+    for item in diagrams:
+        svg = chess.svg.board(chess.Board(item["fen"]), size=width, flipped=item["flip"])
+        players = "-".join(re.split(r"[,\s]", item[side].strip())[0][:10] for side in ("white", "black"))
+        items.append((f"{item['game']} {players} {item['move']}", diagram_png(svg, width)))
+    return page_images.contact_sheet(items, width=width)
+
+
 def find_engine(path):
     """Executavel do motor: o caminho dado ou um nome no PATH."""
     found = path if os.path.isfile(path) else shutil.which(path)
@@ -423,7 +467,7 @@ def build_book(project, progress=None):
         notes += css_notes(css)
     if any(_extension(path) == ".docx" for path in outputs) and _styled(layout):
         notes.append("O DOCX não usa tema, variáveis nem CSS: sai com a formatação própria dele.")
-    selected = _selected_games(project.get("content", {}), text)
+    text, selected = _book_text(project, text)
     info = _finished_info(project, notes)
     with tempfile.TemporaryDirectory(prefix="pgn_livro_") as folder:
         result = converter.convert_pgn(text, output_dir=folder, selected_game_indexes=selected,
@@ -448,17 +492,28 @@ def _styled(layout):
         layout.get(name, default) != default for name, default in (("theme", "classic"), ("comments", "boxed")))
 
 
-def preview_pages(project, pages="1-3", width=900):
+def _anchor_pages(path):
+    try:
+        from .pdf_export import anchor_pages
+    except ImportError:
+        from pdf_export import anchor_pages
+    return anchor_pages(path)
+
+
+def preview_pages(project, pages="1-3", width=900, game=None):
     """Paginas do livro como no PDF: {"pages": [(numero, PNG)], "total_pages", "partial", "warnings"}.
 
-    Sem content.games, so as primeiras partidas: conferir a diagramacao nao precisa do livro inteiro."""
+    Sem content.games, so as primeiras partidas: conferir a diagramacao nao precisa do livro inteiro.
+    game: so essa partida, e `pages` conta a partir da pagina em que ela comeca."""
     try:
         from . import page_images
     except ImportError:
         import page_images
     wanted = book_project.parse_numbers(pages, "pages")
     content, partial = project.get("content", {}), False
-    if not (content.get("games") or content.get("search")):
+    if game:
+        project = {**project, "content": {**content, "games": str(game), "search": ""}}
+    elif not (content.get("games") or content.get("search")):
         count = len(converter.scan_pgn_headers(_source_text(project)[0]))
         partial = count > PREVIEW_GAMES
         if partial:
@@ -466,6 +521,9 @@ def preview_pages(project, pages="1-3", width=900):
     with tempfile.TemporaryDirectory(prefix="pgn_previa_") as folder:
         path = os.path.join(folder, "previa.pdf")
         report = build_book({**project, "output": [path]})
+        if game:
+            before = min(_anchor_pages(path).values(), default=1) - 1
+            wanted = [number + before for number in wanted]
         images, total = page_images.pdf_pages(path, wanted, width)
     if not images:
         raise ProjectError([f"pages: o livro tem {total} página(s)."])

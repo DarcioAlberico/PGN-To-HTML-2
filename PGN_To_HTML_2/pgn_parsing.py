@@ -59,6 +59,10 @@ def comment_requests_flip(comment):
     return bool(comment and DIAGRAM_FLIP_PATTERN.search(comment))
 
 
+_LOOSE_START = re.compile(r"\A(?:[\s,;:]|-(?![+]))+")
+_LOOSE_END = re.compile(r"(?:[\s,;:]|(?<![+])-)+\Z")
+
+
 def _strip_marker(pattern, comment):
     comment = comment or ""
     if not pattern.search(comment):
@@ -66,7 +70,10 @@ def _strip_marker(pattern, comment):
         return comment.strip()
     cleaned = pattern.sub("", comment)
     cleaned = re.sub(r"\s{2,}", _one_space, cleaned)
-    return cleaned.strip(" \t\r\n,;:-" + PARAGRAPH)
+    if all(match.group(0).startswith("[") for match in pattern.finditer(comment)):
+        return cleaned.strip()  # comando de programa: a pontuacao em volta e do texto
+    # "#diagram - legenda" e "texto: #diagram" perdem a pontuacao que sobra, mas nao o "+-" da avaliacao.
+    return _LOOSE_END.sub("", _LOOSE_START.sub("", cleaned))
 
 
 def strip_diagram_marker(comment):

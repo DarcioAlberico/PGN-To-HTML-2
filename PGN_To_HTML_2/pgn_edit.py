@@ -65,6 +65,11 @@ def read_game(text, number, limit=20_000):
             "pgn": source[:limit], "truncated": len(source) > limit}
 
 
+def read_games(text, numbers, limit=50_000):
+    """Varias partidas de uma vez, com `limit` caracteres para o conjunto."""
+    return [read_game(text, number, limit // len(numbers)) for number in numbers]
+
+
 # ----------------------------------------------------------------- anotar
 
 def _note_text(note, where):
@@ -98,13 +103,13 @@ def _insertion_points(source):
     return points
 
 
-def _sans(game):
-    return [node.san() for node in game.mainline()]
+def _moves(game):
+    return list(game.mainline_moves())
 
 
 def _kept(before, after, inserts):
     """A partida anotada tem os mesmos lances, e cada nota ficou no lance dela."""
-    if after is None or _sans(before) != _sans(after):
+    if after is None or _moves(before) != _moves(after):
         return False
     nodes = [after, *after.mainline()]
     return all("".join(note.split()) in "".join(nodes[index].comment.split())
@@ -123,7 +128,7 @@ def _annotated(game, source, notes, number):
         except ValueError as exc:
             raise ProjectError([f"{where}: partida {number}: {exc}"]) from exc
         inserts[index] = inserts.get(index, "") + _note_text(note, where)
-    if len(points) == len(_sans(game)) + 1:
+    if len(points) == len(_moves(game)) + 1:
         for index in sorted(inserts, reverse=True):
             head = source[:points[index]]
             # Na linha de uma tag, o comentario seria lido como parte dela.
@@ -135,8 +140,10 @@ def _annotated(game, source, notes, number):
     raise ProjectError([f"content.notes: não consegui localizar os lances da partida {number} no texto."])
 
 
-def annotate(text, notes):
-    """O PGN com os comentarios, diagramas e exercicios de `notes` nos lances pedidos."""
+def annotate(text, notes, skip_unreadable=False):
+    """O PGN com os comentarios, diagramas e exercicios de `notes` nos lances pedidos.
+
+    skip_unreadable: deixa como esta a partida em que nao da para por a nota, em vez de dar erro."""
     if not notes:
         return text
     text = converter.clean_pgn_text(text)
@@ -146,7 +153,13 @@ def annotate(text, notes):
     pieces, copied = [], 0
     for number, (game, start, end) in enumerate(converter.iter_pgn_spans(text), 1):
         if number in wanted:
-            pieces += [text[copied:start], _annotated(game, text[start:end], wanted.pop(number), number)]
+            try:
+                changed = _annotated(game, text[start:end], wanted.pop(number), number)
+            except ProjectError:
+                if not skip_unreadable:
+                    raise
+                changed = text[start:end]
+            pieces += [text[copied:start], changed]
             copied = end
             if not wanted:
                 break
