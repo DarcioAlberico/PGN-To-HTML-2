@@ -35,6 +35,8 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600, -32601, -32602
 MAX_PAGES = 4  # paginas por chamada de previa: cada uma e uma imagem na conversa
 MAX_COVERS = 16
+MAX_READ = 8  # partidas por chamada de ler_partida
+MAX_DIAGRAMS = 20
 MAX_GAMES = 50  # partidas listadas na resposta
 JPEG_ABOVE = 250_000  # bytes: acima disto a imagem vai em JPEG (ha clientes com limite de 1 MB)
 
@@ -77,8 +79,14 @@ class Server:
             "analisar_pgn": (self.inspect, "Partidas, problemas e título e autor sugeridos de um arquivo PGN.", _params(
                 ["pgn"], pgn=_text("Arquivo PGN"), search=_text("Palavras em jogador, evento, ECO ou resultado"),
                 limit=_integer("Quantas partidas e problemas listar (padrão 50)", 1, 500))),
-            "ler_partida": (self.read_game, "Uma partida inteira do PGN: cabeçalho, lances, comentários e variantes.", _params(
-                ["pgn", "game"], pgn=_text("Arquivo PGN"), game=_integer("Número da partida", 1, 1_000_000))),
+            "ler_partida": (self.read_game, "Partidas inteiras do PGN: cabeçalho, lances, comentários e variantes.", _params(
+                ["pgn"], pgn=_text("Arquivo PGN"), game=_integer("Número da partida", 1, 1_000_000),
+                games=_text(f"No lugar de game, várias de uma vez: '1-4,7' (até {MAX_READ})"))),
+            "ver_diagramas": (self.diagrams, "Todos os diagramas que o livro vai ter, lado a lado numa imagem (do PGN, de "
+                              "content.notes e de auto_diagrams). Confira aqui, não página por página.", _params(
+                ["project_file"], project_file=_FILE,
+                games=_text(f"Só destas partidas: '5-8' (a imagem mostra até {MAX_DIAGRAMS} diagramas)"),
+                changes={**SCHEMA, "description": "Mudanças para experimentar sem gravar no projeto"})),
             "escolher_partidas": (self.choose_games, "Junta, escolhe e ordena partidas de um ou mais PGN num PGN novo.", _params(
                 ["pgns", "output"], pgns={"type": "array", "items": {"type": "string"}, "description": "Arquivos PGN"},
                 output=_text("PGN a criar"),
@@ -108,6 +116,7 @@ class Server:
                        "rosto e sumário). Nada é gravado.", _params(
                 ["project_file"], project_file=_FILE,
                 pages=_text(f"Páginas: '1-3' (padrão) ou '5,8'; até {MAX_PAGES} por vez"),
+                game=_integer("Só esta partida; pages conta a partir da página em que ela começa", 1, 1_000_000),
                 changes={**SCHEMA, "description": "Mudanças para experimentar sem gravar no projeto"})),
             "gerar_livro": (self.build, "Grava os livros que estão em output no projeto.", _params(
                 ["project_file"], project_file=_FILE, overwrite=_OVERWRITE)),
@@ -178,9 +187,29 @@ class Server:
     def inspect(self, pgn, search="", limit=50):
         return book_build.inspect_pgn(self.path(pgn), search, limit), []
 
-    def read_game(self, pgn, game):
+    def read_game(self, pgn, game=None, games=""):
+        if bool(game) == bool(games):
+            raise ValueError("informe game (uma partida) ou games (várias)")
         text, _warning = converter.read_pgn_file(self.path(pgn))
-        return pgn_edit.read_game(text, game), []
+        if game:
+            return pgn_edit.read_game(text, game), []
+        numbers = book_project.parse_numbers(games, "games")
+        if len(numbers) > MAX_READ:
+            raise ValueError(f"games: peça até {MAX_READ} partidas por vez")
+        return {"games": pgn_edit.read_games(text, numbers)}, []
+
+    def diagrams(self, project_file, games="", changes=None):
+        base, folder = self._load(project_file)
+        project = self._allowed(book_project.merge(base, book_project.absolute(changes or {}, folder)))
+        found = book_build.list_diagrams(project)
+        if games:
+            wanted = set(book_project.parse_numbers(games, "games"))
+            found = [item for item in found if item["game"] in wanted]
+        shown = found[:MAX_DIAGRAMS]
+        report = {"total": len(found), "diagrams": [{name: item[name] for name in ("game", "move", "fen")} for item in shown]}
+        if len(found) > len(shown):
+            report["note"] = f"Mostrados os {len(shown)} primeiros; veja os outros com games."
+        return report, [book_build.diagram_sheet(shown)] if shown else []
 
     def choose_games(self, pgns, output, games="", search="", sort="", unique=False, overwrite=False):
         if not pgns:
@@ -226,17 +255,17 @@ class Server:
         shown = [book_build.resolve_template(name) for name in names]
         return {"templates": shown, "matching": total, "warnings": notes}, [png]
 
-    def preview(self, project_file, pages="1-3", changes=None):
+    def preview(self, project_file, pages="1-3", game=None, changes=None):
         if len(book_project.parse_numbers(pages, "pages")) > MAX_PAGES:
             raise ValueError(f"pages: peça até {MAX_PAGES} páginas por vez")
         base, folder = self._load(project_file)
         project = self._allowed(book_project.merge(base, book_project.absolute(changes or {}, folder)))
-        result = book_build.preview_pages(project, pages)
+        result = book_build.preview_pages(project, pages, game=game)
         report = {"pages": [number for number, _png in result["pages"]], "total_pages": result["total_pages"],
                   "warnings": result["warnings"]}
         if result["partial"]:
             report["note"] = (f"Prévia só com as {book_build.PREVIEW_GAMES} primeiras partidas; total_pages é da prévia. "
-                              "Escolha outras com changes.content.games.")
+                              "Veja outra com game.")
         return report, [png for _number, png in result["pages"]]
 
     def build(self, project_file, overwrite=False):

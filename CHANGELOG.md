@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+- **Diagramas automáticos** (`--auto-diagrams N` e `content.auto_diagrams`): até N por partida, nos momentos que o anotador marcou.
+- `diagramas`: lista os diagramas do livro e os mostra numa imagem. A IA tem o mesmo em `ver_diagramas`, e `ler_partida` traz até oito partidas por chamada.
+- `previa --game N` mostra as páginas de uma partida; `converter --watch` gera de novo a cada mudança nos arquivos.
+- Corrigido: num comentário com marcador de diagrama, a avaliação do fim perdia o sinal ("+-" virava "+") e a pontuação sumia.
 - **Linha de comando, `lote`**: um livro para cada PGN de uma pasta, vários ao mesmo tempo, refazendo só o que mudou.
 - Linha de comando, `partidas` (junta, escolhe, ordena e tira repetidas num PGN novo) e `ler` (uma partida inteira). A IA tem as duas como `escolher_partidas` e `ler_partida`.
 - Diagramas, comentários e exercícios em lances escolhidos, sem mudar o PGN: `--diagram 1:17...` e `content.notes` no projeto.
