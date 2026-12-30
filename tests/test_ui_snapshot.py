@@ -52,6 +52,12 @@ class PreviewColorsTests(unittest.TestCase):
         painter.end()
         self.assertGreater(ui_snapshot.preview_colors(drawn), ui_snapshot.MIN_PREVIEW_COLORS)
 
+    def test_todos_inclui_cada_tema(self):
+        import theme_presets
+        import ui_snapshot
+
+        self.assertLessEqual({key for key, _label in theme_presets.THEMES}, set(ui_snapshot._all_presets()))
+
 
 @unittest.skipUnless(_has_web_engine(), "Qt WebEngine indisponivel")
 class BookSnapshotTests(unittest.TestCase):
@@ -78,6 +84,18 @@ class BookSnapshotTests(unittest.TestCase):
                     colors = ui_snapshot.preview_colors(QImage(os.path.join(first, name)))
                     self.assertGreater(colors, ui_snapshot.MIN_PREVIEW_COLORS)
             self.assertEqual(runs[0][1]["capturas"], len(names))
+
+    def test_book_capture_without_the_figurine_font_fails(self):
+        """Sem a fonte, a captura saia com letras ou sem as pecas, conforme a hora da foto."""
+        script = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import ui_snapshot, chess_diagrams; "
+                  "chess_diagrams.copy_support_files = lambda *_: []; sys.exit(ui_snapshot.main())")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, "-c", script, os.path.dirname(TOOL), "livro", "--out", folder,
+                                   "--temas", "classic", "--larguras", "375"],
+                                  capture_output=True, text=True, timeout=300, env=conftest.child_env())
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("PGN Figurine: error", done.stderr)
+            self.assertEqual(os.listdir(folder), [])
 
 
 @unittest.skipUnless(_has_web_engine(), "Qt WebEngine indisponivel")

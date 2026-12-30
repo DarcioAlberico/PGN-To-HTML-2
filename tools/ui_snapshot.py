@@ -89,7 +89,12 @@ def _run_js(page, script):
     return box.get("v")
 
 
-READY_JS = "document.fonts.status === 'loaded' && [...document.images].every(i => i.complete)"
+# Pede cada fonte e olha o estado de cada uma: document.fonts.status diz 'loaded' tambem antes de o
+# Chromium comecar a carregar, e enquanto a de figurinos carrega (font-display: block) as pecas somem.
+READY_JS = """[...document.fonts].forEach(f => { if (f.status === 'unloaded') f.load().catch(() => {}); });
+[...document.fonts].every(f => f.status === 'loaded') && [...document.images].every(i => i.complete)"""
+PENDING_JS = """[...document.fonts].filter(f => f.status !== 'loaded').map(f => f.family + ': ' + f.status)
+.concat([...document.images].filter(i => !i.complete).map(i => i.src)).join(', ')"""
 
 
 def _settled_grab(widget, attempts=30, stable=3):
@@ -109,6 +114,37 @@ def _settled_grab(widget, attempts=30, stable=3):
     return previous
 
 
+MARK_COLOR = "#fe01fd"  # nao existe em nenhum tema
+MARK_SIZE = 8
+MARK_JS = """(() => { const m = document.createElement('div'); m.id = 'ui-snapshot-mark';
+m.style.cssText = 'all:initial;position:fixed;right:0;bottom:0;width:%dpx;height:%dpx;background:%s;z-index:2147483647';
+document.documentElement.append(m); })()""" % (MARK_SIZE, MARK_SIZE, MARK_COLOR)
+UNMARK_JS = "document.getElementById('ui-snapshot-mark').remove()"
+
+
+def _wait_repaint(view, attempts=100):
+    """Espera a imagem mostrar a pagina de agora: uma marca no canto tem de aparecer e depois sumir.
+
+    Com a maquina ocupada, a imagem da view fica parada no quadro de antes da fonte carregar por mais
+    tempo do que qualquer espera fixa, e capturas seguidas iguais nao mostram isso.
+    """
+    for script, expected in ((MARK_JS, True), (UNMARK_JS, False)):
+        _run_js(view.page(), script)
+        for _ in range(attempts):
+            if _shows_mark(view) == expected:
+                break
+            _wait(100)
+        else:
+            raise RuntimeError("a imagem da pagina nao se atualizou")
+
+
+def _shows_mark(view):
+    from PySide6.QtCore import QRect
+
+    corner = view.grab(QRect(view.width() - MARK_SIZE, view.height() - MARK_SIZE, MARK_SIZE, MARK_SIZE)).toImage()
+    return corner.pixelColor(corner.width() // 2, corner.height() // 2).name() == MARK_COLOR
+
+
 def _load(view, html_path):
     from PySide6.QtCore import QUrl
 
@@ -119,13 +155,15 @@ def _load(view, html_path):
     _run_js(view.page(), "document.documentElement.style.overflow = 'hidden'")
     for _ in range(50):
         if _run_js(view.page(), READY_JS):
-            break
+            return _wait_repaint(view)
         _wait(100)
+    raise RuntimeError(f"{os.path.basename(html_path)} nao carregou: {_run_js(view.page(), PENDING_JS)}")
 
 
 # ---------------------------------------------------------------- livro
 
 def snapshot_book(out_dir, presets, widths):
+    import chess_diagrams
     import PGN_para_Livro_PERFEITO8 as backend
     from models import BookInfo
     from PySide6.QtCore import QSize
@@ -136,6 +174,7 @@ def snapshot_book(out_dir, presets, widths):
     saved = []
     with tempfile.TemporaryDirectory(prefix="ui_snapshot_livro_") as work:
         result = backend.convert_pgn(sample_pgn(), output_dir=work, exercise_mode="both")
+        chess_diagrams.copy_support_files(chess_diagrams.CLASSIC_DIAGRAM_STYLE, work)  # a fonte de figurinos
         for preset in presets:
             html_path = os.path.join(work, f"{preset}.html")
             with open(html_path, "w", encoding="utf-8") as page:
@@ -224,9 +263,12 @@ def snapshot_all(out_dir):
 
 
 def _all_presets():
+    """Todos os temas e, dos mais antigos, tambem a segunda forma de comentario."""
     import html_export
+    import theme_presets
 
-    return [key for _label, key in html_export.get_css_preset_options()]
+    keys = [key for key, _label in theme_presets.THEMES] + [key for _label, key in html_export.get_css_preset_options()]
+    return list(dict.fromkeys(keys))
 
 
 def main(argv=None):
