@@ -1,0 +1,35 @@
+/* Estilo Gambit: Times miudo em duas colunas bem cheias, nomes em negrito e torneio em italico no
+   centro, titulos do livro sem serifa. */
+:root {
+    --book-font-body: "Times New Roman", Times, serif;
+    --book-font-ui: Arial, Helvetica, sans-serif;
+    --book-size: 106.25%;
+    --book-print-size: 9.5pt;
+    --book-leading: 1.25;
+    --book-variant-indent: 0;
+    --book-diagram-size: 260px;
+}
+
+.headers {
+    text-align: center;
+}
+
+.headers .info {
+    font-style: italic;
+}
+
+.book-title h1,
+.toc h2,
+.exercise h2,
+.exercise h3 {
+    font-family: var(--book-font-ui);
+}
+
+p.variant {
+    text-indent: 1em;
+}
+
+.exercise {
+    padding: 10px 0;
+    border-width: 1px 0 0;
+}

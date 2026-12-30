@@ -1,0 +1,7 @@
+/* Estilo Quality Chess: Garamond em duas colunas, nomes em negrito a esquerda, torneio e abertura
+   logo abaixo em letra normal, sem fios nem caixas. */
+:root {
+    --book-font-body: "Adobe Garamond Pro", "EB Garamond", Garamond, "Palatino Linotype", serif;
+    --book-print-size: 11.5pt;
+    --book-leading: 1.3;
+}

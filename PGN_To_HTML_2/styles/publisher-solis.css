@@ -1,0 +1,51 @@
+/* Estilo Solis: Garamond em duas colunas, lances recuados em negrito, legenda miuda sem serifa e a
+   partida num quadro cinza com sombra grossa. */
+:root {
+    --book-font-body: Garamond, "EB Garamond", "Palatino Linotype", serif;
+    --book-font-ui: Arial, Helvetica, sans-serif;
+    --book-print-size: 11.5pt;
+    --book-leading: 1.35;
+}
+
+.headers {
+    margin-right: 4px;
+    padding: 8px 10px;
+    border: 1px solid #111111;
+    background: #ededed;
+    color: #111111;
+    box-shadow: 4px 4px 0 #111111;
+    text-align: center;
+}
+
+.headers .game-title {
+    font-family: Verdana, Geneva, sans-serif;
+    font-size: 0.9em;
+}
+
+.headers .info {
+    color: #222222;
+    font-style: italic;
+}
+
+.book-title h1,
+.toc h2 {
+    font-family: var(--book-font-ui);
+    font-style: italic;
+}
+
+p.mainline {
+    text-indent: 1em;
+}
+
+.diagram-caption,
+.exercise h2,
+.exercise h3 {
+    font-family: var(--book-font-ui);
+    font-size: 0.82em;
+    font-style: normal;
+}
+
+.exercise h2,
+.exercise h3 {
+    text-align: center;
+}

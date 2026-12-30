@@ -92,6 +92,19 @@ _MODE_CSS = {
 }
 
 
+# Modelos de editora: a folha A4 simulada mostra as colunas e a letra da impressao (publisher.css).
+_COLUMNS_VARIABLE = "--book-columns"
+_COLUMNS_CSS = (
+    f".game{{columns:var({_COLUMNS_VARIABLE});column-gap:var(--book-column-gap);}}"
+    "body{font-size:var(--book-print-size);}.diagram,.headers{break-inside:avoid;}"
+)
+
+
+def _mode_css(mode, html_text, desk):
+    css = _MODE_CSS.get(mode, "").replace("@DESK@", desk)
+    return css + _COLUMNS_CSS if mode == "a4" and _COLUMNS_VARIABLE in html_text else css
+
+
 def inject_helper_style(html_text, mode="normal", desk="#9AA5B1", outline="#B7791F"):
     """Destaque da linha sincronizada e moldura do modo simulado (Folha A4, Tela estreita).
     desk e outline: tokens preview.desk e preview.sync.outline do modo de cor (G4); o livro
@@ -102,7 +115,7 @@ def inject_helper_style(html_text, mode="normal", desk="#9AA5B1", outline="#B779
         f'<style id="{HELPER_STYLE_ID}">'
         f'[data-source-selected="1"]{{outline:2px solid {outline};'
         'background:rgba(255,243,163,0.25);}'
-        f'{_MODE_CSS.get(mode, "").replace("@DESK@", desk)}'
+        f'{_mode_css(mode, html_text, desk)}'
         '</style>'
     )
     if _HEAD_END.search(html_text):
