@@ -330,7 +330,11 @@ img, svg { max-width: 100%; height: auto; }
 .exercise { break-inside: avoid; }
 .analysis-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 16px; text-align: center; }
 .analysis-links a { margin: 0; white-space: nowrap; }
-@media print { .analysis-links, .diagram-text { display: none; } }
+@media print {
+    .analysis-links, .diagram-text { display: none; }
+    .headers { break-inside: avoid; break-after: avoid; }
+    .diagram { break-inside: avoid; }
+}
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
 @media screen and (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }

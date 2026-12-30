@@ -179,6 +179,15 @@ def mix(color_a, color_b, weight=0.5):
     return "#" + "".join(f"{value:02X}" for value in channels)
 
 
+def flatten(colors, opacity, under):
+    """(cores ja misturadas com o fundo liso under, 1.0): o mesmo resultado da transparencia, em vetor.
+
+    O PDF do Qt troca um grupo translucido por imagem. Sem under (foto ou textura), nada muda."""
+    if not under or opacity >= 1:
+        return colors, opacity
+    return [color if color == "none" else mix(under, color, opacity) for color in colors], 1.0
+
+
 def diagram_squares(p):
     """Casas de um diagrama com pecas classicas (brancas contornadas e pretas) visiveis nas duas.
 

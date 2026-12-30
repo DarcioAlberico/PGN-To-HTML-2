@@ -53,7 +53,6 @@ def style_html(key):
 @media print {{
     body {{ {FONT_CSS} }}
     {DIAGRAM_CSS}
-    .headers {{ break-inside: avoid; break-after: avoid; }}
     body .book-cover svg {{ height: {size.height_mm - 2 * size.margin_mm - 1}mm; }}
 }}
 </style>"""

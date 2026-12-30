@@ -204,7 +204,7 @@ Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor 
 12. Nf6+ {[%exercise "Brancas jogam e ganham"]}
 ```
 
-O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. No comentário antes do primeiro lance, `#diagram` e `#exercise` valem para a posição inicial. Dentro de variante eles não são desenhados, e o programa avisa. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
+O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. Na tela e no EPUB, ela abre com um clique; no PDF e na impressão do HTML, vai numa lista numerada no fim do livro; no DOCX, logo abaixo da pergunta. No comentário antes do primeiro lance, `#diagram` e `#exercise` valem para a posição inicial. Dentro de variante eles não são desenhados, e o programa avisa. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
 
 ## Capa
 
@@ -331,6 +331,7 @@ Pacote `PGN_To_HTML_2/`:
 |---|---|
 | `pgn_parsing.py` | Lê o PGN para o modelo, numa única passada; marcadores de comentário |
 | `domain.py` | Modelo imutável do livro: `Book`, `BookEntry`, `ParsedGame`, `InvalidGame`, `MoveItem` |
+| `exercise_solutions.py` | Lista de soluções no fim do livro impresso |
 | `page_size.py` | Formatos de página do livro (A4 e 17 × 24 cm): medidas, margens e letra |
 | `book_index.py`, `eco_names.py` | Índices de jogadores e aberturas do fim do livro; nome das aberturas por faixa de ECO |
 | `game_html.py` | `GameRenderer`: do modelo aos elementos de página de cada partida |

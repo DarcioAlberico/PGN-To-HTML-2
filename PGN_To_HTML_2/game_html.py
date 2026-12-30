@@ -14,6 +14,7 @@ try:
     from . import chess_diagrams
     from .figurines import capitalize_paragraph
     from .engine_analysis import analyses_by_ply
+    from .exercise_solutions import NOT_GIVEN
     from .models import DiagramAsset, ExerciseItem
     from .nags import get_nag_symbol
     from .page import (  # noqa: F401 (auxiliares reexportados)
@@ -44,6 +45,7 @@ except ImportError:
     import chess_diagrams
     from figurines import capitalize_paragraph
     from engine_analysis import analyses_by_ply
+    from exercise_solutions import NOT_GIVEN
     from models import DiagramAsset, ExerciseItem
     from nags import get_nag_symbol
     from page import (  # noqa: F401 (auxiliares reexportados)
@@ -383,7 +385,7 @@ class GameRenderer:
             number=number,
             figure=figure,
             question=capitalize_paragraph(question) or "Encontre o melhor lance.",
-            solution=solution or "Solução não informada.",
+            solution=solution or NOT_GIVEN,
         )
         html_block = to_html(exercise)
         self._out.exercise_parts.append(html_block)
