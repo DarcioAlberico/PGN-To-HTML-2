@@ -15,12 +15,13 @@ import os
 import re
 
 try:
-    from . import book_index, cover, cover_spread, theme_presets
+    from . import book_index, cover, cover_spread, page_size, theme_presets
     from .safe_write import ensure_folder, write_text
 except ImportError:
     import book_index
     import cover
     import cover_spread
+    import page_size
     import theme_presets
     from safe_write import ensure_folder, write_text
 
@@ -104,6 +105,8 @@ SCHEMA = _object(
         title=_text("Título"), subtitle=_text("Subtítulo"), author=_text("Autor"),
         publisher=_text("Editora"), footer=_text("Texto no fim do livro"),
         index=_text("Índices no fim do livro: jogadores, aberturas ou os dois", enum=list(book_index.KINDS)),
+        page_size=_text("Formato da página no PDF e no DOCX: a4 ou 17x24 (cm, o de livro de xadrez impresso)",
+                        enum=list(page_size.PAGE_SIZES)),
     ),
     content=_object(
         "O que entra no livro",

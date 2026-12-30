@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import book_index, chess_diagrams, css_vars, figurines, theme_presets
+    from . import book_index, chess_diagrams, css_vars, figurines, page_size, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
     from .safe_write import write_text
@@ -16,6 +16,7 @@ except ImportError:
     import chess_diagrams
     import css_vars
     import figurines
+    import page_size
     import theme_presets
     from game_html import format_pgn_date
     from models import BookInfo
@@ -564,7 +565,8 @@ def ensure_diagram_font_css(css_text, diagram_style):
 # antigo recebe o novo no fim (as regras antigas ficam e sao sobrepostas).
 # v6: a posicao em texto saiu de dentro da figura (EPUB valido); a margem volta a ser a de antes.
 # v7: botoes de analise numa linha, centralizados, so com o nome do site.
-LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v7 */"
+# v8: a regra de tela estreita so na tela; a pagina de 17 x 24 cm tem menos de 600 px de texto.
+LAYOUT_GUARD_MARKER = "/* pgn-to-html: robustez de layout v8 */"
 LAYOUT_GUARD_CSS = LAYOUT_GUARD_MARKER + """
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
@@ -582,7 +584,7 @@ img, svg { max-width: 100%; height: auto; }
 .analysis-links a { margin: 0; white-space: nowrap; }
 @media print { .analysis-links, .diagram-text { display: none; } }
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
-@media (max-width: 600px) {
+@media screen and (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
     p.mainline, p.comment, p.variant { text-align: left; }
     p.comment, p.variant { margin-left: 12px; }
@@ -590,10 +592,15 @@ img, svg { max-width: 100%; height: auto; }
 """
 
 
+# Guarda ate a v7, em CSS salvo: valeria tambem na pagina impressa estreita.
+_OLD_NARROW_RULE = "@media (max-width: 600px) {\n    body { margin: 24px auto;"
+
+
 def ensure_layout_css(css_text):
     css_text = css_text or ""
     if LAYOUT_GUARD_MARKER in css_text:
         return css_text
+    css_text = css_text.replace(_OLD_NARROW_RULE, _OLD_NARROW_RULE.replace("@media ", "@media screen and "))
     return css_text.rstrip() + "\n\n" + LAYOUT_GUARD_CSS
 
 
@@ -715,7 +722,8 @@ def gerar_html_final(
         f'<!DOCTYPE html><html lang="pt-BR"{_running_title_attribute(css_text, info.title)}>'
         '<head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{_escape_html(info.title)}</title>{author}<style>{css_text}</style></head>'
+        f'<title>{_escape_html(info.title)}</title>{author}<style>{css_text}</style>'
+        f'{page_size.style_html(info.page_size)}</head>'
         f'<body>{content}{_footer_html(info, timestamp)}</body></html>'
     )
 

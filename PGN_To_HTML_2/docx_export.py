@@ -14,7 +14,7 @@ try:
     from . import book_index, chess_diagrams, docx_fonts
     from .html_export import footer_lines, title_page_lines, toc_meta_parts
     from .models import BookInfo
-    from .qt_pdf import PAGE_MARGIN_MM
+    from .page_size import PAGE_SIZES
     from .reproducible import freeze_zip_timestamps
     from .safe_write import ensure_folder, replacing
     from .page import (
@@ -41,7 +41,7 @@ except ImportError:
     import docx_fonts
     from html_export import footer_lines, title_page_lines, toc_meta_parts
     from models import BookInfo
-    from qt_pdf import PAGE_MARGIN_MM
+    from page_size import PAGE_SIZES
     from reproducible import freeze_zip_timestamps
     from safe_write import ensure_folder, replacing
     from page import (
@@ -396,7 +396,7 @@ def _print_png(cover):
 
 
 def _write_cover(document, cover):
-    """Capa na folha A4 inteira: primeira secao sem margens; o livro segue numa secao nova
+    """Capa na folha inteira: primeira secao sem margens; o livro segue numa secao nova
     com o tamanho de pagina e as margens de antes."""
     if cover is None or not cover.png:
         return
@@ -404,7 +404,6 @@ def _write_cover(document, cover):
     page = {name: getattr(first, name) for name in (
         "page_width", "page_height", "top_margin", "bottom_margin", "left_margin", "right_margin",
         "header_distance", "footer_distance")}
-    first.page_width, first.page_height = Mm(210), Mm(297)
     for name in ("top_margin", "bottom_margin", "left_margin", "right_margin", "header_distance", "footer_distance"):
         setattr(first, name, Mm(0))
     paragraph = document.add_paragraph()
@@ -412,7 +411,7 @@ def _write_cover(document, cover):
     paragraph.paragraph_format.space_before = paragraph.paragraph_format.space_after = Pt(0)
     # Um fio abaixo da folha: imagem do tamanho exato pode empurrar o paragrafo para uma pagina em branco.
     # A imagem de impressao (300 dpi na folha A4); a de e-book borrava na impressao (~145 dpi).
-    shape = paragraph.add_run().add_picture(io.BytesIO(_print_png(cover)), height=Mm(296.5))
+    shape = paragraph.add_run().add_picture(io.BytesIO(_print_png(cover)), height=page["page_height"] - Mm(0.5))
     if cover.alt:
         shape._inline.docPr.set("descr", cover.alt)
     body = document.add_section(WD_SECTION.NEW_PAGE)
@@ -469,14 +468,15 @@ def _new_document(info):
     document.core_properties.title = info.title[:255]
     document.core_properties.author = info.author[:255]
     document.core_properties.subject = info.subtitle[:255]
-    # A4 e margens do PDF (o modelo do python-docx vem em Carta, com margens de 25 e 32 mm).
+    # Pagina e margens do PDF (o modelo do python-docx vem em Carta, com margens de 25 e 32 mm).
     section = document.sections[0]
-    section.page_width, section.page_height = Mm(210), Mm(297)
+    size = PAGE_SIZES[info.page_size]
+    section.page_width, section.page_height = Mm(size.width_mm), Mm(size.height_mm)
     for side in ("top", "bottom", "left", "right"):
-        setattr(section, f"{side}_margin", Mm(PAGE_MARGIN_MM))
+        setattr(section, f"{side}_margin", Mm(size.margin_mm))
     style = document.styles["Normal"]
     style.font.name = "Georgia"
-    style.font.size = Pt(11)
+    style.font.size = Pt(round(11 * size.scale))
     return document
 
 

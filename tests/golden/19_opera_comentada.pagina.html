@@ -315,7 +315,7 @@ footer p {
     line-height: 1;
 }
 
-/* pgn-to-html: robustez de layout v7 */
+/* pgn-to-html: robustez de layout v8 */
 h2.game-title { font: inherit; letter-spacing: inherit; margin: 0; }
 .headers p.info { margin-bottom: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -332,7 +332,7 @@ img, svg { max-width: 100%; height: auto; }
 .analysis-links a { margin: 0; white-space: nowrap; }
 @media print { .analysis-links, .diagram-text { display: none; } }
 .diagram + .diagram-text { margin-top: -27px; margin-bottom: 35px; } /* 8 px depois da figura (margem 35 - 27) */
-@media (max-width: 600px) {
+@media screen and (max-width: 600px) {
     body { margin: 24px auto; padding: 0 clamp(16px, 5vw, 30px); }
     p.mainline, p.comment, p.variant { text-align: left; }
     p.comment, p.variant { margin-left: 12px; }

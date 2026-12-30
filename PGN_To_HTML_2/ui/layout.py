@@ -31,10 +31,11 @@ from PySide6.QtWidgets import (
 )
 
 try:
-    from .. import settings_schema, theme_presets, ui_actions
+    from .. import page_size, settings_schema, theme_presets, ui_actions
     from ..game_html import INLINE_COMMENT_MAX
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import settings_schema
+    import page_size
     import theme_presets
     import ui_actions
     from game_html import INLINE_COMMENT_MAX
@@ -126,6 +127,7 @@ class LayoutMixin:
                        self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,
                        self.diagram_style_combo.currentIndexChanged, self.diagram_side_combo.currentIndexChanged,
                        self.exercise_mode_combo.currentIndexChanged, self.book_index_combo.currentIndexChanged,
+                       self.page_size_combo.currentIndexChanged,
                        self.engine_enabled_checkbox.toggled, self.engine_path_edit.editingFinished,
                        self.engine_depth_spin.valueChanged, self.txt_pgn.textChanged, self.txt_html.textChanged):
             signal.connect(self.update_preview_banner)
@@ -368,6 +370,11 @@ class LayoutMixin:
         fill_combo(self.diagram_side_combo, DIAGRAM_SIDE_OPTIONS)
         self.diagram_side_combo.currentIndexChanged.connect(self.save_user_settings)
         form.addRow("Lado do ta&buleiro", self.diagram_side_combo)
+        self.page_size_combo = QComboBox()
+        fill_combo(self.page_size_combo, ((size.label, key) for key, size in page_size.PAGE_SIZES.items()))
+        self.page_size_combo.setToolTip("Tamanho da página no PDF e no DOCX; a prévia em Folha impressa mostra o escolhido")
+        self.page_size_combo.currentIndexChanged.connect(self.save_user_settings)
+        form.addRow("&Formato da página", self.page_size_combo)
 
         form = self._form(layout, "Conteúdo e análise")
         self.exercise_mode_combo = QComboBox()
@@ -537,7 +544,7 @@ class LayoutMixin:
         second_row.addWidget(mode_label)
         self.viewer_mode_combo = QComboBox()
         self.viewer_mode_combo.addItem("Navegador", "normal")
-        self.viewer_mode_combo.addItem("Folha A4", "a4")
+        self.viewer_mode_combo.addItem("Folha impressa", "a4")
         self.viewer_mode_combo.addItem("Tela estreita", "ereader")
         self.viewer_mode_combo.currentIndexChanged.connect(self.on_viewer_mode_changed)
         self.viewer_mode_combo.currentIndexChanged.connect(self.save_user_settings)

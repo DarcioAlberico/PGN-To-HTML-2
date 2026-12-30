@@ -8,12 +8,14 @@ from pathlib import Path
 
 try:
     from . import book_index, chess_diagrams, qt_pdf
+    from . import page_size as page_sizes
     from .html_export import build_css, gerar_html_final
     from .models import BookInfo
     from .safe_write import ensure_folder, write_bytes
 except ImportError:
     import book_index
     import chess_diagrams
+    import page_size as page_sizes
     import qt_pdf
     from html_export import build_css, gerar_html_final
     from models import BookInfo
@@ -66,7 +68,7 @@ def _write_book_html(html_path, conversion_result, css_text=None, info=None, tim
         )
 
 
-def _render_pdf_with_playwright(html_path, pdf_path):
+def _render_pdf_with_playwright(html_path, pdf_path, page_size=page_sizes.A4):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
@@ -81,7 +83,9 @@ def _render_pdf_with_playwright(html_path, pdf_path):
         try:
             page = browser.new_page()
             page.goto(Path(html_path).as_uri(), wait_until="networkidle")
-            page.pdf(path=pdf_path, format="A4", print_background=True)
+            size = page_sizes.PAGE_SIZES[page_size]
+            page.pdf(path=pdf_path, width=f"{size.width_mm}mm", height=f"{size.height_mm}mm", print_background=True,
+                     margin=dict.fromkeys(("top", "right", "bottom", "left"), f"{size.margin_mm}mm"))
         finally:
             browser.close()
 
@@ -96,9 +100,9 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     if not conversion_result.blocks:
         raise RuntimeError("Não há conteúdo convertido para exportar em PDF.")
 
-    # A capa ocupa a folha A4 inteira. O Qt WebEngine ignora @page (margem
+    # A capa ocupa a folha inteira. O Qt WebEngine ignora @page (margem
     # zero so na primeira pagina nao funciona): o livro sai do Chromium sem a
-    # capa, com as margens de sempre, e a pagina A4 da capa entra na frente.
+    # capa, com as margens de sempre, e a pagina da capa entra na frente.
     info = info or BookInfo()
     cover_pdf = info.cover.pdf if info.cover is not None else b""
     html_info = replace(info, cover=None) if cover_pdf else info
@@ -111,7 +115,7 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
         def print_book(page_numbers=None):
             _write_book_html(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp,
                              page_numbers=page_numbers)
-            _run_renderer(renderer or default_pdf_renderer(), html_path, printed, cancel_event)
+            _run_renderer(renderer or default_pdf_renderer(), html_path, printed, cancel_event, info.page_size)
 
         indexes = book_index.build_indexes(info.index, conversion_result.summaries)
         if indexes:
@@ -127,9 +131,11 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     return pdf_path
 
 
-def _run_renderer(pdf_renderer, html_path, printed, cancel_event):
+def _run_renderer(pdf_renderer, html_path, printed, cancel_event, page_size=page_sizes.A4):
     if pdf_renderer is qt_pdf.render_pdf_with_qt:  # so ele sabe cancelar no meio (3.7)
-        pdf_renderer(html_path, printed, cancel_event=cancel_event)
+        pdf_renderer(html_path, printed, cancel_event=cancel_event, page_size=page_size)
+    elif pdf_renderer is _render_pdf_with_playwright:
+        pdf_renderer(html_path, printed, page_size=page_size)
     else:
         pdf_renderer(html_path, printed)
     if not os.path.exists(printed):
@@ -157,6 +163,9 @@ def finished_pdf(printed_path, cover_pdf, info, page_labels=False):
     writer = PdfWriter()
     if cover_pdf:
         writer.append(PdfReader(io.BytesIO(cover_pdf)))
+        if info.page_size != page_sizes.A4:  # a capa vem em A4, quase na mesma proporcao
+            for page in writer.pages:
+                page.scale_to(float(book.pages[0].mediabox.width), float(book.pages[0].mediabox.height))
     writer.append(book)
     if page_labels and cover_pdf:
         writer.set_page_label(0, 0, prefix="Capa")

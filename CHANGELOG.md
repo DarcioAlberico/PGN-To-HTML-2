@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado
+
+- **Página de 17 × 24 cm**, o formato de livro de xadrez impresso, no PDF, no DOCX e na impressão do HTML: margens de 15 mm, letra 12% menor e capa na folha inteira. Opção "Formato da página" no painel, `--page-size 17x24` na linha de comando e `book.page_size` no projeto. O A4 continua o padrão. A prévia "Folha A4" passou a se chamar "Folha impressa" e mostra o formato do livro.
+- PDF pelo Playwright (a reserva, sem Qt WebEngine) com as mesmas margens do PDF do Qt.
+
 ## 2.1.0 (2026-12-30)
 
 - **Linha de comando completa**: comandos `converter`, `projeto`, `capa`, `capas`, `previa`, `analisar`, `validar`, `diagrama`, `opcoes`, `css`, `guia` e `mcp`. A forma antiga (`pgn-to-html partidas.pgn -o livro.pdf`) continua valendo e ganhou o que só a janela tinha: tema, estilo dos comentários, CSS, escolha de partidas, análise com motor e ajustes da capa. `--json` em todos os comandos.

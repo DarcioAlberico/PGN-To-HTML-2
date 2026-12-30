@@ -125,7 +125,7 @@ Opções do livro (valem em `converter`, `projeto novo` e `previa`):
 
 - **Diagramação:** `--theme TEMA`, `--comments boxed|flat|plain`, `--var NOME=VALOR` (variável do tema: `accent=#7A1F1F`, `size=110%`), `--css ARQUIVO` (regras somadas no fim), `--dark-adapt`. O DOCX não usa tema nem CSS, e o programa avisa.
 - **Diagramas:** `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`. `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam).
-- **Conteúdo:** `--games 1-3,7`, `--search "tal 1960"`, `--exercise-mode book|exercises|both`, `--index players|openings|both` (índices de jogadores e de aberturas no fim do livro), `--inline-limit N` (comentário de até N caracteres fica no parágrafo de lances; padrão 120; `0`: sempre em parágrafo próprio), `--engine EXECUTÁVEL` com `--depth N` (análise com Stockfish ou outro motor UCI).
+- **Conteúdo:** `--games 1-3,7`, `--search "tal 1960"`, `--exercise-mode book|exercises|both`, `--index players|openings|both` (índices de jogadores e de aberturas no fim do livro), `--page-size a4|17x24` (formato da página no PDF e no DOCX), `--inline-limit N` (comentário de até N caracteres fica no parágrafo de lances; padrão 120; `0`: sempre em parágrafo próprio), `--engine EXECUTÁVEL` com `--depth N` (análise com Stockfish ou outro motor UCI).
 - **Dados e capa:** `--title`, `--subtitle`, `--author`, `--publisher`, `--footer`; `--cover MODELO`, `--cover-image IMAGEM`, `--cover-svg ARQUIVO`, `--cover-set CAMPO=VALOR` (veja [Capa](#capa)); `--list-covers` lista todos os modelos.
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação, contraste baixo) vão para o stderr. Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
@@ -218,7 +218,7 @@ O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
 - **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
 
-A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha A4 inteira, sem margens** (o restante do livro, também em A4, tem margens de 18 mm, iguais no PDF e no DOCX); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
+A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha inteira, sem margens** (o restante do livro tem margens de 18 mm no A4 e de 15 mm em 17 × 24 cm, iguais no PDF e no DOCX); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
 
 Na linha de comando:
 
@@ -233,7 +233,7 @@ pgn-to-html capa -o capa.pdf --title "Finais" --author "Ana Souza" --cover diagr
 
 ## Exportação PDF
 
-O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview: A4, margens de 18 mm. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
+O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview, em **A4** (margens de 18 mm) ou no formato de livro de xadrez, **17 × 24 cm** (margens de 15 mm e letra 12% menor). Escolha em painel Livro ▸ **Formato da página** (na linha de comando, `--page-size 17x24`); vale também para o DOCX e para a impressão do HTML. A capa avulsa e a capa completa para gráfica continuam em A4. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
 
 ## Temas CSS
 
@@ -262,7 +262,7 @@ A janela tem dois seletores: **Tema** (Clássico, Moderno limpo, Impressão A4, 
 | Estilo Thinkers Publishing | Times numa coluna, diagrama grande com a legenda à esquerda |
 | Estilo Solis | Garamond em duas colunas, partida num quadro cinza com sombra grossa, legenda sem serifa |
 
-O PDF tem número de página e, menos no Thinkers, o título do livro no alto das páginas; a capa e a folha de rosto não têm, e a contagem começa na folha de rosto. As colunas aparecem no PDF, na impressão e na prévia em **Folha A4**; na tela e no EPUB o livro fica numa coluna só. Para o tabuleiro hachurado dos livros impressos, escolha também um diagrama em fonte (Cuernavaca, por exemplo). As fontes de texto são as do computador: sem a primeira da lista, entra a seguinte. O DOCX não usa temas. Os modelos são uma aproximação visual, sem ligação com as editoras nem uso das marcas ou das fontes delas.
+O PDF tem número de página e, menos no Thinkers, o título do livro no alto das páginas; a capa e a folha de rosto não têm, e a contagem começa na folha de rosto. As colunas aparecem no PDF, na impressão e na prévia em **Folha impressa**; na tela e no EPUB o livro fica numa coluna só. Para o tabuleiro hachurado dos livros impressos, escolha também um diagrama em fonte (Cuernavaca, por exemplo). As fontes de texto são as do computador: sem a primeira da lista, entra a seguinte. O DOCX não usa temas. Os modelos são uma aproximação visual, sem ligação com as editoras nem uso das marcas ou das fontes delas.
 
 **Noturno** é um tema escuro, com texto em contraste de 7:1 ou mais; o tabuleiro mantém as cores, com uma borda clara, e a impressão (PDF) sai sempre clara. Nos outros temas, a opção **Adaptar ao modo escuro do leitor** (painel Livro ▸ Aparência) faz o livro usar as cores do Noturno quando o navegador ou o leitor de e-book está em modo escuro; ela não muda a janela, que tem o próprio Ver ▸ Modo de cor. No EPUB a opção não entra, porque o CSS vai com as variáveis resolvidas. Os temas ficam em `PGN_To_HTML_2/styles/` e são aplicados sobre o CSS base. Em tela estreita (celular), o diagrama em fonte encolhe para caber.
 
@@ -273,7 +273,7 @@ O CSS do livro é feito sobre variáveis `--book-*` declaradas em `:root` (fundo
 - **Validar PGN:** mostra lances ilegais, tags importantes ausentes e partidas sem lances no painel Problemas, sem bloquear a conversão.
 - **Escolher partidas:** marca o que converter, com filtros por jogador, ECO e resultado, contagem e ordenação.
 - **Análise com motor** (opcional): escolha o `stockfish.exe` e a profundidade; cada lance ganha uma avaliação. Motor ligado sem executável vira erro no campo; se o motor falhar, a conversão continua com um aviso.
-- **Prévia:** navegação por partida, simulação de navegador, folha A4 e e-reader, zoom de 75% a 200%. Clicar na prévia leva à linha do HTML. Em documentos grandes, carrega uma parte e oferece o documento completo.
+- **Prévia:** navegação por partida, simulação de navegador, folha impressa e e-reader, zoom de 75% a 200%. Clicar na prévia leva à linha do HTML. Em documentos grandes, carrega uma parte e oferece o documento completo.
 - **Cache de diagramas:** os diagramas clássicos são reaproveitados por posição (hash de FEN, estilo e tamanho). Ferramentas ▸ Limpar diagramas temporários apaga os arquivos em cache.
 - As preferências (tema, comentários, diagramas, dados do livro, capa, motor, prévia, arquivos recentes, tamanho e posição da janela, modo de cor) ficam em `.pgn_to_html_settings.json`, na pasta de configuração do usuário.
 
@@ -331,6 +331,7 @@ Pacote `PGN_To_HTML_2/`:
 |---|---|
 | `pgn_parsing.py` | Lê o PGN para o modelo, numa única passada; marcadores de comentário |
 | `domain.py` | Modelo imutável do livro: `Book`, `BookEntry`, `ParsedGame`, `InvalidGame`, `MoveItem` |
+| `page_size.py` | Formatos de página do livro (A4 e 17 × 24 cm): medidas, margens e letra |
 | `book_index.py`, `eco_names.py` | Índices de jogadores e aberturas do fim do livro; nome das aberturas por faixa de ECO |
 | `game_html.py` | `GameRenderer`: do modelo aos elementos de página de cada partida |
 | `page.py` | Elementos de página (cabeçalho, lances, figura, variante, exercício) e sua forma HTML |

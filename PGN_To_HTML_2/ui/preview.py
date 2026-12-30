@@ -350,6 +350,7 @@ class PreviewMixin:
             "diagram_side": self.get_selected_diagram_side(),
             "content": self.get_selected_exercise_mode(),
             "book_index": self.book_index_combo.currentData(),
+            "page_size": self.page_size_combo.currentData(),
             "inline_comment_max": self.inline_limit_spin.value(),
             "engine": (self.engine_enabled_checkbox.isChecked(), self.engine_path_edit.text().strip(),
                        self.engine_depth_spin.value()),

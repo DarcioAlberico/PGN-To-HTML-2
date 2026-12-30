@@ -69,7 +69,7 @@ class CssLeituraTests(unittest.TestCase):
 
     def test_tela_estreita_sem_justificar(self):
         css = self.css()
-        narrow = re.search(r"@media \(max-width: 600px\) \{(.*?)\n\}", css, re.S)
+        narrow = re.search(r"@media screen and \(max-width: 600px\) \{(.*?)\n\}", css, re.S)
         self.assertIsNotNone(narrow)
         self.assertIn("text-align: left", narrow.group(1))
         self.assertIn("hyphens: auto", css)

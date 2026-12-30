@@ -122,7 +122,7 @@ Wireframes no FigCraft (`imagens/interface-grafica.figcraft`). São de estrutura
 | Barra de ferramentas | `QToolBar` fixa, ícone + texto, transbordo `»` nativo (nome acessível "Mais ações") | **Abrir PGN…**; **Gerar livro** (único botão de destaque); **Exportar** (botão dividido: a parte principal repete o último formato, "Exportar PDF…" no primeiro uso; a seta abre HTML, EPUB, DOCX, PDF); **Abrir no navegador**; à direita, o chip **Partidas: N de M**. Os atalhos ficam na dica, não no rótulo |
 | Painel Livro | `QDockWidget` à esquerda (fechável, **não** flutuante nem móvel), 260–320 px | Seções recolhíveis em `QFormLayout` com `WrapAllRows` (rótulo acima do campo): **Dados do livro** (título, autor, rodapé); **Aparência** (tema, comentários, diagramas, adaptar ao modo escuro do leitor); **Conteúdo** (o que entra: partidas comentadas, só exercícios, partidas e exercícios; comentário curto na mesma linha até N caracteres); **Análise com motor** (ligar, executável, profundidade). Seção fechada mostra o resumo ("desligada") |
 | Fonte | `QTabWidget` central | Abas **PGN**, **HTML**, **CSS**, cada editor com barra própria: PGN (Validar, Salvar); HTML (Inserir diagrama); CSS (Abrir CSS…, Salvar CSS…, Restaurar o tema) |
-| Prévia | Do lado direito do `QSplitter` | Barra: **Ir para ▾** (partida), **Simular: Navegador / Folha A4 / Tela estreita**, zoom − 100% +, **Atualizar** com alternância visível "Automático". Faixas de estado na própria prévia (§UI-RF-12) |
+| Prévia | Do lado direito do `QSplitter` | Barra: **Ir para ▾** (partida), **Simular: Navegador / Folha impressa / Tela estreita**, zoom − 100% +, **Atualizar** com alternância visível "Automático". Faixas de estado na própria prévia (§UI-RF-12) |
 | Barra de status | `QStatusBar` | Mensagem atual com ação ("Livro exportado: partidas.pdf · Abrir pasta"); chip de avisos (abre Problemas); progresso determinado durante o trabalho; à direita, linha e coluna do editor |
 | Problemas | `QDockWidget` inferior, fechado por padrão | Erros e avisos da validação e da conversão, com partida, linha de início da partida e gravidade |
 
@@ -313,7 +313,7 @@ Notação Dado / Quando / Então. Cada item vira pelo menos um teste: puro (`tes
 ### UI-RF-12: Prévia (A13, A25)
 - Estados próprios, numa faixa dentro da prévia (R1-14): **vazia** ("O livro aparece aqui depois de Gerar livro (F5)."); **gerando** (UI-RF-06); **desatualizada** (R1-03): quando muda, depois da última geração, uma opção que exige gerar de novo — "Prévia desatualizada: título e diagramas mudaram. [Gerar livro]", calculado por `stale_reasons(opções_atuais, opções_da_geração)` em `ui_actions.py`; **parcial** ("Mostrando só a seção atual (documento grande). [Carregar o documento inteiro]"); **carregando**; **falha** ("Não foi possível mostrar a prévia. [Tentar de novo] [Detalhes]", sem a exceção crua).
 - **Ir para ▾** navega; o chip "Partidas" decide o que entra no livro (nomes diferentes de propósito, R1-12).
-- **Simular:** Navegador / Folha A4 / Tela estreita (não confunde com os temas "Impressão A4" e "Leitor de e-book", R4-06; a revisão propôs "Leitor de e-book" também aqui, o que recriaria a colisão com o tema renomeado).
+- **Simular:** Navegador / Folha impressa / Tela estreita (não confunde com os temas "Impressão A4" e "Leitor de e-book", R4-06; a revisão propôs "Leitor de e-book" também aqui, o que recriaria a colisão com o tema renomeado).
 - Atualização automática vale sempre que a prévia está visível, qualquer que seja a aba da Fonte; em documentos grandes continua manual (M25), com a faixa de estado.
 - **Sincronização** (R1-06): clique na prévia com a aba HTML ativa seleciona a linha (sem trocar de aba nunca); com outra aba, só marca a posição, e o menu de contexto oferece **Mostrar no HTML**. A prévia parcial segue a partida de "Ir para"; segue o cursor do HTML só com a aba HTML ativa.
 - Os testes de sincronização e de prévia parcial **são escritos no G0** (hoje não existem, R5-01).
@@ -392,7 +392,7 @@ Toda mudança no HTML atualiza os golden **no mesmo commit**, com o diff explica
 | **Dados do livro** | Livro (seção) | "Livro" é o menu |
 | **Comentários** (estilo visual) / **Comentário curto na mesma linha** (limite) | Comentário em linha | Dois controles, dois nomes |
 | **Conteúdo** | Exercícios (rótulo do campo) | Partidas comentadas / Só exercícios / Partidas e exercícios |
-| **Simular: Navegador, Folha A4, Tela estreita** | Modo: Normal, A4, E-reader | Não colide com os temas |
+| **Simular: Navegador, Folha impressa, Tela estreita** | Modo: Normal, A4, E-reader | Não colide com os temas |
 | **Leitor de e-book** (nome do tema) | E-reader | A chave `ereader` não muda |
 
 ### 8.2 Antes → depois (amostra; a tabela completa entra no G6)
