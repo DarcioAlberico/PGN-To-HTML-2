@@ -17,6 +17,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cli
 import cover
+import cover_history
+import cover_textures
 import html_export
 from models import BookCover, BookInfo
 
@@ -49,11 +51,18 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(len(templates), len(cover.LAYOUTS) * len(cover.PALETTES) * len(cover.TYPEPAIRS))
 
     def test_catalog_size_and_the_styles_of_2026_12_04(self):
-        self.assertEqual(len(cover.list_templates()), 2730)  # 39 estilos x 14 paletas x 5 tipografias
+        self.assertEqual(len(cover.list_templates()), 15000)  # 75 estilos x 20 paletas x 10 tipografias
         ids = {layout.id for layout in cover.LAYOUTS}
         self.assertLessEqual({"relogio", "brancas-pretas", "rei-tombado", "passeio-cavalo", "mosaico", "promocao",
                               "art-deco", "perspectiva"}, ids)
         self.assertTrue(cover.get_template("classico.marfim.classica"))  # ids antigos continuam valendo
+
+    def test_every_style_belongs_to_a_group(self):
+        groups = {key for key, _name in cover.CATEGORIES}
+        self.assertEqual({layout.category for layout in cover.LAYOUTS}, groups)  # nenhum grupo vazio
+        for layout in cover.LAYOUTS:
+            with self.subTest(layout=layout.id):
+                self.assertEqual(layout.category == "imagem", layout.uses_image)
 
     def test_knight_tour_on_the_cover_is_made_of_knight_moves(self):
         tour = cover.KNIGHT_TOUR
@@ -93,6 +102,41 @@ class CatalogTests(unittest.TestCase):
         publisher_mark = 1  # o cavalinho ao lado da editora tambem e uma peca desenhada
         self.assertEqual(svg.count("scale("), pieces + publisher_mark)
 
+    def test_every_diagram_style_shows_the_position_of_the_user(self):
+        fen = "8/8/4k3/8/4P3/4K3/8/8"
+        layouts = [layout for layout in cover.LAYOUTS if layout.uses_position]
+        self.assertGreaterEqual(len(layouts), 3)
+        for layout in layouts:
+            with self.subTest(layout=layout.id):
+                settings = cover.CoverSettings(template_id=f"{layout.id}.marfim.classica")
+                sample = cover.render_cover_svg(settings, TEXT)
+                mine = cover.render_cover_svg(cover.CoverSettings(template_id=settings.template_id, position=fen), TEXT)
+                self.assertEqual(sample.count("scale(") - mine.count("scale("),
+                                 len(cover.read_position(cover.DIAGRAM_FEN).piece_map()) - 3)
+
+    def test_position_reading(self):
+        self.assertEqual(len(cover.read_position(cover.DIAGRAM_FEN).piece_map()), 31)
+        self.assertEqual(len(cover.read_position("  8/8/4k3/8/4P3/4K3/8/8  ").piece_map()), 3)
+        for text in ("", None, "nada", "8/8/8", "8/8/8/8/8/8/8/8", "9/8/8/8/8/8/8/8"):
+            with self.subTest(text=text):
+                self.assertIsNone(cover.read_position(text))
+
+    def test_saved_texture_and_position_are_checked(self):
+        read = cover.CoverSettings.from_dict
+        good = read({"texture": "pontos", "position": cover.DIAGRAM_FEN})
+        self.assertEqual((good.texture, good.position), ("pontos", cover.DIAGRAM_FEN))
+        bad = read({"texture": "veludo", "position": "lixo"})
+        self.assertEqual((bad.texture, bad.position), ("", ""))
+
+    def test_textures_keep_the_text_readable(self):
+        for palette in cover.PALETTES:
+            for fill, texts in ((palette.bg, (palette.fg, palette.muted)), (palette.accent, (palette.on_accent,))):
+                color = cover_textures.texture_color(fill, texts)
+                with self.subTest(palette=palette.id, fundo=fill):
+                    self.assertNotEqual(color.upper(), fill.upper())  # aparece
+                    for text in texts:
+                        self.assertGreaterEqual(cover.contrast(text, color), 4.5)
+
     def test_board_letters_are_readable_on_their_column(self):
         # Achado da auditoria do FigCraft (color.contrast): letras a-h a 2,3:1 no layout "colunas".
         for palette in cover.PALETTES:
@@ -110,6 +154,49 @@ class CatalogTests(unittest.TestCase):
         for accent in ("#FFFF00", "#000080", "#808080"):
             palette = cover.resolve_palette(template, cover.CoverSettings(template_id=template.id, accent=accent))
             self.assertGreaterEqual(cover.contrast(palette.on_accent, palette.accent), 4.5)
+
+
+class HistoryTests(unittest.TestCase):
+    def history(self):
+        return cover_history.History(cover.CoverSettings())
+
+    def test_same_field_in_a_row_is_one_step(self):
+        history = self.history()
+        for index, scale in enumerate((1.1, 1.2, 1.3)):
+            history.push(cover.CoverSettings(title_scale=scale), now=index * 0.3)
+        self.assertEqual(history.undo().title_scale, 1.0)
+        self.assertEqual(history.redo().title_scale, 1.3)
+        history.push(cover.CoverSettings(title_scale=1.4), now=0.9)  # depois de refazer: passo novo
+        self.assertEqual(history.undo().title_scale, 1.3)
+
+    def test_slow_or_different_changes_are_separate_steps(self):
+        history = self.history()
+        history.push(cover.CoverSettings(title_scale=1.1), now=0)
+        history.push(cover.CoverSettings(title_scale=1.2), now=1.0)
+        history.push(cover.CoverSettings(title_scale=1.2, align="left"), now=1.1)
+        self.assertEqual(history.undo().align, "")
+        self.assertEqual(history.undo().title_scale, 1.1)
+
+    def test_new_change_drops_what_could_be_redone(self):
+        history = self.history()
+        history.push(cover.CoverSettings(align="left"), now=0)
+        history.undo()
+        history.push(cover.CoverSettings(), now=1)  # igual ao atual: nao conta
+        self.assertTrue(history.can_redo)
+        history.push(cover.CoverSettings(align="right"), now=2)
+        self.assertFalse(history.can_redo)
+        self.assertIsNone(history.redo())
+        self.assertEqual(history.undo().align, "")
+        self.assertIsNone(history.undo())
+
+    def test_old_steps_are_forgotten_past_the_limit(self):
+        history = self.history()
+        for index in range(cover_history.STEP_LIMIT + 20):
+            history.push(cover.CoverSettings(pages=float(index + 1)), now=index * 10)
+        steps = 0
+        while history.undo():
+            steps += 1
+        self.assertEqual(steps, cover_history.STEP_LIMIT - 1)
 
 
 class RequiredFieldsTests(unittest.TestCase):
@@ -159,6 +246,30 @@ class SvgTests(unittest.TestCase):
                 for node in root.iter(SVG_NS + "text"):
                     with self.subTest(layout=layout.id, tipografia=typepair.id, text=node.text):
                         self.assertLess(float(node.get("y")), cover.HEIGHT - 10)
+
+    def test_every_texture_is_drawn_inside_the_sheet(self):
+        plain, _root = self.render("classico.marfim.classica")
+        seen = set()
+        for texture in cover_textures.TEXTURES:
+            with self.subTest(texture=texture):
+                svg, _root = self.render("classico.marfim.classica", texture=texture)
+                self.assertNotEqual(svg, plain)
+                self.assertLess(len(svg) - len(plain), 80_000)  # um caminho so, leve
+                seen.add(svg)
+        self.assertEqual(len(seen), len(cover_textures.TEXTURES))
+        self.assertEqual(self.render("classico.marfim.classica", texture="veludo")[0], plain)
+
+    @unittest.skipIf(cover_raster is None, "PySide6 indisponivel")
+    def test_nothing_crosses_the_left_edge(self):
+        # Na capa completa a frente encosta na lombada: o que passasse da borda cairia sobre ela.
+        for layout in cover.LAYOUTS:
+            svg, _root = self.render(f"{layout.id}.noite.classica")
+            page = f'viewBox="0 0 {cover.WIDTH} {cover.HEIGHT}"'
+            self.assertIn(page, svg)
+            image = cover_raster.svg_to_image(svg.replace(page, f'viewBox="-122 0 120 {cover.HEIGHT}"'), 24)
+            colors = {image.pixel(x, y) for x in range(image.width()) for y in range(0, image.height(), 2)}
+            with self.subTest(layout=layout.id):
+                self.assertEqual(colors, {0xFFFFFFFF})
 
     def test_text_is_escaped(self):
         svg, _root = self.render(cover.default_template_id())
@@ -837,6 +948,14 @@ class SpreadTests(unittest.TestCase):
         self.assertTrue(spread.overflow)
         self.assertIn("…</text>", spread.svg)
 
+    def test_back_cover_gets_the_same_texture(self):
+        import cover_spread
+
+        settings = cover.CoverSettings(template_id="classico.marfim.classica", texture="losangos")
+        svg = cover_spread.render_spread_svg(settings, TEXT).svg
+        path = cover_textures.TEXTURES["losangos"][2]()
+        self.assertEqual(svg.count(path), 2)  # frente e contracapa
+
     def test_back_color_follows_the_front(self):
         import cover_spread
 
@@ -1005,8 +1124,126 @@ class CoverEditorTests(unittest.TestCase):
         self.assertEqual(dialog.model.rowCount(), len(cover.TYPEPAIRS))
         dialog.layout_filter.setCurrentIndex(0)
         dialog.palette_filter.setCurrentIndex(0)
-        dialog.image_only_check.setChecked(True)
-        self.assertTrue(all(t.layout.uses_image for t in dialog.model.templates))
+        self.choose(dialog.category_filter, "imagem")
+        self.assertTrue(dialog.model.templates and all(t.layout.uses_image for t in dialog.model.templates))
+
+    @staticmethod
+    def choose(combo, value):
+        combo.setCurrentIndex(combo.findData(value))
+
+    def test_group_narrows_the_list_of_styles(self):
+        dialog = self.dialog()
+        self.choose(dialog.layout_filter, "medalhao")
+        self.choose(dialog.category_filter, "classicos")
+        self.assertEqual(dialog.layout_filter.currentData(), "medalhao")  # e do grupo: fica
+        listed = {dialog.layout_filter.itemData(i) for i in range(1, dialog.layout_filter.count())}
+        self.assertEqual(listed, {layout.id for layout in cover.LAYOUTS if layout.category == "classicos"})
+        self.choose(dialog.category_filter, "temas")
+        self.assertEqual(dialog.layout_filter.currentData(), "")  # nao e do grupo: volta a todos
+        self.assertEqual({t.layout.category for t in dialog.model.templates}, {"temas"})
+
+    def test_favorites_are_kept_and_filter_the_gallery(self):
+        dialog = self.dialog()
+        self.assertFalse(dialog.favorite_check.isEnabled())
+        first = dialog.settings.template_id
+        dialog.toggle_favorite()
+        dialog.gallery.setCurrentIndex(dialog.model.index(9))
+        second = dialog.settings.template_id
+        self.assertEqual(dialog.favorite_button.text(), "☆")
+        dialog.toggle_favorite()
+        self.assertEqual(dialog.favorite_button.text(), "★")
+        dialog.favorite_check.setChecked(True)
+        self.assertEqual([t.id for t in dialog.model.templates], [second, first])
+
+        again = self.dialog(settings=cover.CoverSettings(template_id=first), gallery_state=dialog.gallery_state())
+        self.assertTrue(again.favorite_check.isChecked())
+        self.assertEqual([t.id for t in again.model.templates], [second, first])
+        again.toggle_favorite()
+        self.assertEqual([t.id for t in again.model.templates], [second])
+        again.gallery.setCurrentIndex(again.model.index(0))
+        again.toggle_favorite()  # o ultimo: a galeria volta inteira
+        self.assertFalse(again.favorite_check.isChecked())
+        self.assertEqual(again.model.rowCount(), len(cover.list_templates()))
+
+    def test_surprise_stays_inside_the_filters(self):
+        dialog = self.dialog()
+        self.choose(dialog.layout_filter, "cubos")
+        for _try in range(5):
+            before = dialog.settings.template_id
+            dialog.pick_random()
+            self.assertNotEqual(dialog.settings.template_id, before)
+            self.assertEqual(dialog.current_template().layout.id, "cubos")
+        dialog.search_edit.setText("zzzz")
+        self.assertFalse(dialog.random_button.isEnabled())
+        dialog.pick_random()  # sem modelos: nada acontece
+
+    def test_undo_and_redo_restore_the_choices(self):
+        dialog = self.dialog()
+        first = dialog.settings.template_id
+        self.assertFalse(dialog.undo_button.isEnabled())
+        dialog.gallery.setCurrentIndex(dialog.model.index(5))
+        dialog.update_preview()  # o que o temporizador faz
+        second = dialog.settings.template_id
+        self.choose(dialog.texture_combo, "ondas")
+        dialog.update_preview()
+        dialog.settings = replace(dialog.settings, back_text="Sinopse")  # da janela da capa completa
+        dialog.undo()
+        self.assertEqual((dialog.settings.template_id, dialog.settings.texture), (second, ""))
+        self.assertEqual(dialog.texture_combo.currentData(), "")
+        dialog.undo()
+        self.assertEqual(dialog.settings.template_id, first)
+        self.assertEqual(dialog.gallery.currentIndex().data(cover_dialog.Qt.ItemDataRole.UserRole), first)
+        self.assertFalse(dialog.undo_button.isEnabled())
+        dialog.undo()  # nada a desfazer
+        dialog.redo()
+        dialog.redo()
+        self.assertEqual((dialog.settings.template_id, dialog.settings.texture), (second, "ondas"))
+        self.assertFalse(dialog.redo_button.isEnabled())
+        self.assertEqual(dialog.settings.back_text, "Sinopse")  # o desfazer nao mexe na contracapa
+
+    def test_position_is_asked_until_it_is_valid(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="medalhao.marfim.classica"))
+        self.assertFalse(dialog.position_button.isEnabled())
+        self.assertIn("Diagrama grande", dialog.position_button.toolTip())
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="jornal.marfim.classica"))
+        self.assertTrue(dialog.position_button.isEnabled())
+        fen = "8/8/4k3/8/4P3/4K3/8/8 w - - 0 1"
+        with mock.patch.object(cover_dialog.QInputDialog, "getText", side_effect=[("lixo", True), (fen, True)]), \
+                mock.patch.object(cover_dialog.QMessageBox, "warning") as warning:
+            dialog.choose_position()
+        warning.assert_called_once()
+        self.assertEqual(dialog.settings.position, fen)
+        dialog.reset_adjustments()
+        self.assertEqual(dialog.settings.position, fen)  # e do livro, nao do modelo
+        with mock.patch.object(cover_dialog.QInputDialog, "getText", return_value=("", False)):
+            dialog.choose_position()  # cancelar
+        self.assertEqual(dialog.settings.position, fen)
+        with mock.patch.object(cover_dialog.QInputDialog, "getText", return_value=("", True)):
+            dialog.choose_position()  # vazio: a do modelo
+        self.assertEqual(dialog.settings.position, "")
+
+    def test_image_dropped_on_the_window_is_imported(self):
+        from PySide6.QtCore import QMimeData, QUrl
+
+        dialog = self.dialog()
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(os.path.join(self.folder, "partidas.pgn"))])
+        event = mock.Mock(mimeData=lambda: mime)
+        dialog.dragEnterEvent(event)
+        dialog.dropEvent(event)
+        event.acceptProposedAction.assert_not_called()
+        image = make_image(os.path.join(self.folder, "foto.PNG"))
+        mime.setUrls([*mime.urls(), QUrl.fromLocalFile(image)])
+        dialog.dragEnterEvent(event)
+        dialog.dropEvent(event)
+        self.assertEqual(event.acceptProposedAction.call_count, 2)
+        self.assertTrue(os.path.isfile(dialog.settings.image_path))
+
+    def test_old_image_only_filter_becomes_the_image_group(self):
+        dialog = self.dialog(settings=cover.CoverSettings(template_id="foto-cheia.marfim.classica"),
+                             gallery_state={"image_only": True, "layout": "foto-cheia"})
+        self.assertEqual(dialog.category_filter.currentData(), "imagem")
+        self.assertEqual(dialog.layout_filter.currentData(), "foto-cheia")
 
     def test_imported_image_is_copied_and_switches_to_a_photo_template(self):
         dialog = self.dialog()
@@ -1336,7 +1573,8 @@ class CoverEditorTests(unittest.TestCase):
         # Ia do formulario aos botoes, depois aos filtros e so entao a galeria, a esquerda.
         dialog = self.shown(1320, 800)
         d = dialog
-        expected = [d.search_edit, d.layout_filter, d.palette_filter, d.type_filter, d.image_only_check, d.gallery,
+        expected = [d.search_edit, d.category_filter, d.layout_filter, d.palette_filter, d.type_filter,
+                    d.random_button, d.gallery, d.favorite_button,
                     d.title_edit, d.subtitle_edit, d.author_edit, d.publisher_edit, d.import_button]
         chain = self.tab_chain(d, d.search_edit)
         self.assertEqual(chain[:len(expected)], expected)

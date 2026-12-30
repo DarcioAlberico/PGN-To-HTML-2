@@ -167,8 +167,10 @@ O exercício usa a posição depois do lance comentado; o lance seguinte da linh
 
 O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 
-- **2.730 modelos sugeridos**: 39 estilos (clássico emoldurado, tabuleiro no topo, cavalo monumental, medalhão do rei, diagrama de posição, exército completo, abertura em notação, linhas de ataque, cartaz, relógio de partida, brancas e pretas, rei tombado, passeio do cavalo, mosaico de peças, promoção do peão, raios art déco, tabuleiro em perspectiva, foto em página inteira, foto em medalhão...) × 14 paletas × 5 tipografias ([os 8 estilos mais novos](docs/imagens/capas-estilos-2026-12-04.png)). Filtros por estilo, paleta e tipografia; as miniaturas já mostram o título e o autor digitados.
-- **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF). A imagem é recortada para a capa e entra nos 420 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
+- **15.000 modelos sugeridos**: 75 estilos × 20 paletas × 10 tipografias, em sete grupos: clássicos (volutas, etiqueta em capa dura, meia encadernação, brasão, carta de baralho, selo de correio...), modernos (cartaz suíço, letra capitular, título em faixas...), geométricos (mural de formas, mosaico de triângulos, parede de cubos, ondas...), tabuleiro e diagramas, peças, cenas e temas (sombra de rei, reflexo na água, planilha de anotação, primeira página de jornal, gráfico de vantagem...) e com imagem ([os 36 estilos mais novos](docs/imagens/capas-estilos-2026-12-30.png)). As miniaturas já mostram o título e o autor digitados.
+- **Para achar um modelo**: busca pelo nome, filtros por grupo, estilo, paleta e tipografia, **Favoritos** (botão ☆ sob a prévia), **Recentes** e **Surpreenda-me**, que sorteia um modelo dentro dos filtros escolhidos.
+- **Ajustes**: cores, fonte, tamanho e alinhamento do título, oito texturas de fundo (linhas, diagonais, pontos, xadrez, grade, losangos, ondas, escamas) e **Posição…**, o FEN que aparece nos estilos com diagrama. Desfazer e refazer: botões sob a prévia, Ctrl+Z e Ctrl+Y.
+- **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF) ou arraste o arquivo para a janela. A imagem é recortada para a capa e entra nos 2.600 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
 - **Textos**: título e autor são **obrigatórios** (o botão "Usar esta capa" só habilita com os dois); subtítulo e editora são opcionais. Os quatro vão também para os metadados (EPUB: `dc:publisher`; DOCX: assunto).
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
 - **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
@@ -274,7 +276,8 @@ Pacote `PGN_To_HTML_2/`:
 | `qt_pdf.py` | Impressão em PDF com o Qt WebEngine, num processo filho |
 | `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
 | `cli.py` | Linha de comando |
-| `cover.py`, `cover_raster.py`, `cover_dialog.py`, `cover_print.py` | Capa: catálogo de modelos e SVG; PNG/PDF pelo QtSvg; editor de capas; PDF/X-1a pelo DesignCraft (opcional) |
+| `cover_base.py`, `cover.py`, `cover_styles.py`, `cover_textures.py` | Capa: medidas, cores, paletas e tipografias; catálogo de modelos e SVG; estilos novos; texturas de fundo |
+| `cover_raster.py`, `cover_dialog.py`, `cover_history.py`, `cover_print.py` | Capa: PNG/PDF pelo QtSvg; editor de capas; desfazer e refazer; PDF/X-1a pelo DesignCraft (opcional) |
 | `pgn_qt_window.py`, `worker.py`, `ui_messages.py` | Janela Qt, tarefas em segundo plano (uma por vez) e mensagens de resultado |
 | `PGN_para_Livro_PERFEITO8.py` | Abre a janela (`main`) e é a fachada que ela usa como backend |
 | `engine_analysis.py`, `pgn_validation.py`, `nags.py` | Stockfish, validação de PGN, símbolos dos NAGs |

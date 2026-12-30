@@ -30,6 +30,7 @@ try:
         text_measure,
         wrap_measured,
     )
+    from .cover_textures import texture_markup
 except ImportError:
     import plain_text
     from cover import (
@@ -45,6 +46,7 @@ except ImportError:
         text_measure,
         wrap_measured,
     )
+    from cover_textures import texture_markup
 
 TRIM_W_MM, TRIM_H_MM = 210.0, 297.0  # cada face: A4
 BLEED_MM = 3.0
@@ -350,19 +352,22 @@ def render_spread_svg(settings, text, guides=False, back_color="bg"):
                          accent=back.p.on_accent)
     p = back.p
     parts = [f'<rect x="0" y="0" width="{spine_x:.1f}" height="{total_h:.1f}" fill="{p.bg}"/>',
-             f'<rect x="{spine_x:.1f}" y="0" width="{spine:.1f}" height="{total_h:.1f}" fill="{spine_fill}"/>']
+             f'<g transform="scale({total_h / HEIGHT:.5f})">'
+             f"{texture_markup(settings.texture, p.bg, (p.fg, p.muted))}</g>"]
 
     overflow = _draw_back(back, settings, face_w, face_h, unit)
     defs = "".join(back.defs)
     parts.append(f'<g transform="translate({bleed:.1f},{bleed:.1f})">{defs}{"".join(back.parts)}</g>')
-
-    parts.append(_spine_text(back, spine_x, spine, total_h, back.text.title, back.text.author))
 
     # Frente: a capa de sempre, ampliada para cobrir a sangria de cima, de baixo e da direita
     # (o que passa da borda direita fica fora da pagina). Encostada na lombada.
     scale = total_h / HEIGHT
     parts.append(f'<g transform="translate({spine_x + spine:.1f},0) scale({scale:.5f})">'
                  f"{_front_inner(settings, text)}</g>")
+
+    # A lombada por ultimo: cobre a ponta das linhas de textura das duas faces.
+    parts.append(f'<rect x="{spine_x:.1f}" y="0" width="{spine:.1f}" height="{total_h:.1f}" fill="{spine_fill}"/>')
+    parts.append(_spine_text(back, spine_x, spine, total_h, back.text.title, back.text.author))
 
     if guides:
         parts += _guide_lines(bleed, spine_x, spine, total_w, total_h)

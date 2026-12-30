@@ -2,6 +2,8 @@
 
 ## Atual
 
+- Capas: 36 estilos novos, 6 paletas (Rosa antigo, Ameixa e pêssego, Petróleo e cobre, Mostarda, Preto e ouro, Gelo e cobalto) e 5 tipografias (Geométrica, Livresca, Pesada, Manuscrita, Máquina de escrever): de 39 para 75 estilos e de 2.730 para 15.000 modelos. As capas já gravadas continuam iguais.
+- Editor de capas: estilos em sete grupos, favoritos, "Surpreenda-me", desfazer e refazer (Ctrl+Z, Ctrl+Y), oito texturas de fundo (também na contracapa), posição do diagrama por FEN e imagem arrastada para a janela. O grupo "Com imagem" entra no lugar da caixa "Só modelos com imagem".
 - **Revisão ub-mode de 2026-12-30** (detalhes em [docs/engenharia/13-revisao-ub-mode.md](docs/engenharia/13-revisao-ub-mode.md)):
   - Leitura: acentos certos ao lado de aspas ("CAFÉ”") não são mais "consertados"; arquivo em UTF-16 abre; lances com letras de peça de outro idioma (`Cf3`, `Dh5`) e chave `{` sem fechar viram partida com erro, com o texto original, em vez de lances que ninguém jogou.
   - Livro: nada some em silêncio. Partida só com FEN entra; exercício e diagrama pedidos antes do primeiro lance usam a posição inicial; dentro de variante, aviso. Avaliação do motor no lance certo em partida com FEN. Texto que não é PGN sai escapado.
