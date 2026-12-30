@@ -924,7 +924,7 @@ class SpreadTests(unittest.TestCase):
         import cover_spread
 
         spread = cover_raster.build_spread(self.settings(pages=200), TEXT)  # 10 mm
-        unit = cover_spread.UNITS_PER_MM
+        unit = cover_spread.units_per_mm()
         x = (3 + 210) * unit
         self.assertIn(f'<rect x="{x:.1f}" y="0" width="{10 * unit:.1f}"', spread.svg)
         self.assertIn(f'translate({x + 10 * unit:.1f},0) scale(', spread.svg)  # frente encostada na lombada
@@ -966,7 +966,7 @@ class SpreadTests(unittest.TestCase):
         self.assertEqual(cover_spread.back_choice(self.settings("cartaz", back_color="bg"), "#000000"), "bg")
         cartaz = cover_raster.build_spread(self.settings("cartaz"), TEXT)
         palette = cover.get_template(self.settings("cartaz").template_id).palette
-        self.assertTrue(cartaz.svg.split("<rect", 1)[1].startswith(f' x="0" y="0" width="1217.1" height="{cartaz.height_mm * cover_spread.UNITS_PER_MM:.1f}" fill="{palette.accent}"'))
+        self.assertTrue(cartaz.svg.split("<rect", 1)[1].startswith(f' x="0" y="0" width="1217.1" height="{cartaz.height_mm * cover_spread.units_per_mm():.1f}" fill="{palette.accent}"'))
 
     def test_pdf_has_the_exact_size(self):
         from pypdf import PdfReader

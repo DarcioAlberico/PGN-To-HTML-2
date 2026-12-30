@@ -3,6 +3,7 @@
 ## Não lançado
 
 - **Página de 17 × 24 cm**, o formato de livro de xadrez impresso, no PDF, no DOCX e na impressão do HTML: margens de 15 mm, letra 12% menor e capa na folha inteira. Opção "Formato da página" no painel, `--page-size 17x24` na linha de comando e `book.page_size` no projeto. O A4 continua o padrão. A prévia "Folha A4" passou a se chamar "Folha impressa" e mostra o formato do livro.
+- **Capa em 17 × 24 cm**: a capa avulsa em PDF, a capa completa (contracapa, lombada e capa) e o PDF para gráfica saem no formato do livro. O código de barras mantém o tamanho, e a sinopse não fica menor que corpo 9. `--page-size` também no comando `capa`.
 - PDF pelo Playwright (a reserva, sem Qt WebEngine) com as mesmas margens do PDF do Qt.
 
 ## 2.1.0 (2026-12-30)

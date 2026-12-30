@@ -105,7 +105,7 @@ SCHEMA = _object(
         title=_text("Título"), subtitle=_text("Subtítulo"), author=_text("Autor"),
         publisher=_text("Editora"), footer=_text("Texto no fim do livro"),
         index=_text("Índices no fim do livro: jogadores, aberturas ou os dois", enum=list(book_index.KINDS)),
-        page_size=_text("Formato da página no PDF e no DOCX: a4 ou 17x24 (cm, o de livro de xadrez impresso)",
+        page_size=_text("Formato da página no PDF, no DOCX e na capa: a4 ou 17x24 (cm, o de livro de xadrez impresso)",
                         enum=list(page_size.PAGE_SIZES)),
     ),
     content=_object(

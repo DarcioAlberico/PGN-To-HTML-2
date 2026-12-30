@@ -19,6 +19,10 @@ class PageSize:
     margin_mm: int
     scale: float  # letra em relacao a da folha A4
 
+    @property
+    def size_mm(self):
+        return self.width_mm, self.height_mm
+
 
 PAGE_SIZES = {
     A4: PageSize("A4 (21 × 29,7 cm)", 210, 297, 18, 1.0),

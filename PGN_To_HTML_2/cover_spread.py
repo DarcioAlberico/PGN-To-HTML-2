@@ -6,8 +6,8 @@ largura da lombada depende do numero de paginas e do papel (estimativa por
 pagina, que o usuario pode corrigir com o valor da grafica). A contracapa leva
 o titulo, a sinopse, a editora e, se houver ISBN, o codigo de barras EAN-13.
 
-Medidas: a capa da frente e a folha A4 (1200 unidades = 210 mm); a capa
-completa usa a mesma unidade. Puro (sem Qt): a medida do texto vem do medidor
+Medidas: a capa da frente tem a largura da pagina do livro (1200 unidades = 210 mm no
+A4, 170 mm em 17 x 24 cm); a capa completa usa a mesma unidade. Puro (sem Qt): a medida do texto vem do medidor
 registrado em cover (o do Qt, quando cover_raster foi importado).
 """
 import html
@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass, replace
 
 try:
+    from . import page_size as page_sizes
     from . import plain_text
     from .cover import (
         HEIGHT,
@@ -32,6 +33,7 @@ try:
     )
     from .cover_textures import texture_markup
 except ImportError:
+    import page_size as page_sizes
     import plain_text
     from cover import (
         HEIGHT,
@@ -48,13 +50,16 @@ except ImportError:
     )
     from cover_textures import texture_markup
 
-TRIM_W_MM, TRIM_H_MM = 210.0, 297.0  # cada face: A4
 BLEED_MM = 3.0
-UNITS_PER_MM = WIDTH / TRIM_W_MM
 SAFE_MM = 15.0  # nada importante a menos disto da borda de corte
 MIN_SPINE_TEXT_MM = 6.0  # lombada mais fina que isto fica sem texto (a dobra pode cair em cima)
 MAX_SPINE_MM = 80.0
+MIN_SYNOPSIS_MM = 3.2  # corpo 9: na pagina menor a letra da sinopse encolhe junto, ate aqui
 POINT_MM = 25.4 / 72  # o PDF do Qt so tem paginas em pontos inteiros
+
+
+def units_per_mm(page_size=page_sizes.A4):
+    return WIDTH / page_sizes.PAGE_SIZES[page_size].width_mm
 
 
 @dataclass(frozen=True)
@@ -149,11 +154,10 @@ def isbn_label(typed, isbn13):
     return "ISBN " + (typed if re.sub(r"[\s\-]", "", typed) == isbn13 else isbn13)
 
 
-def barcode_markup(isbn13, x, y, font_family, label=""):
+def barcode_markup(isbn13, x, y, font_family, unit, label=""):
     """Codigo de barras sobre fundo branco, com o canto superior esquerdo em (x, y), em unidades.
 
-    Devolve (markup, largura, altura) em unidades."""
-    unit = UNITS_PER_MM
+    unit: unidades por mm (o codigo tem o mesmo tamanho em qualquer formato). Devolve (markup, largura, altura) em unidades."""
     module = BARCODE_MODULE_MM * unit
     quiet_left, quiet_right = 11 * module, 7 * module
     bars_h = BARCODE_BAR_MM * unit
@@ -218,11 +222,11 @@ def _front_inner(settings, text, front_svg=""):
     return re.sub(r"<title>.*?</title>", "", inner, count=1, flags=re.S)
 
 
-def _synopsis(c, paragraphs, x, top, width, bottom):
+def _synopsis(c, paragraphs, x, top, width, bottom, unit):
     """Sinopse em paragrafos, do maior tamanho que couber entre top e bottom; (y final, cortou?)."""
     family = c.t.body_family
     measure = text_measure(family, "400", False, 0.5)
-    for size in (27, 25, 23, 21, 19):
+    for size in (size for size in (27, 25, 23, 21, 19) if size >= MIN_SYNOPSIS_MM * unit):
         lines = []
         for paragraph in paragraphs:
             lines.extend(wrap_measured(paragraph, width, size, measure) + [""])
@@ -243,16 +247,16 @@ def _synopsis(c, paragraphs, x, top, width, bottom):
     return y, overflow
 
 
-def _spine_text(c, x0, spine, height, title, author):
+def _spine_text(c, x0, spine, height, title, author, unit):
     """Titulo (do alto) e autor (de baixo) ao longo da lombada, lidos de cima para baixo."""
-    if spine < MIN_SPINE_TEXT_MM * UNITS_PER_MM:
+    if spine < MIN_SPINE_TEXT_MM * unit:
         return ""
-    safe = (BLEED_MM + SAFE_MM) * UNITS_PER_MM
+    safe = (BLEED_MM + SAFE_MM) * unit
     length = height - 2 * safe
     size = min(spine * 0.5, 64.0)
     title_measure = text_measure(c.title_family, c.t.title_weight, c.t.italic, c.t.width_factor)
     author_measure = text_measure(c.t.body_family, "600", False, 0.52)
-    gap = 10 * UNITS_PER_MM
+    gap = 10 * unit
     # O autor encolhe (ou perde o fim) antes de tomar os 40% que o titulo tem garantidos.
     author_size, lines = fit_text(author, length * 0.6 - gap, size * 0.8, 0.52, 1, min_size=size * 0.48,
                                   measure=author_measure)
@@ -303,19 +307,19 @@ def _draw_back(back, settings, face_w, face_h, unit):
     isbn13, _error = normalize_isbn(settings.isbn)
     code_w = code_h = 0.0
     if isbn13:
-        _code, code_w, code_h = barcode_markup(isbn13, 0, 0, back.t.body_family)  # so o tamanho
+        _code, code_w, code_h = barcode_markup(isbn13, 0, 0, back.t.body_family, unit)  # so o tamanho
     bottom_band = max(code_h, 60.0)
     text_bottom = face_h - margin - bottom_band - 60
     paragraphs = [" ".join(block.split()) for block in re.split(r"\n\s*\n|\n", plain_text.clean(settings.back_text))
                   if block.strip()]
     overflow = False
     if paragraphs:
-        _y, overflow = _synopsis(back, paragraphs, margin, y + 110, inner, text_bottom)
+        _y, overflow = _synopsis(back, paragraphs, margin, y + 110, inner, text_bottom, unit)
     if back.text.publisher:
         back.publisher(margin, face_h - margin - 40, inner - code_w - 40, p.muted, align="left")
     if isbn13:
         code, code_w, code_h = barcode_markup(isbn13, face_w - margin - code_w, face_h - margin - code_h,
-                                              back.t.body_family, isbn_label(settings.isbn, isbn13))
+                                              back.t.body_family, unit, isbn_label(settings.isbn, isbn13))
         back.add(code)
     return overflow
 
@@ -330,18 +334,21 @@ def _guide_lines(bleed, spine_x, spine, total_w, total_h):
     return lines
 
 
-def render_spread_svg(settings, text, guides=False, back_color="bg", front_svg=""):
+def render_spread_svg(settings, text, guides=False, back_color="bg", front_svg="",
+                      page_size=page_sizes.A4):
     """Spread com contracapa, lombada e capa, com sangria. guides: linhas de corte e dobra (previa).
-    back_color: "bg" ou "accent", a cor da contracapa (back_choice)."""
+    back_color: "bg" ou "accent", a cor da contracapa (back_choice). page_size: o formato do livro
+    (page_size.PAGE_SIZES), tamanho de corte de cada face."""
     template = get_template(settings.template_id) or list_templates()[0]
-    unit = UNITS_PER_MM
+    unit = units_per_mm(page_size)
+    trim_w, trim_h = page_sizes.PAGE_SIZES[page_size].width_mm, page_sizes.PAGE_SIZES[page_size].height_mm
     spine_mm = spread_spine_mm(settings)
-    trim = (2 * TRIM_W_MM + spine_mm, TRIM_H_MM)
+    trim = (2 * trim_w + spine_mm, trim_h)
     # Arredondado para cima em pontos: a sobra vai para a sangria da direita e de baixo, que e cortada.
     width_mm = math.ceil(round((trim[0] + 2 * BLEED_MM) / POINT_MM, 6)) * POINT_MM
     height_mm = math.ceil(round((trim[1] + 2 * BLEED_MM) / POINT_MM, 6)) * POINT_MM
     total_w, total_h = width_mm * unit, height_mm * unit
-    bleed, face_w, face_h = BLEED_MM * unit, TRIM_W_MM * unit, TRIM_H_MM * unit
+    bleed, face_w, face_h = BLEED_MM * unit, trim_w * unit, trim_h * unit
     spine = spine_mm * unit
     spine_x = bleed + face_w
 
@@ -367,7 +374,7 @@ def render_spread_svg(settings, text, guides=False, back_color="bg", front_svg="
 
     # A lombada por ultimo: cobre a ponta das linhas de textura das duas faces.
     parts.append(f'<rect x="{spine_x:.1f}" y="0" width="{spine:.1f}" height="{total_h:.1f}" fill="{spine_fill}"/>')
-    parts.append(_spine_text(back, spine_x, spine, total_h, back.text.title, back.text.author))
+    parts.append(_spine_text(back, spine_x, spine, total_h, back.text.title, back.text.author, unit))
 
     if guides:
         parts += _guide_lines(bleed, spine_x, spine, total_w, total_h)

@@ -105,7 +105,8 @@ class SettingsMixin:
         except ImportError:
             from cover_dialog import CoverEditorDialog, prune_image_store
         info = BookInfo(title=self.book_title_edit.text().strip(), author=self.book_author_edit.text().strip(),
-                        subtitle=self.book_subtitle, publisher=self.book_publisher)
+                        subtitle=self.book_subtitle, publisher=self.book_publisher,
+                        page_size=self.page_size_combo.currentData())
         image_store = os.path.join(get_user_config_dir(), "capas")
         dialog = CoverEditorDialog(self.window, info, self.cover_settings, self.last_dir, image_store,
                                    gallery_state=self.user_settings.get("cover_gallery"))
