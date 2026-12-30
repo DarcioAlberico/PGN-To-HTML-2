@@ -18,6 +18,7 @@ try:
     from . import games_filter, html_export, theme_presets
     from .book_project import ProjectError, closest
     from .game_html import INLINE_COMMENT_MAX
+    from .page_size import PAGE_SIZES
     from .models import BookInfo
     from .safe_write import ensure_folder, write_bytes, write_text
 except ImportError:
@@ -34,6 +35,7 @@ except ImportError:
     import theme_presets
     from book_project import ProjectError, closest
     from game_html import INLINE_COMMENT_MAX
+    from page_size import PAGE_SIZES
     from models import BookInfo
     from safe_write import ensure_folder, write_bytes, write_text
 
@@ -166,16 +168,17 @@ def write_cover(project, path, print_ready=False, full=False):
     info, spread = book_info(project), None
     if full:
         own = svg if project.get("cover", {}).get("svg") else ""
-        spread = cover_raster.build_spread(cover_settings(project), _cover_text(project), front_svg=own)
+        spread = cover_raster.build_spread(cover_settings(project), _cover_text(project), front_svg=own,
+                                           page_size=info.page_size)
         svg = spread.svg
         notes += ["A sinopse não coube inteira na contracapa."] if spread.overflow else []
     ensure_folder(path)
     if print_ready:
-        cover_print.write_print_pdf(svg, path, info.title, info.author, spread=spread)
+        cover_print.write_print_pdf(svg, path, info.title, info.author, spread=spread, page_size=info.page_size)
     elif spread and path.lower().endswith(".pdf"):
         cover_raster.write_spread_pdf(spread, path, info.title)
     else:
-        cover_raster.write_cover_file(svg, path, info.title)
+        cover_raster.write_cover_file(svg, path, info.title, PAGE_SIZES[info.page_size].size_mm)
     report = {"files": [_file_entry(path)], "warnings": notes, "design": cover_design(project)}
     if spread:
         report["spine_mm"] = spread.spine_mm

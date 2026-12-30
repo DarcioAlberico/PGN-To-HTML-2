@@ -60,7 +60,8 @@ book.index ("players", "openings" ou "both") põe índices de jogadores e de abe
 de umas dez partidas.
 
 book.page_size: "17x24" dá a página de livro de xadrez impresso (17 x 24 cm) no PDF e no DOCX, com a letra e a margem
-ajustadas; combina com os temas publisher-*. "a4" é o padrão. A capa completa para gráfica (full) continua em A4.
+ajustadas; combina com os temas publisher-*. "a4" é o padrão. Vale também para a capa em PDF e para a capa
+completa (full), que fica no mesmo tamanho do miolo.
 
 Dentro do PGN, {#diagram Legenda} num comentário põe um diagrama e {#exercise Pergunta} cria um exercício.
 """

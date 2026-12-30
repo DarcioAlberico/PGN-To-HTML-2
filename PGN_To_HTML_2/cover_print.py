@@ -3,8 +3,8 @@
 
 Opcional, como o Stockfish: so aparece quando o designcraft-cli existe
 (variavel DESIGNCRAFT_CLI, a pasta padrao de instalacao ou o PATH). O PDF da
-capa (cover_raster.write_cover_pdf, RGB) e colocado num documento A4
-com 3 mm de sangria, ampliado para cobrir a sangria, e exportado em
+capa (cover_raster.write_cover_pdf, RGB) e colocado num documento do
+formato do livro (A4 ou 17 x 24 cm) com 3 mm de sangria, ampliado para cobrir a sangria, e exportado em
 PDF/X-1a:2003 (o DesignCraft converte para CMYK). Depois o proprio
 designcraft-cli valida o arquivo. A capa completa (cover_spread: contracapa,
 lombada e capa) vai pelo mesmo caminho, com o tamanho de corte dela.
@@ -19,8 +19,10 @@ import subprocess
 import tempfile
 
 try:
+    from . import page_size as page_sizes
     from .cover_raster import write_cover_pdf
 except ImportError:
+    import page_size as page_sizes
     from cover_raster import write_cover_pdf
 
 DEFAULT_CLI = r"C:\Program Files\DesignCraft\designcraft-cli.exe"
@@ -43,7 +45,7 @@ def build_commands(cover_pdf, out_pdf, title="", author="", page=(PAGE_W, PAGE_H
     """Argumentos do designcraft-cli run: documento com sangria, capa sobre ela, PDF/X-1a.
 
     page: tamanho de corte em pontos (A4; a capa completa e mais larga). O PDF colocado cobre o
-    corte mais a sangria: a capa A4 e ampliada; a capa completa ja vem com a sangria, e placed_width
+    corte mais a sangria: a capa so da frente e ampliada; a capa completa ja vem com a sangria, e placed_width
     e a largura dela (a sangria da direita pode ter um pouco mais que 3 mm)."""
     page_w, page_h = page
     new = {"width": round(page_w, 2), "height": round(page_h, 2), "units": "points", "bleed": BLEED,
@@ -64,23 +66,26 @@ def _run(cli, args):
     return completed.returncode, (completed.stdout or "") + (completed.stderr or "")
 
 
-def write_print_pdf(svg_text, out_pdf, title="", author="", cli=None, runner=_run, spread=None):
+def write_print_pdf(svg_text, out_pdf, title="", author="", cli=None, runner=_run, spread=None,
+                    page_size=page_sizes.A4):
     """Grava out_pdf em PDF/X-1a validado. RuntimeError se o DesignCraft faltar ou recusar.
 
-    spread: a capa completa (cover_spread.Spread; svg_text e o dela); sem ela, a capa A4."""
+    spread: a capa completa (cover_spread.Spread; svg_text e o dela); sem ela, so a frente, no formato
+    page_size (page_size.PAGE_SIZES)."""
     cli = cli or find_designcraft()
     if not cli:
         raise RuntimeError("PDF para gráfica exige o DesignCraft (designcraft-cli.exe) instalado.")
     out_pdf = os.path.abspath(out_pdf)
     with tempfile.TemporaryDirectory(prefix="pgn_capa_") as folder:
         cover_pdf = os.path.join(folder, "capa.pdf")
-        page, placed_width = (PAGE_W, PAGE_H), None
         if spread:
-            write_cover_pdf(svg_text, cover_pdf, title, (spread.width_mm, spread.height_mm))
-            page = tuple(size * POINTS_PER_MM for size in spread.trim_mm)
+            pdf_mm, trim_mm = (spread.width_mm, spread.height_mm), spread.trim_mm
             placed_width = spread.width_mm * POINTS_PER_MM
         else:
-            write_cover_pdf(svg_text, cover_pdf, title)
+            pdf_mm = trim_mm = page_sizes.PAGE_SIZES[page_size].size_mm
+            placed_width = None
+        write_cover_pdf(svg_text, cover_pdf, title, pdf_mm)
+        page = tuple(size * POINTS_PER_MM for size in trim_mm)
         code, output = runner(cli, build_commands(cover_pdf, out_pdf, title, author, page, placed_width))
         if code != 0 or not os.path.isfile(out_pdf):
             raise RuntimeError("O DesignCraft não gerou o PDF da capa:\n" + output.strip()[-800:])

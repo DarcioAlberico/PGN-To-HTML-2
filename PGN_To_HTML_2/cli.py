@@ -269,6 +269,7 @@ def _parser_covers(add):
     parser.add_argument("--full", action="store_true", help="capa completa: contracapa, lombada e capa")
     parser.add_argument("--print", dest="print_ready", action="store_true",
                         help="PDF/X-1a em CMYK com sangria e marcas de corte (precisa do DesignCraft)")
+    cli_options.add_page_size_option(parser)
     cli_options.add_info_options(parser)
     cli_options.add_cover_options(parser)
 

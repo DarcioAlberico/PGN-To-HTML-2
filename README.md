@@ -113,7 +113,7 @@ Essa é a forma curta do comando `converter`. Todos os comandos (`pgn-to-html CO
 |---|---|
 | `converter` | Gera o livro a partir de um PGN ou de um projeto `.json`; `-o` repetido grava vários formatos de uma vez |
 | `projeto novo`, `validar`, `esquema` | Cria, confere e descreve o [arquivo de projeto](#projeto-do-livro) |
-| `capa` | Só a capa, em PNG, SVG ou PDF; `--full` faz contracapa, lombada e capa; `--print`, o PDF/X-1a para gráfica |
+| `capa` | Só a capa, em PNG, SVG ou PDF; `--full` faz contracapa, lombada e capa; `--print`, o PDF/X-1a para gráfica; `--page-size 17x24`, no formato de livro |
 | `capas` | Procura modelos de capa por estilo, paleta, tipografia, categoria ou texto; `--sheet` monta uma imagem com as capas lado a lado |
 | `previa` | Páginas do livro em PNG, para conferir a diagramação sem gerar o livro inteiro |
 | `analisar`, `validar` | Partidas, título e autor sugeridos e problemas de um PGN |
@@ -125,7 +125,7 @@ Opções do livro (valem em `converter`, `projeto novo` e `previa`):
 
 - **Diagramação:** `--theme TEMA`, `--comments boxed|flat|plain`, `--var NOME=VALOR` (variável do tema: `accent=#7A1F1F`, `size=110%`), `--css ARQUIVO` (regras somadas no fim), `--dark-adapt`. O DOCX não usa tema nem CSS, e o programa avisa.
 - **Diagramas:** `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`. `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam).
-- **Conteúdo:** `--games 1-3,7`, `--search "tal 1960"`, `--exercise-mode book|exercises|both`, `--index players|openings|both` (índices de jogadores e de aberturas no fim do livro), `--page-size a4|17x24` (formato da página no PDF e no DOCX), `--inline-limit N` (comentário de até N caracteres fica no parágrafo de lances; padrão 120; `0`: sempre em parágrafo próprio), `--engine EXECUTÁVEL` com `--depth N` (análise com Stockfish ou outro motor UCI).
+- **Conteúdo:** `--games 1-3,7`, `--search "tal 1960"`, `--exercise-mode book|exercises|both`, `--index players|openings|both` (índices de jogadores e de aberturas no fim do livro), `--page-size a4|17x24` (formato da página no PDF, no DOCX e na capa), `--inline-limit N` (comentário de até N caracteres fica no parágrafo de lances; padrão 120; `0`: sempre em parágrafo próprio), `--engine EXECUTÁVEL` com `--depth N` (análise com Stockfish ou outro motor UCI).
 - **Dados e capa:** `--title`, `--subtitle`, `--author`, `--publisher`, `--footer`; `--cover MODELO`, `--cover-image IMAGEM`, `--cover-svg ARQUIVO`, `--cover-set CAMPO=VALOR` (veja [Capa](#capa)); `--list-covers` lista todos os modelos.
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
 - Os avisos (lance ilegal, texto fora de partida, codificação, contraste baixo) vão para o stderr. Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
@@ -216,7 +216,7 @@ O botão **Capa…** (ao lado do autor) abre o criador e editor de capas:
 - **Imagem do usuário**: **Importar imagem…** (PNG, JPEG, WEBP, BMP, GIF) ou arraste o arquivo para a janela. A imagem é recortada para a capa e entra nos 2.600 modelos com foto; "Capa própria" usa a imagem inteira, com ou sem título e autor por cima. O programa guarda uma cópia, para a capa não quebrar se o arquivo original mudar de lugar.
 - **Textos**: título e autor são **obrigatórios** (o botão "Usar esta capa" só habilita com os dois); subtítulo e editora são opcionais. Os quatro vão também para os metadados (EPUB: `dc:publisher`; DOCX: assunto).
 - **Personalizar**: cores de fundo, texto e destaque (o texto sobre o destaque troca sozinho para preto ou branco legível; contraste abaixo de 4,5:1 gera aviso), fonte e tamanho do título, alinhamento.
-- **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (A4). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
+- **Exportar capa…**: só a capa, em PNG (1600 × 2263), SVG ou PDF (no formato da página do livro). Com o [DesignCraft](https://getartcraft.com/apps/designcraft) instalado, aparece também **PDF para gráfica**: PDF/X-1a em CMYK, com 3 mm de sangria e marcas de corte, validado pelo próprio `designcraft-cli`.
 
 A capa tem a proporção do A4 e, no livro, é a primeira página: no PDF e no DOCX ocupa a **folha inteira, sem margens** (o restante do livro tem margens de 18 mm no A4 e de 15 mm em 17 × 24 cm, iguais no PDF e no DOCX); no HTML aparece no topo, em vetor (SVG); no EPUB é a imagem de capa (`cover-image`). No DOCX ela tem texto alternativo. Exportar com capa e sem autor é bloqueado: a janela avisa e abre o editor. Trocar a capa depois de gerar o livro atualiza o HTML sem apagar as edições.
 
@@ -233,7 +233,7 @@ pgn-to-html capa -o capa.pdf --title "Finais" --author "Ana Souza" --cover diagr
 
 ## Exportação PDF
 
-O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview, em **A4** (margens de 18 mm) ou no formato de livro de xadrez, **17 × 24 cm** (margens de 15 mm e letra 12% menor). Escolha em painel Livro ▸ **Formato da página** (na linha de comando, `--page-size 17x24`); vale também para o DOCX e para a impressão do HTML. A capa avulsa e a capa completa para gráfica continuam em A4. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
+O PDF sai do Chromium do Qt WebEngine, que o programa já usa no preview, em **A4** (margens de 18 mm) ou no formato de livro de xadrez, **17 × 24 cm** (margens de 15 mm e letra 12% menor). Escolha em painel Livro ▸ **Formato da página** (na linha de comando, `--page-size 17x24`); vale também para o DOCX e para a impressão do HTML. A capa avulsa em PDF e a capa completa para gráfica saem no mesmo formato. Os botões Lichess e Chess.com não saem na impressão; no HTML, EPUB e DOCX continuam. Não é preciso instalar mais nada. Sem o Qt WebEngine, o programa usa o Playwright, se estiver instalado (`pip install -e .[playwright]` e `python -m playwright install chromium`).
 
 ## Temas CSS
 

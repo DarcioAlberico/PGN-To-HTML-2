@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 
 try:
     from . import cover, cover_print, cover_spread
+    from . import page_size as page_sizes
     from .cover_history import History
     from .cover_textures import TEXTURES
     from .ui_messages import number, plural
@@ -60,6 +61,7 @@ except ImportError:
     from ui_messages import number, plural
     import cover_print
     import cover_spread
+    import page_size as page_sizes
     from cover_raster import build_spread, svg_to_image, text_contrasts, write_cover_file, write_spread_pdf
 
 THUMB_W, THUMB_H = 120, round(120 * cover.HEIGHT / cover.WIDTH)
@@ -227,6 +229,7 @@ class CoverEditorDialog(QDialog):
         self.last_dir = last_dir or os.path.expanduser("~")
         self.image_store_dir = image_store_dir
         self.had_cover = settings is not None
+        self.page_size = getattr(info, "page_size", page_sizes.A4)  # formato do livro, escolhido na janela
         self.settings = replace(settings) if settings else cover.CoverSettings(template_id=cover.default_template_id())
         self.accepted_info = None
         self.accepted_settings = None
@@ -1053,7 +1056,7 @@ class CoverEditorDialog(QDialog):
         if not self.validate():
             QMessageBox.warning(self, "Capa do livro", "Preencha o título e o autor antes de montar a capa completa.")
             return
-        dialog = FullCoverDialog(self, self.settings, self.cover_text(), self.last_dir)
+        dialog = FullCoverDialog(self, self.settings, self.cover_text(), self.last_dir, self.page_size)
         dialog.exec()
         self.settings = replace(self.settings, **{name: getattr(dialog.settings, name) for name in BOOK_FIELDS})
         self.last_dir = dialog.last_dir
@@ -1074,9 +1077,11 @@ class CoverEditorDialog(QDialog):
             if chosen == PRINT_FILTER:
                 self.status_label.setText("Gerando o PDF para gráfica no DesignCraft…")
                 self.repaint()
-                cover_print.write_print_pdf(svg, path, text.title, text.author, cli=designcraft)
+                cover_print.write_print_pdf(svg, path, text.title, text.author, cli=designcraft,
+                                            page_size=self.page_size)
             else:
-                write_cover_file(svg, path, title=text.title)
+                write_cover_file(svg, path, title=text.title,
+                                 page_mm=page_sizes.PAGE_SIZES[self.page_size].size_mm)
         except Exception as exc:  # erro de disco, de formato ou do DesignCraft: mostrar e seguir
             self.status_label.setText("")
             QMessageBox.critical(self, "Exportar capa", str(exc))
@@ -1091,9 +1096,10 @@ class FullCoverDialog(QDialog):
     Depois de exec(), settings traz as escolhas (paginas, papel, lombada, sinopse, ISBN, cor da
     contracapa); a janela do editor as guarda junto com a capa."""
 
-    def __init__(self, parent, settings, text, last_dir=""):
+    def __init__(self, parent, settings, text, last_dir="", page_size=page_sizes.A4):
         super().__init__(parent)
         self.setWindowTitle("Capa completa para gráfica")
+        self.page_size = page_size
         self.settings = replace(settings)
         self.text = text
         self.last_dir = last_dir or os.path.expanduser("~")
@@ -1158,6 +1164,11 @@ class FullCoverDialog(QDialog):
         self.warning_label.setWordWrap(True)
         set_style_property(self.warning_label, "role", "warning")
         form_panel.addWidget(self.warning_label)
+        page_note = QLabel(f"Página do livro: {page_sizes.PAGE_SIZES[page_size].label}. "
+                           "Para mudar, use Formato da página no painel Livro.")
+        page_note.setWordWrap(True)
+        set_style_property(page_note, "role", "note")
+        form_panel.addWidget(page_note)
         self.size_label = QLabel()
         form_panel.addWidget(self.size_label)
         buttons = QHBoxLayout()
@@ -1212,7 +1223,7 @@ class FullCoverDialog(QDialog):
         self.preview_timer.start()
 
     def update_preview(self):
-        self.spread = build_spread(self.settings, self.text, guides=True)
+        self.spread = build_spread(self.settings, self.text, guides=True, page_size=self.page_size)
         self.preview.aspect = self.spread.height_mm / self.spread.width_mm
         self.preview.set_svg(self.spread.svg)
         notes = []
@@ -1231,7 +1242,7 @@ class FullCoverDialog(QDialog):
             self.isbn_edit.setFocus()
             return
         self.preview_timer.stop()
-        spread = build_spread(self.settings, self.text)
+        spread = build_spread(self.settings, self.text, page_size=self.page_size)
         if spread.overflow and QMessageBox.question(
                 self, "Capa completa", "A sinopse não coube inteira e sai cortada. Exportar assim mesmo?"
         ) != QMessageBox.StandardButton.Yes:

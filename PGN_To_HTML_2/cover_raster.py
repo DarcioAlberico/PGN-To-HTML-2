@@ -202,15 +202,16 @@ def svg_to_pdf_bytes(svg_text, title="", page_mm=None):
     return bytes(data.data())
 
 
-def write_cover_file(svg_text, path, title=""):
-    """Grava a capa avulsa conforme a extensao: .svg, .png (2480 px: 300 dpi na folha A4) ou .pdf (A4)."""
+def write_cover_file(svg_text, path, title="", page_mm=None):
+    """Grava a capa avulsa conforme a extensao: .svg, .png (2480 px: 300 dpi na folha A4) ou
+    .pdf (A4 ou page_mm)."""
     extension = os.path.splitext(path)[1].lower()
     if extension == ".svg":
         write_text(path, '<?xml version="1.0" encoding="UTF-8"?>\n' + svg_text)
     elif extension == ".png":
         write_bytes(path, svg_to_png_bytes(svg_text, PRINT_WIDTH_PX))
     elif extension == ".pdf":
-        write_cover_pdf(svg_text, path, title)
+        write_cover_pdf(svg_text, path, title, page_mm)
     else:
         raise ValueError(f"Formato de capa não suportado: {extension} (use .png, .svg ou .pdf)")
 
@@ -377,10 +378,11 @@ def dominant_color(svg_text, sample_width=48):
     return counts.most_common(1)[0][0]
 
 
-def build_spread(settings, text, guides=False, front_svg=""):
+def build_spread(settings, text, guides=False, front_svg="", page_size="a4"):
     """cover_spread.Spread com a cor da contracapa resolvida (em automatico, pela cor da frente).
 
-    front_svg: a frente desenhada pelo usuario (cover_svg); vazio = a do modelo."""
+    front_svg: a frente desenhada pelo usuario (cover_svg); vazio = a do modelo. page_size: o
+    formato do livro (page_size.PAGE_SIZES)."""
     try:
         from . import cover_spread
     except ImportError:
@@ -388,7 +390,7 @@ def build_spread(settings, text, guides=False, front_svg=""):
 
     dominant = "" if settings.back_color else dominant_color(front_svg or render_cover_svg(settings, text))
     return cover_spread.render_spread_svg(settings, text, guides, cover_spread.back_choice(settings, dominant),
-                                          front_svg)
+                                          front_svg, page_size)
 
 
 def write_spread_pdf(spread, path, title=""):
