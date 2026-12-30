@@ -3,7 +3,7 @@
 
     python PGN_To_HTML_2/cli.py partidas.pgn -o livro.html [--style fonte]
         [--title "Meu livro"] [--author "Nome"] [--footer "Texto"] [--inline-limit 120]
-        [--exercise-mode book|exercises|both] [--no-timestamp]
+        [--exercise-mode book|exercises|both] [--index players|openings|both] [--no-timestamp]
         [--subtitle "Texto"] [--publisher "Editora"] [--cover MODELO] [--cover-image capa.jpg]
     python PGN_To_HTML_2/cli.py --list-covers
 
@@ -19,7 +19,7 @@ import sys
 from dataclasses import replace
 
 try:
-    from . import chess_diagrams
+    from . import book_index, chess_diagrams
     from .game_html import INLINE_COMMENT_MAX
     from . import cover
     from .models import BookInfo
@@ -28,6 +28,7 @@ try:
     from .epub_export import write_epub_file
     from .html_export import write_html_bundle
 except ImportError:
+    import book_index
     import chess_diagrams
     from game_html import INLINE_COMMENT_MAX
     import cover
@@ -75,7 +76,7 @@ class _Options:
     def __init__(self, args):
         self.timestamp = not args.no_timestamp
         self.info = BookInfo(title=args.title, author=args.author, footer=args.footer,
-                             subtitle=args.subtitle, publisher=args.publisher)
+                             subtitle=args.subtitle, publisher=args.publisher, index=args.index)
         if args.cover or args.cover_image:
             self.info = replace(self.info, cover=_build_cover(args, self.info))
         self.conversion = {
@@ -126,6 +127,8 @@ def build_parser():
     parser.add_argument("--inline-limit", type=int, default=INLINE_COMMENT_MAX, metavar="N",
                         help=f"comentário de até N caracteres fica no parágrafo de lances (padrão {INLINE_COMMENT_MAX}; 0: nunca)")
     parser.add_argument("--exercise-mode", default="book", choices=["book", "exercises", "both"])
+    parser.add_argument("--index", default=book_index.NONE, choices=book_index.KINDS,
+                        help="índices no fim do livro: players (jogadores), openings (aberturas), both (os dois)")
     parser.add_argument("--flip", action="store_true",
                         help="tabuleiro do lado de quem joga: pretas embaixo quando as pretas jogam "
                              "([%%diag flip] no comentário inverte um diagrama só, com ou sem esta opção)")

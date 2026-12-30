@@ -7,12 +7,13 @@ import os
 import re
 
 try:
-    from . import chess_diagrams, css_vars
+    from . import book_index, chess_diagrams, css_vars
     from .html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
     from .safe_write import ensure_folder, replacing
 except ImportError:
+    import book_index
     import chess_diagrams
     import css_vars
     from html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
@@ -59,8 +60,12 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     # Leitores de EPUB nem sempre entendem var(): o CSS vai com as variaveis resolvidas (UI-RF-22).
     # O bloco do modo escuro do leitor sai: resolvido, ele poria texto claro sobre o fundo claro.
     final_css = css_vars.resolve(strip_dark_adapt(finalize_css(css_text, diagram_style)))
+    index_pages = _index_pages(conversion_result, info)
+    if index_pages:
+        final_css += "\n" + book_index.INDEX_CSS
     book = epub.EpubBook()
-    book.set_identifier(content_identifier(info.title, final_css, conversion_result.blocks))
+    book.set_identifier(content_identifier(
+        info.title, final_css, conversion_result.blocks + [body for _index, body in index_pages]))
     _set_book_metadata(book, info)
     has_cover = _add_epub_cover(book, info.cover)
     book.add_item(
@@ -76,10 +81,11 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     chapters = _add_chapters(book, conversion_result)
     _add_epub_diagram_items(book, conversion_result.diagram_assets)
 
-    book.toc = chapters
+    index_items = [_add_page(book, index.id, index.title, body) for index, body in index_pages]
+    book.toc = chapters + index_items
     title_page = _add_title_page(book, info, len(conversion_result.summaries))
     footer = [_add_page(book, "rodape", "Rodapé", f"<footer><p>{html.escape(info.footer)}</p></footer>")] if info.footer else []
-    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters + footer
+    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters + index_items + footer
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     # Sem raise_exceptions o ebooklib engole o erro de gravacao e o livro "sai" sem existir.
@@ -93,6 +99,17 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
             file_obj.write(content.getvalue())
         if not timestamp:
             freeze_zip_timestamps(draft)
+
+
+def _index_pages(conversion_result, info):
+    """(indice, HTML) de cada indice pedido; os links vao para o capitulo de cada partida."""
+    anchors = book_index.block_anchors(conversion_result.blocks)
+    return [(index, book_index.index_html(index, href=lambda anchor: f"{_chapter_file(anchors[anchor])}#{anchor}"))
+            for index in book_index.build_indexes(info.index, conversion_result.summaries)]
+
+
+def _chapter_file(position):
+    return f"p{position + 1}.xhtml"
 
 
 def _set_book_metadata(book, info):
@@ -114,7 +131,7 @@ def _add_chapters(book, conversion_result):
     titles = conversion_result.block_titles
     for index, content in enumerate(conversion_result.blocks, 1):
         chapter_title = titles[index - 1] if index - 1 < len(titles) else f"Partida {index}"
-        chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang=LANGUAGE)
+        chapter = epub.EpubHtml(title=chapter_title, file_name=_chapter_file(index - 1), lang=LANGUAGE)
         chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
         chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
         book.add_item(chapter)
@@ -149,7 +166,7 @@ def _add_title_page(book, info, game_count):
 
 
 def _add_page(book, uid, title, body):
-    """Pagina fora do sumario (folha de rosto, rodape), com o CSS do livro."""
+    """Pagina que nao e partida (folha de rosto, indices, rodape), com o CSS do livro."""
     page = epub.EpubHtml(uid=uid, title=title, file_name=f"{uid}.xhtml", lang=LANGUAGE)
     page.content = f"<html><head></head><body>{body}</body></html>".encode("utf-8")
     page.add_link(href="style/style.css", rel="stylesheet", type="text/css")

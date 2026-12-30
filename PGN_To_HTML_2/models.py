@@ -3,9 +3,10 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 try:
-    from . import chess_diagrams, plain_text
+    from . import book_index, chess_diagrams, plain_text
     from .page import section_html
 except ImportError:
+    import book_index
     import chess_diagrams
     import plain_text
     from page import section_html
@@ -34,6 +35,7 @@ class BookInfo:
     subtitle: str = ""
     publisher: str = ""
     cover: Optional[BookCover] = None  # capa do editor de capas (cover.py)
+    index: str = book_index.NONE  # indices no fim do livro (book_index.KINDS)
 
     def __post_init__(self):
         """Limpa os textos aqui, uma vez: valem para todos os formatos. Titulo vazio volta ao padrao."""
@@ -41,6 +43,7 @@ class BookInfo:
             object.__setattr__(self, name, plain_text.clean(getattr(self, name)).strip())
         if not self.title:
             object.__setattr__(self, "title", BookInfo.title)
+        object.__setattr__(self, "index", book_index.normalize_kind(self.index))
 
 
 @dataclass
@@ -62,6 +65,7 @@ class GameSummary:
     eco: str = ""
     result: str = ""
     anchor: str = ""
+    opening: str = ""  # tag Opening, para o indice de aberturas
 
     @property
     def title(self):
