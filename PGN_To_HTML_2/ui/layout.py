@@ -38,7 +38,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import theme_presets
     import ui_actions
     from game_html import INLINE_COMMENT_MAX
-from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, fill_combo, set_variant, PgnEditor, DIAGRAM_SIDE_OPTIONS
+from .widgets import DEFAULT_BOOK_TITLE, CodeEditor, ClickAwareWebEngineView, HtmlEditorHighlighter, ClickAwarePlainTextEdit, BookDock, code_font, fill_combo, set_variant, PgnEditor, BOOK_INDEX_OPTIONS, DIAGRAM_SIDE_OPTIONS
 
 
 class LayoutMixin:
@@ -125,7 +125,7 @@ class LayoutMixin:
         for signal in (self.book_title_edit.editingFinished, self.book_author_edit.editingFinished,
                        self.book_footer_edit.editingFinished, self.inline_limit_spin.valueChanged,
                        self.diagram_style_combo.currentIndexChanged, self.diagram_side_combo.currentIndexChanged,
-                       self.exercise_mode_combo.currentIndexChanged,
+                       self.exercise_mode_combo.currentIndexChanged, self.book_index_combo.currentIndexChanged,
                        self.engine_enabled_checkbox.toggled, self.engine_path_edit.editingFinished,
                        self.engine_depth_spin.valueChanged, self.txt_pgn.textChanged, self.txt_html.textChanged):
             signal.connect(self.update_preview_banner)
@@ -374,6 +374,12 @@ class LayoutMixin:
         fill_combo(self.exercise_mode_combo, self.exercise_mode_options.items())
         self.exercise_mode_combo.currentIndexChanged.connect(self.save_user_settings)
         form.addRow("&Conteúdo", self.exercise_mode_combo)
+        self.book_index_combo = QComboBox()
+        fill_combo(self.book_index_combo, BOOK_INDEX_OPTIONS)
+        self.book_index_combo.setToolTip("Lista de jogadores e de aberturas (ECO) no fim do livro, com links para as "
+                                         "partidas; no PDF, com o número da página")
+        self.book_index_combo.currentIndexChanged.connect(self.save_user_settings)
+        form.addRow("Índic&es no fim do livro", self.book_index_combo)
         self.engine_enabled_checkbox = QCheckBox("Usar a&nálise com motor")
         self.engine_enabled_checkbox.setChecked(bool(settings.get("engine_enabled", False)))
         self.engine_enabled_checkbox.toggled.connect(self.save_user_settings)

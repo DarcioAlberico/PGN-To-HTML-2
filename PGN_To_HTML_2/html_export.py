@@ -7,11 +7,12 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import chess_diagrams, css_vars, figurines, theme_presets
+    from . import book_index, chess_diagrams, css_vars, figurines, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
     from .safe_write import write_text
 except ImportError:
+    import book_index
     import chess_diagrams
     import css_vars
     import figurines
@@ -628,7 +629,7 @@ def toc_meta_parts(summary):
     ]
 
 
-def build_toc_html(summaries):
+def build_toc_html(summaries, indexes=()):
     summaries = [summary for summary in (summaries or []) if getattr(summary, "anchor", "")]
     if not summaries:
         return ""
@@ -646,7 +647,7 @@ def build_toc_html(summaries):
         items.append(f'<li><a href="#{anchor}">{title}</a>{meta_html}</li>')
 
     return ('<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Sumário</h2><ol>'
-            + "\n".join(items) + "</ol></nav>")
+            + "\n".join(items) + f"</ol>{book_index.toc_links_html(indexes)}</nav>")
 
 
 def game_count_text(count):
@@ -694,8 +695,11 @@ def gerar_html_final(
     css_preset="classic",
     timestamp=True,
     info=None,
+    page_numbers=None,
 ):
-    """Documento HTML do livro. timestamp=False omite a data de geracao (RNF-05)."""
+    """Documento HTML do livro. timestamp=False omite a data de geracao (RNF-05).
+
+    page_numbers (ancora -> pagina, so no PDF) poe a pagina no lugar do numero da partida nos indices."""
     info = info or BookInfo()
     css_text = css_text if css_text is not None else build_css(
         diagram_style=diagram_style,
@@ -703,8 +707,9 @@ def gerar_html_final(
         preset=css_preset,
     )
     css_text = finalize_css(css_text, diagram_style)
-    toc_html = build_toc_html(summaries)
-    content = cover_html(info.cover) + title_page_html(info, len(summaries or [])) + toc_html + "<hr>".join(blocks)
+    indexes = book_index.build_indexes(info.index, summaries)
+    content = (cover_html(info.cover) + title_page_html(info, len(summaries or [])) + build_toc_html(summaries, indexes)
+               + "<hr>".join(blocks) + book_index.indexes_html(indexes, page_numbers))
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         f'<!DOCTYPE html><html lang="pt-BR"{_running_title_attribute(css_text, info.title)}>'

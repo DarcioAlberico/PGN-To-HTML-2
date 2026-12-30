@@ -3,9 +3,10 @@
 import os
 
 try:
-    from . import book_project, html_export, theme_presets
+    from . import book_index, book_project, html_export, theme_presets
     from .book_project import COVER_SCHEMA, ProjectError, closest
 except ImportError:
+    import book_index
     import book_project
     import html_export
     import theme_presets
@@ -57,6 +58,8 @@ def add_content_options(parser):
     group.add_argument("--search", metavar="TEXTO", help="só as partidas com estas palavras (jogador, evento, ECO, resultado)")
     group.add_argument("--exercise-mode", choices=["book", "exercises", "both"],
                        help="livro (padrão), só os exercícios ou os dois")
+    group.add_argument("--index", choices=book_index.KINDS,
+                       help="índices no fim do livro: players (jogadores), openings (aberturas), both (os dois)")
     group.add_argument("--inline-limit", type=int, metavar="N",
                        help="comentário de até N caracteres fica no parágrafo de lances (padrão 120; 0: nunca)")
     group.add_argument("--engine", metavar="EXECUTÁVEL", help="analisa os lances com um motor UCI (Stockfish)")
@@ -119,7 +122,7 @@ def changes_from(args):
     cover.update(_given(template=get("cover"), image=_path(get("cover_image")), svg=_path(get("cover_svg"))))
     changes = _given(
         output=[_path(path) for path in get("books") or []],
-        book=_given(**{name: get(name) for name in ("title", "subtitle", "author", "publisher", "footer")}),
+        book=_given(**{name: get(name) for name in ("title", "subtitle", "author", "publisher", "footer", "index")}),
         content=_given(games=get("games"), search=get("search"), mode=get("exercise_mode")),
         layout=_given(theme=theme, comments=comments, diagram_style=get("style"), flip=get("flip"),
                       dark_adapt=get("dark_adapt"), css_file=_path(get("css")),

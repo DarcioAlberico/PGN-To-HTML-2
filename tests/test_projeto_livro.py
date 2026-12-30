@@ -93,6 +93,13 @@ def test_forma_curta_e_comando_converter_dao_o_mesmo_livro(pgn, tmp_path):
     assert (tmp_path / "a/l.html").read_bytes() == (tmp_path / "b/l.html").read_bytes()
 
 
+def test_indices_pelo_projeto(pgn, tmp_path):
+    project = {"pgn": str(pgn), "output": [str(tmp_path / "livro.html")], "book": {"index": "players"}}
+    book_build.build_book(project)
+    html = (tmp_path / "livro.html").read_text(encoding="utf-8")
+    assert 'id="index-players"' in html and 'id="index-openings"' not in html
+
+
 def test_html_leva_os_diagramas_que_referencia(pgn, tmp_path):
     out = tmp_path / "saida" / "l.html"
     assert run(pgn, "-o", out)[0] == 0

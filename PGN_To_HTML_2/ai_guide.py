@@ -56,6 +56,9 @@ Seletores úteis: .book-title h1, .toc, .headers, .game-title, p.mainline, p.com
 .diagram-caption, .exercise, footer. Regras só do papel vão em @media print. Leitor de EPUB antigo ignora CSS
 complexo; o DOCX não usa tema nem CSS. Texto corrido pede contraste de 4,5:1 ou mais.
 
+book.index ("players", "openings" ou "both") põe índices de jogadores e de aberturas no fim do livro: útil a partir
+de umas dez partidas.
+
 Dentro do PGN, {#diagram Legenda} num comentário põe um diagrama e {#exercise Pergunta} cria um exercício.
 """
 

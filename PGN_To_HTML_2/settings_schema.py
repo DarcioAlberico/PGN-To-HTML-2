@@ -65,6 +65,7 @@ FIELDS = {
     "diagram_style": ("classic", lambda value: _is_str(value) and bool(value)),
     "diagram_side": ("white", _one_of("white", "side_to_move")),  # Lado do tabuleiro
     "content": ("book", _one_of("book", "exercises", "both")),
+    "book_index": ("none", _one_of("none", "players", "openings", "both")),  # Indices no fim (book_index.KINDS)
     "preview_mode": ("normal", _one_of("normal", "a4", "ereader")),
     "preview_zoom": (1.0, _one_of(0.75, 1.0, 1.25, 1.5, 2.0)),
     "preview_auto": (True, _is_bool),

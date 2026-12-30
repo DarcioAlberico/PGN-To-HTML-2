@@ -15,9 +15,10 @@ import os
 import re
 
 try:
-    from . import cover, cover_spread, theme_presets
+    from . import book_index, cover, cover_spread, theme_presets
     from .safe_write import ensure_folder, write_text
 except ImportError:
+    import book_index
     import cover
     import cover_spread
     import theme_presets
@@ -102,6 +103,7 @@ SCHEMA = _object(
         "Dados do livro",
         title=_text("Título"), subtitle=_text("Subtítulo"), author=_text("Autor"),
         publisher=_text("Editora"), footer=_text("Texto no fim do livro"),
+        index=_text("Índices no fim do livro: jogadores, aberturas ou os dois", enum=list(book_index.KINDS)),
     ),
     content=_object(
         "O que entra no livro",
