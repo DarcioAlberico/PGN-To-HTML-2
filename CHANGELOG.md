@@ -2,6 +2,13 @@
 
 ## Atual
 
+- **Revisão ub-mode de 2026-12-30** (detalhes em [docs/engenharia/13-revisao-ub-mode.md](docs/engenharia/13-revisao-ub-mode.md)):
+  - Leitura: acentos certos ao lado de aspas ("CAFÉ”") não são mais "consertados"; arquivo em UTF-16 abre; lances com letras de peça de outro idioma (`Cf3`, `Dh5`) e chave `{` sem fechar viram partida com erro, com o texto original, em vez de lances que ninguém jogou.
+  - Livro: nada some em silêncio. Partida só com FEN entra; exercício e diagrama pedidos antes do primeiro lance usam a posição inicial; dentro de variante, aviso. Avaliação do motor no lance certo em partida com FEN. Texto que não é PGN sai escapado.
+  - O HTML da linha de comando leva o CSS dentro, como o da janela: um segundo livro na mesma pasta não quebra mais o primeiro nem apaga um `style.css` do usuário. **O arquivo `style.css` deixou de ser gravado.**
+  - Gravação segura: falha no meio (disco cheio, arquivo aberto) deixa o arquivo anterior inteiro. O EPUB dizia "gravado" sem gravar.
+  - Janela: abrir outro PGN, gerar com o HTML sendo editado, salvar por cima de arquivo alterado por outro programa e fechar durante uma tarefa perguntam antes. CSS e HTML editados continuam contando como editados. Prévia com muitos diagramas carrega.
+  - PDF de milhares de partidas não para mais em 3 minutos, e tem título e autor nos metadados. Rodapé também no EPUB. DOCX com muitos diagramas mais rápido. Leitura e validação em tempo linear.
 - Ícones próprios: o programa (cavalo sobre livro aberto, no azul da interface) no executável, na janela, na barra de tarefas, nos atalhos e no instalador, e um ícone de documento para os `.pgn`. Desenho próprio em cada tamanho (de 16 a 256 px): nos pequenos, cavalo maior e cheio, sem livro nem texto. Gerados por `tools/make_icons.py`.
 - Exportar (HTML, EPUB, DOCX e PDF) sugere o nome do PGN aberto: `Linares 1993.pgn` vira `Linares 1993.pdf`. Sem arquivo (PGN colado ou o exemplo), continua `livro`.
 - Instalador testado de verdade em "Abrir com" (o comando registrado abre o PGN na janela; o programa padrão do `.pgn` fica) e em atualização por cima da versão anterior (mesma pasta, mesmas escolhas, arquivo só da versão antiga apagado, um desinstalador só). Os testes usam outro identificador, nome e ProgID, para não mexer no programa instalado.

@@ -8,6 +8,7 @@ da interface: leitura de arquivo, sumário, filtros, validação e a FEN sob o
 cursor do editor de HTML. O módulo da interface (PGN_para_Livro_PERFEITO8)
 só reexporta estes nomes.
 """
+import functools
 import io
 import os
 import re
@@ -27,17 +28,13 @@ try:
     from .game_html import (
         INLINE_COMMENT_MAX,
         GameRenderer,
-        _build_header_html,
         _clean_header_value,
-        _escape_html,
-        _generate_analysis_links,
-        _render_notice,
         compatibility_elements,
         invalid_game_elements,
-        section_html,
     )
+    from .nags import get_nag_symbol
     from .models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
-    from .pgn_parsing import parse_book
+    from .pgn_parsing import clean_pgn_text, is_empty_game, parse_book
     from .pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 except ImportError:
     import chess_diagrams
@@ -47,25 +44,22 @@ except ImportError:
     from game_html import (
         INLINE_COMMENT_MAX,
         GameRenderer,
-        _build_header_html,
         _clean_header_value,
-        _escape_html,
-        _generate_analysis_links,
-        _render_notice,
         compatibility_elements,
         invalid_game_elements,
-        section_html,
     )
+    from nags import get_nag_symbol
     from models import ConversionResult, ExportCancelled, GameSummary  # noqa: F401 (ExportCancelled: API)
-    from pgn_parsing import parse_book
+    from pgn_parsing import clean_pgn_text, is_empty_game, parse_book
     from pgn_validation import format_validation_report, validate_pgn  # noqa: F401 (API publica)
 
 
 def _strip_html_for_move_text(html_text):
     html_text = strip_figurine_tags(html_text)  # "<span class=fig>N</span>f3" volta a ser "Nf3"
+    # Selo da engine e comentario nao sao lances: "e5" citado num comentario contava como jogado.
     html_text = re.sub(
-        r'<span\b[^>]*class=["\'][^"\']*\bengine-eval\b[^"\']*["\'][^>]*>.*?</span>',
-        "",
+        r'<span\b[^>]*class=["\'][^"\']*\b(?:engine-eval|cmt)\b[^"\']*["\'][^>]*>.*?(?:</span>|$)',
+        " ",
         html_text,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -89,20 +83,17 @@ def _count_rendered_mainline_moves(game, rendered_text):
     if not rendered_text:
         return 0
 
-    board = game.board()
     cursor = 0
     count = 0
-    for move in game.mainline_moves():
-        san = board.san(move)
-        pattern = re.compile(
-            rf"(?<![A-Za-z0-9+#=]){re.escape(san)}(?![A-Za-z0-9+#=])"
-        )
+    for node in game.mainline():
+        symbols = "".join(re.escape(get_nag_symbol(nag)) for nag in sorted(node.nags))
+        # O simbolo do NAG vem colado ao lance ("Nf3=", "Nf3N").
+        pattern = re.compile(rf"(?<![A-Za-z0-9+#=]){re.escape(node.san())}(?:{symbols})?(?![A-Za-z0-9+#=])")
         match = pattern.search(rendered_text, cursor)
         if not match:
             break
         cursor = match.end()
         count += 1
-        board.push(move)
     return count
 
 
@@ -158,95 +149,6 @@ def _is_parse_failure(exc):
     return isinstance(exc, parse_error_types)
 
 
-def fallback_parse_game(
-    pgn_text,
-    idx,
-    output_dir=".",
-    compatibility_note=None,
-    diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
-):
-    """
-    Parser simplificado baseado em regex para partidas inválidas/ilegais.
-    Não valida lances, apenas formata o texto.
-    """
-    # 1. Extrair tags
-    tags = dict(re.findall(r'\[(\w+)\s+"([^"]*)"\]', pgn_text))
-    white = tags.get("White", "?")
-    black = tags.get("Black", "?")
-    event = tags.get("Event", "?")
-    site = tags.get("Site", "?")
-    date = tags.get("Date", "????")
-    eco = tags.get("ECO", "")
-    fen = tags.get("FEN", "")
-    setup = tags.get("SetUp", "0")
-
-    header_html = _build_header_html(
-        idx,
-        white=white,
-        black=black,
-        event=event,
-        site=site,
-        date=date,
-        eco=eco,
-    )
-
-    if compatibility_note:
-        header_html += _render_notice(compatibility_note, tone="warning")
-
-    # 2. Diagrama (se houver FEN)
-    diag_html = ""
-    if fen and setup == "1":
-        diagram_folder = os.path.join(output_dir, "Diagrams")
-        try:
-            diagram_result = chess_diagrams.render_diagram_html(
-                fen,
-                output_dir=diagram_folder,
-                base_name=f"diagram_partida_{idx}_fallback",
-                idx=1,
-                style=diagram_style,
-                web_root=output_dir,
-            )
-            diag_html = diagram_result["html"]
-            # Links analise
-            diag_html += _generate_analysis_links(fen)
-        except Exception:
-            pass # Se falhar diagrama no fallback, ignora
-
-    # 3. Processar Corpo (Movimentos)
-    body = re.sub(r'\[.*?\]\s*', '', pgn_text, flags=re.S) # Remove headers
-    body = re.sub(r'\{.*?\}', lambda m: f' <span class="cmt">{_escape_html(m.group(0)[1:-1])}</span> ', body, flags=re.S) # Comentários
-    body = re.sub(r'\((.*?)\)', lambda m: f' <p class="variant">({_escape_html(m.group(1))})</p> ', body, flags=re.S) # Variantes (simples)
-    
-    # Formatação básica de mainline
-    lines = []
-    for line in body.split('\n'):
-        line = line.strip()
-        if not line: continue
-        lines.append(f'<p class="mainline">{line}</p>')
-    
-    return header_html + diag_html + "\n".join(lines)
-
-
-def _is_empty_default_game(game):
-    if game is None:
-        return True
-    if game.comment:
-        return False
-    if list(game.mainline_moves()):
-        return False
-
-    default_headers = {
-        "Event": "?",
-        "Site": "?",
-        "Date": "????.??.??",
-        "Round": "?",
-        "White": "?",
-        "Black": "?",
-        "Result": "*",
-    }
-    return all(game.headers.get(key) == value for key, value in default_headers.items())
-
-
 def iter_pgn_games(pgn_text):
     """
     Itera partidas usando o parser do python-chess.
@@ -260,39 +162,78 @@ def iter_pgn_games(pgn_text):
 
 def iter_pgn_entries(pgn_text):
     """Como iter_pgn_games, mas devolve (partida, texto original da partida)."""
-    text = (pgn_text or "").lstrip("\ufeff")
+    text = clean_pgn_text(pgn_text)
     pgn_io = io.StringIO(text)
     while True:
         start = pgn_io.tell()
         game = chess.pgn.read_game(pgn_io)
         if game is None:
             break
-        if _is_empty_default_game(game):
+        if is_empty_game(game.headers, bool(game.comment or game.variations)):
             continue
         yield game, text[start:pgn_io.tell()].strip()
 
 
-def _cp1252_chars(first, last):
-    """Caracteres que os bytes first..last viram quando lidos como Windows-1252."""
-    return "".join(bytes([value]).decode("cp1252", errors="ignore") for value in range(first, last + 1))
+def _cp1252_char(value):
+    """Caractere de um byte lido como Windows-1252; os 5 bytes sem uso viram o controle de mesmo codigo."""
+    return bytes([value]).decode("cp1252", errors="ignore") or chr(value)
+
+
+_BYTE_OF = {_cp1252_char(value): value for value in range(0x80, 0x100)}
+
+
+def _cp1252_class(first, last):
+    return "[" + "".join(re.escape(_cp1252_char(value)) for value in range(first, last + 1)) + "]"
 
 
 # Dupla codificação: UTF-8 lido como Windows-1252 e gravado de novo. "á" (C3 A1)
-# vira "Ã¡". O padrão casa exatamente um byte inicial de UTF-8 seguido do número
-# de bytes de continuação que ele exige (1, 2 ou 3), escritos como Windows-1252.
-_CONT = re.escape(_cp1252_chars(0x80, 0xBF))
+# vira "Ã¡". O padrão casa um byte inicial de UTF-8 seguido do número de bytes de
+# continuação que ele exige, escritos como Windows-1252. Só os iniciais de letras
+# latinas, gregas e cirílicas, de pontuação e de símbolos: com os outros, "CAFÉ”"
+# (texto certo) viraria "CAFɔ.
+_CONT = _cp1252_class(0x80, 0xBF)
 _DOUBLE_ENCODED = re.compile(
-    f"[{re.escape(_cp1252_chars(0xC2, 0xDF))}][{_CONT}]"
-    f"|[{re.escape(_cp1252_chars(0xE0, 0xEF))}][{_CONT}]{{2}}"
-    f"|[{re.escape(_cp1252_chars(0xF0, 0xF4))}][{_CONT}]{{3}}"
+    f"[ÂÃÄÅÎÏÐÑ]{_CONT}"
+    f"|È{_cp1252_class(0x98, 0x9B)}"  # Ș ș Ț ț (romeno)
+    f"|[âï]{_CONT}{{2}}"
+    f"|á[º»]{_CONT}"  # vietnamita
+    f"|ð{_CONT}{{3}}"
 )
+# Par que também é texto comum: letra acentuada seguida de aspa, travessão ou reticências.
+_COMMON_TEXT = re.compile("(?:[ÂÃÄÅÎÏÐÑÈ]|á»)[“”‘’«»–—…•‹›„‚]")
+# Letra acentuada ou aspa que sobra fora dos pares: a linha já tem acento certo, e o par
+# que também é texto comum fica como está.
+# "Ã" e "Â" não provam nada: podem ser um par que perdeu o segundo byte.
+_RIGHT_ACCENT = re.compile(r"[^\x00-\x9fÃÂ\xa0]")
 
 
-def _undo_double_encoding(match):
+def _undo_double_encoding(match, keep_common_text):
+    if keep_common_text and _COMMON_TEXT.fullmatch(match.group(0)):
+        return match.group(0)
     try:
-        return match.group(0).encode("cp1252").decode("utf-8")
+        return bytes(_BYTE_OF[char] for char in match.group(0)).decode("utf-8")
     except UnicodeError:
         return match.group(0)  # não forma UTF-8 válido: é texto de verdade
+
+
+def _repair_line(line):
+    """(linha com os acentos desfeitos, palavras corrigidas)."""
+    if not _DOUBLE_ENCODED.search(line):
+        return line, 0
+    undo = functools.partial(
+        _undo_double_encoding, keep_common_text=bool(_RIGHT_ACCENT.search(_DOUBLE_ENCODED.sub("", line))))
+    words = line.split(" ")
+    repaired = [_DOUBLE_ENCODED.sub(undo, word) for word in words]
+    return " ".join(repaired), sum(before != after for before, after in zip(words, repaired, strict=True))
+
+
+def _repair_accents(text):
+    lines = [_repair_line(line) for line in text.split("\n")]
+    # BOM no meio: arquivos juntados com "copy a+b". Ele escondia o cabecalho da partida seguinte.
+    return "\n".join(line for line, _count in lines).replace("\ufeff", ""), sum(count for _line, count in lines)
+
+
+_UTF16_BOMS = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}
 
 
 def _decode_lines(data):
@@ -300,8 +241,12 @@ def _decode_lines(data):
 
     Coleções de PGN montadas de várias fontes misturam as duas codificações. Ler o
     arquivo inteiro como Windows-1252 por causa de uma linha estragava todas as
-    outras ("Prefácio" virava "PrefÃ¡cio"). Retorna (texto, linhas em Windows-1252).
+    outras ("Prefácio" virava "PrefÃ¡cio"). Com BOM de UTF-16 ("Unicode" do Bloco de
+    Notas), o arquivo inteiro é UTF-16. Retorna (texto, linhas em Windows-1252).
     """
+    utf16 = _UTF16_BOMS.get(data[:2])
+    if utf16:
+        return data[2:].decode(utf16, errors="replace"), 0
     lines, legacy = [], 0
     for raw in data.split(b"\n"):
         try:
@@ -309,7 +254,7 @@ def _decode_lines(data):
         except UnicodeDecodeError:
             lines.append(raw.decode("cp1252", errors="replace"))
             legacy += 1
-    return "\n".join(lines).removeprefix("﻿"), legacy
+    return "\n".join(lines), legacy
 
 
 def _count(number, singular, plural):
@@ -329,8 +274,7 @@ def read_pgn_file(path):
     with open(path, "rb") as file_obj:
         text, legacy_lines = _decode_lines(file_obj.read())
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    repaired = _DOUBLE_ENCODED.sub(_undo_double_encoding, text)
-    changed_words = sum(1 for before, after in zip(text.split(), repaired.split()) if before != after)
+    repaired, changed_words = _repair_accents(text)
     notes = []
     if legacy_lines:
         notes.append(f"{_count(legacy_lines, 'linha não estava', 'linhas não estavam')} em UTF-8 e "
@@ -422,12 +366,13 @@ def convert_pgn(
         inline_comment_max=inline_comment_max,
         diagram_side=_normalize_diagram_side(diagram_side),
     )
+    pgn_text = clean_pgn_text(pgn_text)
     result = ConversionResult(diagram_style=options.diagram_style, diagram_side=options.diagram_side)
     book = parse_book(pgn_text)
     result.game_lines = {entry.index: entry.line for entry in book.entries}
     entries = _select_entries(book.entries, selected_game_indexes)
     if not entries:
-        return _convert_without_games(result, pgn_text, selected_game_indexes is not None, options)
+        return _convert_without_games(result, pgn_text, selected_game_indexes is not None)
 
     result.warnings.extend(_stray_text_warnings(book.stray_texts))
     for processed, entry in enumerate(entries, start=1):
@@ -466,23 +411,14 @@ def _stray_text_warnings(stray_texts):
     return [f'Texto fora de partida ignorado: "{" ".join(text.split())[:80]}"' for text in stray_texts]
 
 
-def _convert_without_games(result, pgn_text, had_selection, options):
+def _convert_without_games(result, pgn_text, had_selection):
     if had_selection:
         result.warnings.append("Nenhuma partida foi selecionada para conversão.")
         return result
-    if pgn_text and pgn_text.strip():
+    if pgn_text.strip():
         result.warnings.append("Nenhuma partida PGN válida foi encontrada; tentando modo de compatibilidade.")
         note = "O texto não foi reconhecido como PGN válido e foi processado em modo de compatibilidade."
-        result.blocks.append(
-            fallback_parse_game(
-                pgn_text,
-                1,
-                output_dir=options.output_dir,
-                compatibility_note=note,
-                diagram_style=options.diagram_style,
-            )
-        )
-        result.block_elements.append(compatibility_elements(note, pgn_text.strip()))
+        result.add_block("Texto original", 1, compatibility_elements(note, pgn_text.strip()))
     return result
 
 
@@ -503,7 +439,7 @@ def _convert_entry(result, entry, options):
         )
         _add_rendered_game(result, entry, rendered, options.exercise_mode)
     except Exception as exc:
-        _add_compatibility_fallback(result, entry, exc, options)
+        _add_compatibility_fallback(result, entry, exc)
     return True
 
 
@@ -512,10 +448,9 @@ def _add_invalid_game(result, entry):
     # sem que o leitor percebesse.
     result.warnings.extend(f"Partida {entry.index}: erro de PGN: {error}" for error in entry.game.errors)
     result.invalid_games += 1
-    result.summaries.append(build_game_summary(entry.game, entry.index))
-    elements = invalid_game_elements(entry.game, entry.index, entry.source)
-    result.blocks.append(section_html(entry.index, elements))
-    result.block_elements.append(elements)
+    summary = build_game_summary(entry.game, entry.index)
+    result.summaries.append(summary)
+    result.add_block(summary.title, entry.index, invalid_game_elements(entry.game, entry.index, entry.source))
 
 
 def _analyse_entry(result, entry, options):
@@ -543,20 +478,25 @@ def _analyse_entry(result, entry, options):
 
 
 def _add_rendered_game(result, entry, rendered, exercise_mode):
-    result.summaries.append(build_game_summary(entry.game, entry.index))
+    summary = build_game_summary(entry.game, entry.index)
+    if exercise_mode == "exercises":
+        # O livro so tem exercicios: o sumario aponta para o primeiro da partida.
+        summary.anchor = f"exercise-{entry.index}-1"
+    if exercise_mode != "exercises" or rendered.exercises:
+        result.summaries.append(summary)
     result.exercise_blocks.extend(rendered.exercise_parts)
     result.exercises.extend(rendered.exercises)
     if exercise_mode != "exercises":
-        result.blocks.append(rendered.html)
-        result.block_elements.append(rendered.elements)
+        result.add_block(summary.title, entry.index, rendered.elements, rendered.html)
     if exercise_mode != "book":
-        result.blocks.extend(rendered.exercise_parts)
-        result.block_elements.extend([exercise] for exercise in rendered.exercise_elements)
+        for exercise, html_block in zip(rendered.exercise_elements, rendered.exercise_parts, strict=True):
+            result.add_block(f"{summary.title}: exercício {exercise.number}", entry.index, [exercise], html_block)
     result.diagram_assets.extend(rendered.diagram_assets)
     result.warnings.extend(rendered.warnings)
 
 
-def _add_compatibility_fallback(result, entry, exc, options):
+def _add_compatibility_fallback(result, entry, exc):
+    """Partida que nao pode ser desenhada: aviso e texto original, como na partida invalida."""
     if _is_parse_failure(exc):
         note = "Esta partida contém lances ilegais ou não padrão e foi processada em modo de compatibilidade."
     else:
@@ -565,19 +505,10 @@ def _add_compatibility_fallback(result, entry, exc, options):
             "causa de um erro interno durante o processamento estrito."
         )
         result.warnings.append(f"Partida {entry.index}: erro interno no modo estrito ({exc}).")
-    try:
-        result.blocks.append(
-            fallback_parse_game(
-                entry.source,
-                entry.index,
-                output_dir=options.output_dir,
-                compatibility_note=note,
-                diagram_style=options.diagram_style,
-            )
-        )
-        result.block_elements.append(compatibility_elements(note, entry.source, entry.index, entry.game.headers))
-    except Exception as fallback_exc:
-        raise RuntimeError(f"Falha ao processar a partida {entry.index}: {fallback_exc}") from fallback_exc
+    summary = build_game_summary(entry.game, entry.index)
+    result.summaries.append(summary)
+    result.add_block(summary.title, entry.index,
+                     compatibility_elements(note, entry.source, entry.index, entry.game.headers))
 
 
 def export_book(pgn_text, path, writer, progress_callback=None, cancel_event=None, **convert_options):
@@ -603,7 +534,6 @@ __all__ = [
     "convert_pgn",
     "ExportCancelled",
     "export_book",
-    "fallback_parse_game",
     "filter_game_summaries",
     "format_validation_report",
     "infer_fen_from_html_cursor",

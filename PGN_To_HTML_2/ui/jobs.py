@@ -20,6 +20,8 @@ EXPORT_CANCELLED = object()  # resultado da exportacao cancelada (3.7): nada gra
 
 
 class JobsMixin:
+    _html_revision = 0
+
     # ------------------------------------------------------------ trabalho em segundo plano
 
     @property
@@ -142,6 +144,7 @@ class JobsMixin:
         options = self._conversion_options()
         key = self._conversion_key(texto)
         output_dir = self.session_dir
+        self._html_revision = self.txt_html.document().revision()
 
         def convert(progress, cancel):
             return self.backend.convert_pgn(
@@ -156,6 +159,10 @@ class JobsMixin:
             self._generating = True
             self.update_preview_banner()
 
+    def _html_typed_meanwhile(self):
+        """O HTML mudou pelas maos do usuario desde o inicio da geracao."""
+        return self.html_edited() and self.txt_html.document().revision() != self._html_revision
+
     def _on_processing_done(self, result, key, inputs=None):
         self._generating = False
         if self._cancel_requested:
@@ -164,12 +171,24 @@ class JobsMixin:
             self.announce(self.status_lbl.text())
             self.update_preview_banner()
             return
+        if self._html_typed_meanwhile() and not self.ask(
+            "Substituir o HTML editado?",
+            "Você editou o HTML enquanto o livro era gerado. O livro novo substitui essas edições.",
+            "Substituir", "Manter edição",
+        ):
+            self.status_lbl.setText("O livro novo foi descartado. O HTML editado foi mantido.")
+            self.announce(self.status_lbl.text())
+            self.update_preview_banner()
+            return
+        css_edited = self.css_edited()
         self._generated_inputs = inputs
         self.conversion_result = result
+        if not css_edited:
+            self.set_css_text(self.build_selected_preset_css())  # agora no estilo de diagrama deste livro
         self._result_key = key
         self.blocks = result.blocks
         self.populate_game_navigation(result.summaries)
-        self.update_games_chip(len(result.summaries))
+        self.update_games_chip(len(result.game_lines) or len(result.summaries))  # o arquivo todo, nao so o livro
         engine_note = self.engine_skip_warning()
         if engine_note:
             result.warnings.append(engine_note)  # nunca em silencio (A11)
@@ -203,8 +222,7 @@ class JobsMixin:
         cached = self.conversion_result if key == self._result_key else None
         options = self._conversion_options()
         # D7: EPUB, DOCX e PDF saem sempre do modelo; edicoes do HTML nao entram (1.7).
-        note = (f"\n\nO {label} foi feito a partir do PGN; as edições do HTML não entram nele."
-                if self.html_edited() else "")
+        note = f" O {label} foi feito a partir do PGN: as edições do HTML não entram nele." if self.html_edited() else ""
 
         def export(progress, cancel):
             def bound(out, book):
@@ -233,9 +251,9 @@ class JobsMixin:
             self.status_lbl.setText("Exportação cancelada. Nenhum arquivo foi gravado.")
             self.announce(self.status_lbl.text())
             return
-        self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}")
+        self.mark_exported(path, f"Livro exportado: {os.path.basename(path)}" + (f".{note}" if note else ""))
         self.set_problems(problems_from_result(result, self.txt_pgn.toPlainText().strip()), self.pgn_line_offset())
-        self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}{note}"))
+        self.show_result(result_message(result, "Sucesso", f"{label} criado: {path}"))
 
     def mark_exported(self, path, status):
         self.last_export_path = path

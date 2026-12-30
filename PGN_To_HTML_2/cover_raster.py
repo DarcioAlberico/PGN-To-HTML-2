@@ -17,9 +17,11 @@ from functools import lru_cache
 try:
     from .cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg, set_text_measurer
     from .models import BookCover
+    from .safe_write import write_bytes, write_text
 except ImportError:
     from cover import HEIGHT, WIDTH, CoverText, alt_text, cover_errors, render_cover_svg, set_text_measurer
     from models import BookCover
+    from safe_write import write_bytes, write_text
 
 _app = None  # QGuiApplication criado aqui (fora da janela); mantido vivo
 GENERIC_FAMILIES = {
@@ -154,7 +156,7 @@ def has_alpha_gradient(svg_text):
 
 
 def _paint_pdf(svg_text, target, title, page_mm=None):
-    """Uma pagina inteira, sem margem (target: caminho ou QIODevice): A4 ou page_mm (largura, altura).
+    """Uma pagina inteira, sem margem (target: QIODevice): A4 ou page_mm (largura, altura).
 
     Em vetor; com degrade transparente (so nos modelos com foto), como imagem
     de 300 dpi, porque o motor de PDF do Qt nao desenha esse degrade."""
@@ -180,18 +182,17 @@ def _paint_pdf(svg_text, target, title, page_mm=None):
 
 
 def write_cover_pdf(svg_text, pdf_path, title="", page_mm=None):
-    _paint_pdf(svg_text, pdf_path, title, page_mm)
-    if not os.path.isfile(pdf_path):
-        raise RuntimeError("A exportação da capa em PDF terminou sem criar o arquivo.")
+    # Pintar direto no arquivo nao acusa erro quando ele esta aberto em outro programa.
+    write_bytes(pdf_path, svg_to_pdf_bytes(svg_text, title, page_mm))
 
 
-def svg_to_pdf_bytes(svg_text, title=""):
+def svg_to_pdf_bytes(svg_text, title="", page_mm=None):
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    _paint_pdf(svg_text, buffer, title)
+    _paint_pdf(svg_text, buffer, title, page_mm)
     buffer.close()
     return bytes(data.data())
 
@@ -200,11 +201,9 @@ def write_cover_file(svg_text, path, title=""):
     """Grava a capa avulsa conforme a extensao: .svg, .png (2480 px: 300 dpi na folha A4) ou .pdf (A4)."""
     extension = os.path.splitext(path)[1].lower()
     if extension == ".svg":
-        with open(path, "w", encoding="utf-8") as file_obj:
-            file_obj.write('<?xml version="1.0" encoding="UTF-8"?>\n' + svg_text)
+        write_text(path, '<?xml version="1.0" encoding="UTF-8"?>\n' + svg_text)
     elif extension == ".png":
-        with open(path, "wb") as file_obj:
-            file_obj.write(svg_to_png_bytes(svg_text, PRINT_WIDTH_PX))
+        write_bytes(path, svg_to_png_bytes(svg_text, PRINT_WIDTH_PX))
     elif extension == ".pdf":
         write_cover_pdf(svg_text, path, title)
     else:

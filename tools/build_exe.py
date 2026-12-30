@@ -29,7 +29,10 @@ BACKUP_SUFFIX = ".antigo"
 FONT_EXTENSIONS = (".ttf", ".otf")
 
 
-def distributable_fonts(pyproject=os.path.join(REPO, "pyproject.toml")):
+PYPROJECT = os.path.join(REPO, "pyproject.toml")
+
+
+def distributable_fonts(pyproject=PYPROJECT):
     """Nomes (em minusculas) das fontes que podem ir no executavel: as que o pyproject
     lista uma a uma no package-data. A lista e a mesma do wheel."""
     import tomllib
@@ -173,7 +176,13 @@ def swap_in(staged, target):
             raise AppInUseError(f"Feche o {APP_NAME} e rode de novo: ele foi aberto durante o build. "
                                 f"A versão antiga continua em {target} e a nova ficou em {staged}.",
                                 staged=staged) from exc
-    os.rename(staged, target)
+    try:
+        os.rename(staged, target)
+    except OSError as exc:  # antivirus lendo os arquivos novos, por exemplo
+        if os.path.exists(backup):
+            os.rename(backup, target)
+        raise AppInUseError(f"A versão nova está em uso por outro programa e não pôde entrar em {target}, "
+                            f"que ficou como estava. A nova está em {staged}.", staged=staged) from exc
     shutil.rmtree(backup, ignore_errors=True)
 
 

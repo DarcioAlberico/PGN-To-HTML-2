@@ -257,7 +257,7 @@ def button_look(scheme, variant, state):
         tokens = _DISABLED.get(variant, ("bg.surface", "text.disabled", "border.default"))
     else:
         tokens = _BUTTONS[variant][state]
-    return {key: (scheme[token] if token else None) for key, token in zip(("bg", "fg", "border"), tokens)}
+    return {key: (scheme[token] if token else None) for key, token in zip(("bg", "fg", "border"), tokens, strict=False)}
 
 
 def _button_rule(selector, look, extra=""):

@@ -139,7 +139,25 @@ def build_parser():
     return parser
 
 
+def _check_output(args):
+    """Funcao que grava a saida; recusa formato desconhecido e a saida por cima do PGN de entrada."""
+    writer = WRITERS.get(os.path.splitext(args.output)[1].lower())
+    if writer is None:
+        raise ValueError(f"formato de saída não suportado: {args.output} (use .html, .epub, .docx ou .pdf)")
+    if os.path.realpath(args.output) == os.path.realpath(args.entrada):
+        raise ValueError(f"a saída é o próprio arquivo de entrada: {args.output}")
+    return writer
+
+
+def _print_anything():
+    """O console em cp1252 nao tem todo caractere: escapa em vez de falhar depois de gravar o livro."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
+
 def main(argv=None):
+    _print_anything()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.list_covers:
@@ -147,9 +165,7 @@ def main(argv=None):
     if not args.entrada or not args.output:
         parser.error("informe o arquivo PGN e a saída (-o)")
     try:
-        writer = WRITERS.get(os.path.splitext(args.output)[1].lower())
-        if writer is None:
-            raise ValueError(f"formato de saída não suportado: {args.output} (use .html, .epub, .docx ou .pdf)")
+        writer = _check_output(args)
         options = _Options(args)
         text, encoding_warning = read_pgn_file(args.entrada)
         result = writer(text, args.output, options)

@@ -172,14 +172,14 @@ class EpubTests(unittest.TestCase):
                 nav = archive.read(next(n for n in archive.namelist() if n.endswith("nav.xhtml"))).decode("utf-8")
         self.assertLess(nav.index("Ana – Bia"), nav.index("Caio – Duda"))
 
-    def test_extra_chapters_without_summary_get_numbered_titles(self):
+    def test_exercise_chapters_say_whose_exercise_it_is(self):
         pgn = '[White "Ana"]\n[Black "Bia"]\n\n1. e4 {#exercise Qual o plano?} e5 *'
         with tempfile.TemporaryDirectory() as directory:
             result, archive = self._write(directory, pgn, exercise_mode="both")
             with archive:
                 nav = archive.read(next(n for n in archive.namelist() if n.endswith("nav.xhtml"))).decode("utf-8")
         self.assertGreater(len(result.blocks), len(result.summaries))
-        self.assertIn(f"Partida {len(result.blocks)}", nav)
+        self.assertIn("Ana – Bia: exercício 1", nav)
 
     def test_classic_diagram_image_is_inside_the_book_once(self):
         with tempfile.TemporaryDirectory() as directory:

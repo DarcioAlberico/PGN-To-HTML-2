@@ -209,11 +209,12 @@ def with_elapsed(text, seconds):
 
 
 _EVENT_TAG = re.compile(r"^\s*\[Event\s", re.MULTILINE)
+_TAG_BLOCK = re.compile(r"(?:\A|\n[ \t]*\n)\s*\[\w+\s+\"")
 
 
 def count_games(pgn_text):
-    """Numero de partidas pelo [Event] de cada uma (sem tags, texto nao vazio conta como uma)."""
-    found = len(_EVENT_TAG.findall(pgn_text or ""))
+    """Numero de partidas pelo [Event] de cada uma ou, sem ele, pelos blocos de tags (sem tags, texto nao vazio conta como uma)."""
+    found = len(_EVENT_TAG.findall(pgn_text or "")) or len(_TAG_BLOCK.findall(pgn_text or ""))
     return found or (1 if (pgn_text or "").strip() else 0)
 
 

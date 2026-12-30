@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Exportação EPUB a partir do ConversionResult (blocos HTML e ativos)."""
 import hashlib
+import html
+import io
 import os
 import re
 
@@ -9,12 +11,14 @@ try:
     from .html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
+    from .safe_write import ensure_folder, replacing
 except ImportError:
     import chess_diagrams
     import css_vars
     from html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from models import BookInfo
     from reproducible import FIXED_DATETIME, freeze_zip_timestamps
+    from safe_write import ensure_folder, replacing
 
 try:
     from ebooklib import epub
@@ -34,7 +38,7 @@ def content_identifier(title, css_text, blocks):
 
 
 def write_epub_file(epub_path, conversion_result, css_text=None, info=None, timestamp=True):
-    """Grava o EPUB do livro. Usada pelas interfaces Qt e Tk.
+    """Grava o EPUB do livro. Usada pela janela e pela linha de comando.
 
     Cada capitulo liga style/style.css por add_link: o ebooklib descarta o
     <head> que vem no conteudo, e sem o link o livro abria sem CSS (no estilo
@@ -74,12 +78,21 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
 
     book.toc = chapters
     title_page = _add_title_page(book, info, len(conversion_result.summaries))
-    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters
+    footer = [_add_page(book, "rodape", "Rodapé", f"<footer><p>{html.escape(info.footer)}</p></footer>")] if info.footer else []
+    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters + footer
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    epub.write_epub(epub_path, book, {} if timestamp else {"mtime": FIXED_DATETIME})
-    if not timestamp:
-        freeze_zip_timestamps(epub_path)
+    # Sem raise_exceptions o ebooklib engole o erro de gravacao e o livro "sai" sem existir.
+    options = {"raise_exceptions": True, **({} if timestamp else {"mtime": FIXED_DATETIME})}
+    # Em memoria: no erro o ebooklib larga o zip aberto, e o Windows nao apaga arquivo aberto.
+    content = io.BytesIO()
+    epub.write_epub(content, book, options)
+    ensure_folder(epub_path)
+    with replacing(epub_path) as draft:
+        with open(draft, "wb") as file_obj:
+            file_obj.write(content.getvalue())
+        if not timestamp:
+            freeze_zip_timestamps(draft)
 
 
 def _set_book_metadata(book, info):
@@ -98,9 +111,9 @@ def _set_book_metadata(book, info):
 def _add_chapters(book, conversion_result):
     """Um capitulo por partida, com o titulo do sumario e o link para o CSS."""
     chapters = []
-    summaries = conversion_result.summaries
+    titles = conversion_result.block_titles
     for index, content in enumerate(conversion_result.blocks, 1):
-        chapter_title = summaries[index - 1].title if index - 1 < len(summaries) else f"Partida {index}"
+        chapter_title = titles[index - 1] if index - 1 < len(titles) else f"Partida {index}"
         chapter = epub.EpubHtml(title=chapter_title, file_name=f"p{index}.xhtml", lang=LANGUAGE)
         chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
         chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
@@ -132,9 +145,13 @@ def _add_accessibility_metadata(book):
 
 def _add_title_page(book, info, game_count):
     """Folha de rosto como primeira pagina de leitura (D5)."""
-    page = epub.EpubHtml(uid="folha-de-rosto", title="Folha de rosto", file_name="folha-de-rosto.xhtml",
-                         lang=LANGUAGE)
-    page.content = f"<html><head></head><body>{title_page_html(info, game_count)}</body></html>".encode("utf-8")
+    return _add_page(book, "folha-de-rosto", "Folha de rosto", title_page_html(info, game_count))
+
+
+def _add_page(book, uid, title, body):
+    """Pagina fora do sumario (folha de rosto, rodape), com o CSS do livro."""
+    page = epub.EpubHtml(uid=uid, title=title, file_name=f"{uid}.xhtml", lang=LANGUAGE)
+    page.content = f"<html><head></head><body>{body}</body></html>".encode("utf-8")
     page.add_link(href="style/style.css", rel="stylesheet", type="text/css")
     book.add_item(page)
     return page

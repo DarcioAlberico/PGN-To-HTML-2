@@ -10,6 +10,7 @@ try:
     from . import chess_diagrams, css_vars, figurines, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
+    from .safe_write import write_text
 except ImportError:
     import chess_diagrams
     import css_vars
@@ -17,6 +18,7 @@ except ImportError:
     import theme_presets
     from game_html import format_pgn_date
     from models import BookInfo
+    from safe_write import write_text
 
 
 STYLE_PRESETS = {
@@ -663,7 +665,6 @@ def title_page_html(info, game_count):
 
 def gerar_html_final(
     blocks,
-    css_externo=False,
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
     font_href=None,
     css_text=None,
@@ -680,14 +681,13 @@ def gerar_html_final(
         preset=css_preset,
     )
     css_text = finalize_css(css_text, diagram_style)
-    css_tag = '<link rel="stylesheet" href="style.css">' if css_externo else f"<style>{css_text}</style>"
     toc_html = build_toc_html(summaries)
     content = cover_html(info.cover) + title_page_html(info, len(summaries or [])) + toc_html + "<hr>".join(blocks)
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{_escape_html(info.title)}</title>{author}{css_tag}</head>'
+        f'<title>{_escape_html(info.title)}</title>{author}<style>{css_text}</style></head>'
         f'<body>{content}{_footer_html(info, timestamp)}</body></html>'
     )
 
@@ -701,7 +701,7 @@ COVER_CSS = (
 
 
 def cover_html(cover):
-    """Capa no inicio do livro, com o proprio CSS (vale com CSS embutido ou style.css)."""
+    """Capa no inicio do livro, com o proprio CSS."""
     if cover is None:
         return ""
     # Textos em contornos (cover_raster.outline_text): a fonte do titulo nao muda em outro computador.
@@ -736,29 +736,18 @@ def _footer_html(info, timestamp):
 
 
 def write_html_bundle(html_path, conversion_result, timestamp=True, info=None):
-    output_dir = os.path.dirname(html_path)
-    font_href = chess_diagrams.get_diagram_font_href(conversion_result.diagram_style)
-    chess_diagrams.copy_support_files(conversion_result.diagram_style, output_dir)
+    """HTML do livro com o CSS dentro, como na janela; ao lado, so Fonts/ e Diagrams/.
 
-    with open(html_path, "w", encoding="utf-8") as file_obj:
-        file_obj.write(
-            gerar_html_final(
-                conversion_result.blocks,
-                css_externo=True,
-                timestamp=timestamp,
-                info=info,
-                diagram_style=conversion_result.diagram_style,
-                font_href=font_href,
-                summaries=conversion_result.summaries,
-            )
-        )
-
-    with open(os.path.join(output_dir, "style.css"), "w", encoding="utf-8") as file_obj:
-        file_obj.write(
-            ensure_layout_css(
-                build_css(
-                    diagram_style=conversion_result.diagram_style,
-                    font_href=font_href,
-                )
-            )
-        )
+    Um style.css comum quebrava o livro anterior da mesma pasta e apagava o do usuario."""
+    chess_diagrams.copy_support_files(conversion_result.diagram_style, os.path.dirname(html_path))
+    write_text(
+        html_path,
+        gerar_html_final(
+            conversion_result.blocks,
+            timestamp=timestamp,
+            info=info,
+            diagram_style=conversion_result.diagram_style,
+            font_href=chess_diagrams.get_diagram_font_href(conversion_result.diagram_style),
+            summaries=conversion_result.summaries,
+        ),
+    )

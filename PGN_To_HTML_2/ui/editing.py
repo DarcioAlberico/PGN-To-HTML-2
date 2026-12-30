@@ -11,9 +11,13 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QInputDialog, QMessageBox,
 
 try:
     from .. import preview_html
+    from ..safe_write import write_text
+    from ..text_find import changed_span
     from ..ui_messages import error_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import preview_html
+    from safe_write import write_text
+    from text_find import changed_span
     from ui_messages import error_message
 from .widgets import APP_TITLE, _utf16_len
 from . import widgets
@@ -23,7 +27,7 @@ class EditingMixin:
     def build_selected_preset_css(self):
         return self.backend.load_css_preset(
             self.get_selected_css_preset(),
-            diagram_style=self.get_selected_diagram_style(),
+            diagram_style=self.get_effective_diagram_style(),  # o do livro aberto: o novo vale ao gerar
             dark_adapt=self.dark_adapt_checkbox.isChecked() if hasattr(self, "dark_adapt_checkbox") else False,
         )
 
@@ -130,7 +134,20 @@ class EditingMixin:
         box.exec()
         return box.clickedButton() is accept_button
 
+    def confirm_replace_pgn(self, title="Substituir o PGN editado?",
+                            text="Abrir outro arquivo descarta as edições do PGN atual.", accept="Abrir mesmo assim"):
+        """Antes de por outro PGN no editor (abrir, recentes, exemplo, soltar): True para seguir."""
+        if self._generating:
+            self.notice("O livro está sendo gerado. Espere terminar ou cancele com Esc.")
+            return False
+        return not self.pgn_edited() or self.ask(title, text, accept, "Manter o PGN")
+
     def confirm_close(self):
+        if self.worker.busy and not self.ask(
+            "Fechar e interromper a tarefa?", "Ainda há uma tarefa em andamento. Fechar agora a interrompe.",
+            "Interromper e fechar", "Cancelar",
+        ):
+            return False
         edits = self.unsaved_edits()
         if not edits:
             return True
@@ -185,11 +202,14 @@ class EditingMixin:
             self.pgn_highlighter.continue_progressive()
 
     def set_html_text(self, html_text):
-        css_text = self.extract_css_from_html(html_text)
-        if css_text:
-            self.set_css_text(css_text)
-
         formatted_html = self.format_html_for_editor(html_text)
+        css_text = self.extract_css_from_html(formatted_html)  # do texto do editor: as duas abas iguais
+        if css_text:
+            baseline = self._css_baseline if self.css_edited() else None
+            self.set_css_text(css_text)
+            if baseline is not None:  # o CSS do livro e o do usuario: continua editado
+                self._css_baseline = baseline
+
         self._set_highlighting(len(formatted_html or "") <= widgets.HIGHLIGHT_MAX_CHARS)
 
         self.suspend_html_modified = True
@@ -234,12 +254,36 @@ class EditingMixin:
     def on_html_modified(self):
         if self.suspend_html_modified:
             return
+        self._adopt_css_from_html()
         self.html_viewer_dirty = True
         self.update_viewer_pending_status()
         self.schedule_html_viewer_update()
 
+    def _adopt_css_from_html(self):
+        """O <style> editado na aba HTML vai para a aba CSS: e o CSS dela que se exporta."""
+        if self.css_apply_timer.isActive():  # a aba CSS acabou de mudar e ainda vai para o HTML
+            return
+        css_text = self.extract_css_from_html(self._html_until_style_end())
+        if css_text and css_text != self.txt_css.toPlainText().strip():
+            self.suspend_css_modified = True
+            try:
+                self.txt_css.setPlainText(css_text)
+            finally:
+                self.suspend_css_modified = False
+
+    def _html_until_style_end(self):
+        """So o comeco do HTML: copiar um livro grande inteiro a cada tecla pesava na digitacao."""
+        lines, block = [], self.txt_html.document().begin()
+        while block.isValid():
+            lines.append(block.text())
+            if "</style" in lines[-1].lower():
+                break
+            block = block.next()
+        return "\n".join(lines).replace("\xa0", " ")  # como toPlainText, que a aba CSS usa
+
     def on_html_editor_clicked(self):
         self.txt_html.setExtraSelections([])
+        self.pending_scroll_anchor = None
         self.pending_scroll_line = self.get_current_html_line_number()
         self.html_viewer_dirty = True
         if self.is_viewer_tab_active():
@@ -253,59 +297,38 @@ class EditingMixin:
         self.css_apply_timer.start(300)
 
     def apply_css_changes(self):
+        """Poe o CSS do editor no HTML: troca so o bloco <style> (1.6) ou, sem ele, o acrescenta."""
         html_text = self.txt_html.toPlainText()
         if not html_text.strip():
             return
-        if self._replace_style_block(html_text):
-            self.html_viewer_dirty = True
-            self.update_viewer_pending_status()
-            self.schedule_html_viewer_update(400)
-            return
+        match = re.search(r"<style\b[^>]*>.*?</style>", html_text, re.IGNORECASE | re.DOTALL)
+        if match:
+            self.rewrite_html(f"<style>{self.get_current_css_text()}</style>", match.start(), match.end())
+        else:
+            self.rewrite_html(self.format_html_for_editor(
+                self.merge_css_into_html(html_text, self.get_current_css_text())))
 
-        merged_html = self.format_html_for_editor(
-            self.merge_css_into_html(html_text, self.get_current_css_text())
-        )
-        if merged_html != html_text:
-            cursor_pos = self.txt_html.textCursor().position()
-            vscroll = self.txt_html.verticalScrollBar().value()
-            hscroll = self.txt_html.horizontalScrollBar().value()
-
+    def rewrite_html(self, new_text, start=0, end=None):
+        """O programa troca um trecho do HTML do usuario (tudo, sem `end`): o desfazer, a marca de
+        edicao, o cursor e a rolagem ficam."""
+        html_text = self.txt_html.toPlainText()
+        end = len(html_text) if end is None else end
+        if html_text[start:end] != new_text:
+            start, end, new_text = changed_span(html_text, start, end, new_text)
+            document = self.txt_html.document()
+            was_modified = document.isModified()
+            cursor = QTextCursor(document)
+            cursor.setPosition(_utf16_len(html_text[:start]))
+            cursor.setPosition(_utf16_len(html_text[:end]), QTextCursor.MoveMode.KeepAnchor)
             self.suspend_html_modified = True
             try:
-                self.txt_html.setPlainText(merged_html)
+                cursor.insertText(new_text)
             finally:
                 self.suspend_html_modified = False
-
-            cursor = self.txt_html.textCursor()
-            cursor.setPosition(min(cursor_pos, len(merged_html)))
-            self.txt_html.setTextCursor(cursor)
-            self.txt_html.verticalScrollBar().setValue(vscroll)
-            self.txt_html.horizontalScrollBar().setValue(hscroll)
-
+            document.setModified(was_modified)
         self.html_viewer_dirty = True
         self.update_viewer_pending_status()
         self.schedule_html_viewer_update(400)
-
-    def _replace_style_block(self, html_text):
-        """Troca so o bloco <style> do editor (1.6): o desfazer e a marca de edicao ficam."""
-        match = re.search(r"<style\b[^>]*>.*?</style>", html_text, re.IGNORECASE | re.DOTALL)
-        if not match:
-            return False
-        block = f"<style>{self.get_current_css_text()}</style>"
-        if match.group(0) == block:
-            return True
-        document = self.txt_html.document()
-        was_modified = document.isModified()
-        cursor = QTextCursor(document)
-        cursor.setPosition(_utf16_len(html_text[:match.start()]))
-        cursor.setPosition(_utf16_len(html_text[:match.end()]), QTextCursor.MoveMode.KeepAnchor)
-        self.suspend_html_modified = True
-        try:
-            cursor.insertText(block)
-        finally:
-            self.suspend_html_modified = False
-        document.setModified(was_modified)
-        return True
 
     def load_css_file(self):
         arq, _ = QFileDialog.getOpenFileName(
@@ -316,17 +339,30 @@ class EditingMixin:
         )
         if not arq:
             return
+        if self.css_edited() and not self.ask(
+            "Substituir o CSS editado?", "Abrir outro CSS descarta o CSS editado à mão.",
+            "Abrir mesmo assim", "Manter meu CSS",
+        ):
+            return
         self.remember_file_dir(arq)
         try:
-            with open(arq, "r", encoding="utf-8", errors="ignore") as file_obj:
-                css_text = file_obj.read()
-            self.set_css_text(css_text)
+            self.set_css_text(self._read_css(arq))
             self._css_baseline = self.build_selected_preset_css()  # CSS de fora conta como editado
             self.update_title()
             self.apply_css_changes()
             self.status_lbl.setText(f"CSS carregado: {os.path.basename(arq)}")
         except Exception as exc:
             self.show_error(error_message("open_css", os.path.basename(arq), exc))
+
+    @staticmethod
+    def _read_css(path):
+        """CSS em UTF-8 ou, se nao for, em Windows-1252 (programas antigos)."""
+        with open(path, "rb") as file_obj:
+            data = file_obj.read()
+        try:
+            return data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return data.decode("cp1252", errors="replace")
 
     def save_css_file(self):
         css_text = self.get_current_css_text()
@@ -343,8 +379,9 @@ class EditingMixin:
             return
         self.remember_file_dir(arq)
         try:
-            with open(arq, "w", encoding="utf-8") as file_obj:
-                file_obj.write(css_text)
+            write_text(arq, css_text)
+            self._css_exported = self.txt_css.toPlainText()
+            self.update_title()
             self.status_lbl.setText(f"CSS salvo: {os.path.basename(arq)}")
         except Exception as exc:
             self.show_error(error_message("save_css", os.path.basename(arq), exc))

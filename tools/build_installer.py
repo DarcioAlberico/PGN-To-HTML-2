@@ -41,7 +41,10 @@ def find_iscc(environ=os.environ, exists=os.path.isfile):
     raise FileNotFoundError("Inno Setup 6 nao encontrado: instale-o (jrsoftware.org) ou defina INNO_SETUP.")
 
 
-def project_version(pyproject=os.path.join(REPO, "pyproject.toml")):
+PYPROJECT = os.path.join(REPO, "pyproject.toml")
+
+
+def project_version(pyproject=PYPROJECT):
     import tomllib
 
     with open(pyproject, "rb") as source:
@@ -80,7 +83,7 @@ def main(argv=None):
     options = parser.parse_args(argv)
     try:
         print(build(skip_exe=options.skip_exe, iscc=options.iscc))
-    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+    except (FileNotFoundError, RuntimeError, subprocess.CalledProcessError) as exc:  # RuntimeError: AppInUseError
         print(f"erro: {exc}", file=sys.stderr)
         return 1
     return 0

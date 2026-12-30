@@ -15,6 +15,7 @@ try:
     from ..game_html import INLINE_COMMENT_MAX
     from ..html_export import replace_cover_html
     from ..models import BookInfo
+    from ..safe_write import write_text
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import book_suggest
     import cover
@@ -26,6 +27,7 @@ except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     from game_html import INLINE_COMMENT_MAX
     from html_export import replace_cover_html
     from models import BookInfo
+    from safe_write import write_text
 from .widgets import DEFAULT_BOOK_TITLE
 
 
@@ -200,7 +202,8 @@ class SettingsMixin:
         self.save_user_settings()
         html_text = self.txt_html.toPlainText() if hasattr(self, "txt_html") else ""
         if html_text.strip():
-            self.set_html_text(replace_cover_html(self.get_current_html_text(), self.current_book_cover()))
+            self.rewrite_html(self.format_html_for_editor(
+                replace_cover_html(self.get_current_html_text(), self.current_book_cover())))
         self.status_lbl.setText("Capa atualizada." if settings else "Livro sem capa.")
 
     def get_book_info(self, with_cover=True):
@@ -221,7 +224,7 @@ class SettingsMixin:
                 return data if isinstance(data, dict) else {}
             except FileNotFoundError:
                 continue
-            except (OSError, json.JSONDecodeError):
+            except (OSError, ValueError, RecursionError):  # ilegivel (ValueError: JSON ou codificacao)
                 return {}
         return {}
 
@@ -327,8 +330,7 @@ class SettingsMixin:
         data = settings_schema.dump(self.settings_data())
         try:
             ensure_settings_dir(self.settings_path)
-            with open(self.settings_path, "w", encoding="utf-8") as file_obj:
-                json.dump(data, file_obj, indent=2)
+            write_text(self.settings_path, json.dumps(data, indent=2))
         except OSError:
             pass
 

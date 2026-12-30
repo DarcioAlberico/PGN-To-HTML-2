@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass, replace
 
 try:
+    from . import plain_text
     from .cover import (
         HEIGHT,
         WIDTH,
@@ -30,6 +31,7 @@ try:
         wrap_measured,
     )
 except ImportError:
+    import plain_text
     from cover import (
         HEIGHT,
         WIDTH,
@@ -248,14 +250,15 @@ def _spine_text(c, x0, spine, height, title, author):
     size = min(spine * 0.5, 64.0)
     title_measure = text_measure(c.title_family, c.t.title_weight, c.t.italic, c.t.width_factor)
     author_measure = text_measure(c.t.body_family, "600", False, 0.52)
-    author_size = size * 0.8
-    author_width = author_measure(author, author_size)
     gap = 10 * UNITS_PER_MM
+    # O autor encolhe (ou perde o fim) antes de tomar os 40% que o titulo tem garantidos.
+    author_size, lines = fit_text(author, length * 0.6 - gap, size * 0.8, 0.52, 1, min_size=size * 0.48,
+                                  measure=author_measure)
+    author = lines[0] if lines else ""
+    author_width = author_measure(author, author_size)
     room = max(length - author_width - gap, length * 0.4)
     title_size, lines = fit_text(title, room, size, c.t.width_factor, 1, min_size=size * 0.6, measure=title_measure)
-    line = lines[0] if lines else title
-    while line and title_measure(line, title_size) > room:
-        line = line[:-2].rstrip() + "…"
+    line = lines[0] if lines else ""
     color = c.p.on_accent
     center = x0 + spine / 2
     parts = [f'<g transform="translate({center:.1f},0) rotate(90)">']
@@ -301,7 +304,7 @@ def _draw_back(back, settings, face_w, face_h, unit):
         _code, code_w, code_h = barcode_markup(isbn13, 0, 0, back.t.body_family)  # so o tamanho
     bottom_band = max(code_h, 60.0)
     text_bottom = face_h - margin - bottom_band - 60
-    paragraphs = [" ".join(block.split()) for block in re.split(r"\n\s*\n|\n", settings.back_text or "")
+    paragraphs = [" ".join(block.split()) for block in re.split(r"\n\s*\n|\n", plain_text.clean(settings.back_text))
                   if block.strip()]
     overflow = False
     if paragraphs:

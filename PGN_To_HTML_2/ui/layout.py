@@ -176,7 +176,7 @@ class LayoutMixin:
         for number, path in enumerate(self.recent_files, start=1):
             action = self.recent_menu.addAction(f"&{number} {os.path.basename(path)}")
             action.setToolTip(path)
-            action.triggered.connect(lambda _checked=False, p=path: self.open_pgn_path(p))
+            action.triggered.connect(lambda _checked=False, p=path: self.open_recent(p))
 
     def _build_toolbar(self):
         toolbar = QToolBar("Ações", self.window)

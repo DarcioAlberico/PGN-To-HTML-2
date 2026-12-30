@@ -50,8 +50,9 @@ class NavegacaoTests(unittest.TestCase):
         self.assertEqual(tf.next_index(self.MATCHES, 21), 0)  # volta ao comeco
 
     def test_anterior(self):
-        self.assertEqual(tf.next_index(self.MATCHES, 12, backward=True), 0)
-        self.assertEqual(tf.next_index(self.MATCHES, 22, backward=True), 1)
+        self.assertEqual(tf.next_index(self.MATCHES, 10, backward=True), 0)
+        self.assertEqual(tf.next_index(self.MATCHES, 20, backward=True), 1)
+        self.assertEqual(tf.next_index(self.MATCHES, 12, backward=True), 1)  # cursor no fim de um achado
         self.assertEqual(tf.next_index(self.MATCHES, 0, backward=True), 2)  # volta ao fim
 
     def test_sem_achados(self):

@@ -6,6 +6,7 @@ import threading
 import unittest
 import zipfile
 
+from pypdf import PdfWriter
 import chess
 import chess.engine
 
@@ -19,6 +20,12 @@ import app_settings
 import chess_diagrams
 from conftest import SCRATCH_DIR
 from figurines import strip_figurine_tags
+
+
+def write_blank_pdf(path):
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    writer.write(path)
 
 
 class ConversionTests(unittest.TestCase):
@@ -97,7 +104,7 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(any("illegal san" in issue.message.lower() for issue in issues))
 
     def test_validate_pgn_reports_missing_headers_and_empty_game(self):
-        pgn = """[White "?"]
+        pgn = """[White "Ana"]
 [Result "*"]
 
 *
@@ -506,7 +513,8 @@ class ConversionTests(unittest.TestCase):
             app.write_html_bundle(html_path, result)
 
             self.assertTrue(os.path.exists(html_path))
-            self.assertTrue(os.path.exists(os.path.join(temp_dir, "style.css")))
+            with open(html_path, encoding="utf-8") as file_obj:
+                self.assertIn("<style>", file_obj.read())
 
     def test_html_bundle_includes_toc_and_game_anchors(self):
         pgn = """[Event "Book"]
@@ -635,8 +643,7 @@ class ConversionTests(unittest.TestCase):
             self.assertFalse(result.diagram_assets)
             self.assertTrue(os.path.exists(os.path.join(temp_dir, "Fonts", "ChessCuernavaca.ttf")))
 
-            css_path = os.path.join(temp_dir, "style.css")
-            with open(css_path, "r", encoding="utf-8") as file_obj:
+            with open(html_path, "r", encoding="utf-8") as file_obj:
                 css_text = file_obj.read()
             self.assertIn("@font-face", css_text)
             self.assertIn("ChessCuernavaca.ttf", css_text)
@@ -727,8 +734,7 @@ class ConversionTests(unittest.TestCase):
                         os.path.basename(result.diagram_assets[0].svg_path),
                     )
                 )
-                with open(target_pdf_path, "wb") as file_obj:
-                    file_obj.write(b"%PDF-1.4\n%test\n")
+                write_blank_pdf(target_pdf_path)
 
             app.write_pdf_file(pdf_path, result, renderer=fake_renderer)
 
@@ -745,8 +751,7 @@ class ConversionTests(unittest.TestCase):
 
             def fake_renderer(html_path, target_pdf_path):
                 copied["files"] = sorted(os.listdir(os.path.join(os.path.dirname(html_path), "Diagrams")))
-                with open(target_pdf_path, "wb") as file_obj:
-                    file_obj.write(b"%PDF-1.4\n")
+                write_blank_pdf(target_pdf_path)
 
             app.write_pdf_file(os.path.join(temp_dir, "book.pdf"), result, renderer=fake_renderer)
 

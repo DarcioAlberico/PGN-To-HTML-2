@@ -13,7 +13,6 @@ import chess
 import chess.engine
 
 import PGN_para_Livro_PERFEITO8 as app
-import converter
 from conftest import SCRATCH_DIR
 
 TWO_GAMES = '[Event "A"]\n\n1. e4 e5 *\n\n[Event "B"]\n\n1. d4 d5 *'
@@ -57,29 +56,13 @@ class CompatibilityFallbackTests(unittest.TestCase):
         self.assertIn("lances ilegais ou não padrão", result.blocks[0])
         self.assertEqual(result.warnings, [])
 
-    def test_compatibility_block_keeps_comments_variations_and_diagram(self):
-        pgn = (
-            '[Event "C"]\n[SetUp "1"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n'
-            "1. Kd2 {centralizar} (1. Kf2 Kf4) 1... Kd4 *"
-        )
+    def test_compatibility_block_keeps_the_original_text_and_the_contents_entry(self):
+        pgn = '[Event "C"]\n[White "Ana"]\n\n1. Kd2 {centralizar <b>} (1. Kf2 Kf4) 1... Kd4 *'
         with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
-            block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
-        self.assertIn('<span class="cmt">centralizar</span>', block)
-        self.assertIn('<p class="variant">(1. Kf2 Kf4)</p>', block)
-        self.assertIn("<img", block)
-
-    def test_compatibility_block_without_setup_has_no_diagram(self):
-        pgn = '[Event "C"]\n[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n\n1. Kd2 *'
-        with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")):
-            block = app.convert_pgn(pgn, output_dir=SCRATCH_DIR).blocks[0]
-        self.assertNotIn("<img", block)
-
-    def test_failure_of_the_fallback_names_the_game(self):
-        with mock.patch.object(app.GameRenderer, "render", side_effect=RuntimeError("quebrou")), \
-             mock.patch.object(converter, "fallback_parse_game", side_effect=OSError("disco")):
-            with self.assertRaises(RuntimeError) as raised:
-                app.convert_pgn(TWO_GAMES, output_dir=SCRATCH_DIR)
-        self.assertIn("Falha ao processar a partida 1", str(raised.exception))
+            result = app.convert_pgn('[FEN "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"]\n' + pgn, output_dir=SCRATCH_DIR)
+        self.assertIn("1. Kd2 {centralizar &lt;b&gt;} (1. Kf2 Kf4) 1... Kd4 *", result.blocks[0])
+        self.assertEqual([summary.title for summary in result.summaries], ["Ana"])
+        self.assertIn('id="game-1"', result.blocks[0])
 
 
 if __name__ == "__main__":

@@ -85,12 +85,10 @@ class BackgroundWorker:
     def _run(self, job_id, fn):
         self.cancel_event.clear()
         try:
-            result = fn(lambda text: self._events.put(("status", job_id, text)), self.cancel_event)
+            event = ("done", job_id, fn(lambda text: self._events.put(("status", job_id, text)), self.cancel_event))
         except Exception as exc:  # a falha vira evento; a thread continua viva
-            self._events.put(("error", job_id, str(exc) or exc.__class__.__name__))
-        else:
-            self._events.put(("done", job_id, result))
-        finally:
-            with self._lock:
-                self._pending -= 1
-            self._jobs.task_done()
+            event = ("error", job_id, str(exc) or exc.__class__.__name__)
+        with self._lock:
+            self._pending -= 1
+        self._events.put(event)  # depois de baixar a conta: quem le o fim ja encontra o worker livre
+        self._jobs.task_done()

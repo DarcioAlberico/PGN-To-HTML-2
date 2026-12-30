@@ -159,7 +159,7 @@ Também dá para inserir um diagrama à mão no HTML já gerado: ponha o cursor 
 12. Nf6+ {[%exercise "Brancas jogam e ganham"]}
 ```
 
-O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
+O exercício usa a posição depois do lance comentado; o lance seguinte da linha principal vira a solução. No comentário antes do primeiro lance, `#diagram` e `#exercise` valem para a posição inicial. Dentro de variante eles não são desenhados, e o programa avisa. Modos (`--exercise-mode` ou o seletor `Exercícios` da janela): `book` (livro completo), `exercises` (só os exercícios) e `both` (livro seguido dos exercícios). Na impressão, cada exercício fica inteiro na mesma página.
 
 ## Capa
 

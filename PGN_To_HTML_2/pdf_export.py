@@ -9,10 +9,14 @@ from pathlib import Path
 try:
     from . import chess_diagrams, qt_pdf
     from .html_export import gerar_html_final
+    from .models import BookInfo
+    from .safe_write import ensure_folder, write_bytes
 except ImportError:
     import chess_diagrams
     import qt_pdf
     from html_export import gerar_html_final
+    from models import BookInfo
+    from safe_write import ensure_folder, write_bytes
 
 
 def _copy_pdf_support_files(conversion_result, output_dir):
@@ -81,42 +85,39 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
     if not conversion_result.blocks:
         raise RuntimeError("Não há conteúdo convertido para exportar em PDF.")
 
-    output_dir = os.path.dirname(pdf_path)
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-
     # A capa ocupa a folha A4 inteira. O Qt WebEngine ignora @page (margem
     # zero so na primeira pagina nao funciona): o livro sai do Chromium sem a
     # capa, com as margens de sempre, e a pagina A4 da capa entra na frente.
-    cover = getattr(info, "cover", None)
-    full_page_cover = cover is not None and bool(cover.pdf)
-    html_info = replace(info, cover=None) if full_page_cover else info
+    info = info or BookInfo()
+    cover_pdf = info.cover.pdf if info.cover is not None else b""
+    html_info = replace(info, cover=None) if cover_pdf else info
 
     with tempfile.TemporaryDirectory(prefix="pgn_pdf_") as temp_dir:
         html_path = os.path.join(temp_dir, "book.html")
+        printed = os.path.join(temp_dir, "book.pdf")
         _write_pdf_html_bundle(html_path, conversion_result, css_text=css_text, info=html_info, timestamp=timestamp)
 
         pdf_renderer = renderer or default_pdf_renderer()
         if pdf_renderer is qt_pdf.render_pdf_with_qt:  # so ele sabe cancelar no meio (3.7)
-            pdf_renderer(html_path, pdf_path, cancel_event=cancel_event)
+            pdf_renderer(html_path, printed, cancel_event=cancel_event)
         else:
-            pdf_renderer(html_path, pdf_path)
-
-    if not os.path.exists(pdf_path):
-        raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
-
-    if full_page_cover:
-        prepend_cover_page(pdf_path, cover.pdf, info)
+            pdf_renderer(html_path, printed)
+        if not os.path.exists(printed):
+            raise RuntimeError("A exportação PDF terminou sem criar o arquivo de saída.")
+        ensure_folder(pdf_path)
+        write_bytes(pdf_path, finished_pdf(printed, cover_pdf, info))
     return pdf_path
 
 
-def prepend_cover_page(pdf_path, cover_pdf, info):
-    """Poe a pagina da capa antes do livro, mantendo links internos e metadados."""
+def finished_pdf(printed_path, cover_pdf, info):
+    """Bytes do livro impresso com a pagina da capa (se houver) na frente, titulo e autor nos
+    metadados; os links internos ficam."""
     from pypdf import PdfReader, PdfWriter
 
-    book = PdfReader(pdf_path)
+    book = PdfReader(printed_path)
     writer = PdfWriter()
-    writer.append(PdfReader(io.BytesIO(cover_pdf)))
+    if cover_pdf:
+        writer.append(PdfReader(io.BytesIO(cover_pdf)))
     writer.append(book)
     metadata = {key: value for key, value in (book.metadata or {}).items() if isinstance(value, str)}
     metadata["/Title"] = info.title
@@ -125,5 +126,4 @@ def prepend_cover_page(pdf_path, cover_pdf, info):
     writer.add_metadata(metadata)
     buffer = io.BytesIO()
     writer.write(buffer)
-    with open(pdf_path, "wb") as file_obj:
-        file_obj.write(buffer.getvalue())
+    return buffer.getvalue()
