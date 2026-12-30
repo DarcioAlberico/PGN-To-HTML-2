@@ -72,6 +72,8 @@ class JanelaTests(unittest.TestCase):
         import conftest
 
         cls.app = conftest.shared_window()
+        # O titulo que outro teste deixou na janela e texto do usuario, nao da interface.
+        cls.app.book_title_edit.setText(pgn_qt_window.DEFAULT_BOOK_TITLE)
         sys.path.insert(0, os.path.join(REPO, "tools"))
         import ui_texts
 

@@ -7,13 +7,14 @@ import os
 import re
 
 try:
-    from . import book_index, chess_diagrams, css_vars
+    from . import book_index, chapters, chess_diagrams, css_vars
     from .html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
     from .models import BookInfo
     from .reproducible import FIXED_DATETIME, freeze_zip_timestamps
     from .safe_write import ensure_folder, replacing
 except ImportError:
     import book_index
+    import chapters
     import chess_diagrams
     import css_vars
     from html_export import build_css, finalize_css, strip_dark_adapt, title_page_html
@@ -63,6 +64,8 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     index_pages = _index_pages(conversion_result, info)
     if index_pages:
         final_css += "\n" + book_index.INDEX_CSS
+    if any(map(chapters.is_chapter, conversion_result.blocks)):
+        final_css += "\n" + chapters.CHAPTER_CSS
     book = epub.EpubBook()
     book.set_identifier(content_identifier(
         info.title, final_css, conversion_result.blocks + [body for _index, body in index_pages]))
@@ -78,14 +81,14 @@ def write_epub_file(epub_path, conversion_result, css_text=None, info=None, time
     )
     _add_epub_font_items(book, diagram_style)
 
-    chapters = _add_chapters(book, conversion_result)
+    pages = _add_chapters(book, conversion_result)
     _add_epub_diagram_items(book, conversion_result.diagram_assets)
 
     index_items = [_add_page(book, index.id, index.title, body) for index, body in index_pages]
-    book.toc = chapters + index_items
+    book.toc = _nested_toc(pages, conversion_result.blocks) + index_items
     title_page = _add_title_page(book, info, len(conversion_result.summaries))
     footer = [_add_page(book, "rodape", "Rodapé", f"<footer><p>{html.escape(info.footer)}</p></footer>")] if info.footer else []
-    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + chapters + index_items + footer
+    book.spine = (["cover"] if has_cover else []) + [title_page, "nav"] + pages + index_items + footer
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     # Sem raise_exceptions o ebooklib engole o erro de gravacao e o livro "sai" sem existir.
@@ -126,8 +129,8 @@ def _set_book_metadata(book, info):
 
 
 def _add_chapters(book, conversion_result):
-    """Um capitulo por partida, com o titulo do sumario e o link para o CSS."""
-    chapters = []
+    """Um arquivo por partida (ou capitulo), com o titulo do sumario e o link para o CSS."""
+    pages = []
     titles = conversion_result.block_titles
     for index, content in enumerate(conversion_result.blocks, 1):
         chapter_title = titles[index - 1] if index - 1 < len(titles) else f"Partida {index}"
@@ -135,8 +138,20 @@ def _add_chapters(book, conversion_result):
         chapter.content = f"<html><head></head><body>{content}</body></html>".encode("utf-8")
         chapter.add_link(href="style/style.css", rel="stylesheet", type="text/css")
         book.add_item(chapter)
-        chapters.append(chapter)
-    return chapters
+        pages.append(chapter)
+    return pages
+
+
+def _nested_toc(pages, blocks):
+    """As partidas dentro do capitulo delas. Capitulo sem partida entra sozinho: lista vazia e EPUB invalido."""
+    groups = [(None, [])]
+    for page, block in zip(pages, blocks, strict=True):
+        if chapters.is_chapter(block):
+            groups.append((page, []))
+        else:
+            groups[-1][1].append(page)
+    nested = groups[0][1]
+    return nested + [(chapter, inside) if inside else chapter for chapter, inside in groups[1:]]
 
 
 LANGUAGE = "pt-BR"

@@ -7,13 +7,14 @@ from dataclasses import replace
 from pathlib import Path
 
 try:
-    from . import book_index, chess_diagrams, qt_pdf
+    from . import book_index, chapters, chess_diagrams, qt_pdf
     from . import page_size as page_sizes
     from .html_export import build_css, gerar_html_final
     from .models import BookInfo
     from .safe_write import ensure_folder, write_bytes
 except ImportError:
     import book_index
+    import chapters
     import chess_diagrams
     import page_size as page_sizes
     import qt_pdf
@@ -127,7 +128,8 @@ def write_pdf_file(pdf_path, conversion_result, css_text=None, renderer=None, in
             if all(summary.anchor in pages for summary in conversion_result.summaries):
                 print_book(pages)
         ensure_folder(pdf_path)
-        write_bytes(pdf_path, finished_pdf(printed, cover_pdf, info, page_labels=bool(indexes)))
+        write_bytes(pdf_path, finished_pdf(printed, cover_pdf, info, page_labels=bool(indexes),
+                                           outline=book_outline(conversion_result, indexes)))
     return pdf_path
 
 
@@ -153,7 +155,33 @@ def anchor_pages(printed_path):
         return {name.lstrip("/"): pages[target.page.idnum] for name, target in reader.named_destinations.items()}
 
 
-def finished_pdf(printed_path, cover_pdf, info, page_labels=False):
+def book_outline(conversion_result, indexes=()):
+    """Marcadores do PDF: [(titulo, ancora, [(titulo, ancora)])] dos capitulos, das partidas e dos indices."""
+    outline = []
+    for part in chapters.parts(conversion_result.blocks, conversion_result.summaries):
+        games = [(summary.title, summary.anchor, []) for summary in part.games if summary.anchor]
+        outline += [(part.title, part.anchor, games)] if part.anchor else games
+    return outline + [(index.title, index.id, []) for index in indexes]
+
+
+def _add_outline(writer, book, outline, first_page):
+    """O leitor de PDF mostra o sumario ao lado; cada marcador abre no ponto da pagina em que o titulo esta."""
+    from pypdf.generic import Fit
+
+    numbers = {page.indirect_reference.idnum: number for number, page in enumerate(book.pages, first_page)}
+    places = {name.lstrip("/"): target for name, target in book.named_destinations.items()}
+
+    def add(items, parent=None):
+        for title, anchor, children in items:
+            place = places.get(anchor)
+            node = parent if place is None else writer.add_outline_item(
+                title, numbers[place.page.idnum], parent, fit=Fit.xyz(top=place.top), is_open=False)
+            add(children, node)
+
+    add(outline)
+
+
+def finished_pdf(printed_path, cover_pdf, info, page_labels=False, outline=()):
     """Bytes do livro impresso com a pagina da capa (se houver) na frente, titulo e autor nos
     metadados; os links internos ficam. page_labels: o leitor de PDF numera as paginas como o
     livro impresso, sem contar a capa."""
@@ -166,7 +194,9 @@ def finished_pdf(printed_path, cover_pdf, info, page_labels=False):
         if info.page_size != page_sizes.A4:  # a capa vem em A4, quase na mesma proporcao
             for page in writer.pages:
                 page.scale_to(float(book.pages[0].mediabox.width), float(book.pages[0].mediabox.height))
+    first_page = len(writer.pages)
     writer.append(book)
+    _add_outline(writer, book, outline, first_page)
     if page_labels and cover_pdf:
         writer.set_page_label(0, 0, prefix="Capa")
         writer.set_page_label(1, len(writer.pages) - 1, style="/D")

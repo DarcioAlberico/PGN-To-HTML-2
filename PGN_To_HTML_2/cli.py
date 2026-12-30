@@ -221,6 +221,8 @@ def _inspect(args):
     lines += [f"{game['number']}\t{game['white'] or '?'} – {game['black'] or '?'}\t{game['event']}\t{game['date']}\t"
               f"{game['eco']}\t{game['result']}" for game in report["games"]]
     lines.append(f"{report['total_games']} partida(s), {report['total_issues']} problema(s)")
+    if report["suggested_chapters_by"]:
+        lines.append(f"Há entradas só de texto no PGN: --chapters-by {report['suggested_chapters_by']} faz delas capítulos.")
     return _finish(args, report, lines)
 
 

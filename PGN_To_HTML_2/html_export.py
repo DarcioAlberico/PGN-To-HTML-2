@@ -7,12 +7,13 @@ from datetime import datetime
 from functools import lru_cache
 
 try:
-    from . import book_index, chess_diagrams, css_vars, exercise_solutions, figurines, page_size, theme_presets
+    from . import book_index, chapters, chess_diagrams, css_vars, exercise_solutions, figurines, page_size, theme_presets
     from .game_html import format_pgn_date
     from .models import BookInfo
     from .safe_write import write_text
 except ImportError:
     import book_index
+    import chapters
     import chess_diagrams
     import css_vars
     import exercise_solutions
@@ -642,25 +643,41 @@ def toc_meta_parts(summary):
     ]
 
 
-def build_toc_html(summaries, indexes=(), solutions=False):
+def _toc_item(summary, position):
+    """O numero e o da partida, como no titulo dela e nos indices; <ol> conta sozinho enquanto coincide."""
+    title = _escape_html(summary.title)
+    anchor = _escape_html(summary.anchor)
+    meta_parts = toc_meta_parts(summary)
+    meta_html = (
+        f' <span class="toc-meta">{" • ".join(_escape_html(part) for part in meta_parts)}</span>'
+        if meta_parts
+        else ""
+    )
+    value = "" if summary.index == position else f' value="{summary.index}"'
+    return f'<li{value}><a href="#{anchor}">{title}</a>{meta_html}</li>'
+
+
+def _toc_items(parts):
+    """Partidas do sumario; as de um capitulo ficam dentro dele, e a numeracao segue pelo livro inteiro."""
+    items, count = [], 0
+    for part in parts:
+        # Cada <ol> recomeca do 1: dentro de um capitulo, a posicao conta a partir dele.
+        games = [_toc_item(summary, position) for position, summary in enumerate(part.games, 1 if part.anchor else count + 1)]
+        if part.anchor:
+            inner = "<ol>" + "\n".join(games) + "</ol>" if games else ""
+            games = [f'<li class="toc-chapter"><a href="#{part.anchor}">{_escape_html(part.title)}</a>{inner}</li>']
+        items += games
+        count += len(part.games)
+    return "\n".join(items)
+
+
+def build_toc_html(summaries, indexes=(), solutions=False, blocks=()):
     summaries = [summary for summary in (summaries or []) if getattr(summary, "anchor", "")]
     if not summaries:
         return ""
 
-    items = []
-    for summary in summaries:
-        title = _escape_html(summary.title)
-        anchor = _escape_html(summary.anchor)
-        meta_parts = toc_meta_parts(summary)
-        meta_html = (
-            f' <span class="toc-meta">{" • ".join(_escape_html(part) for part in meta_parts)}</span>'
-            if meta_parts
-            else ""
-        )
-        items.append(f'<li><a href="#{anchor}">{title}</a>{meta_html}</li>')
-
     return ('<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Sumário</h2><ol>'
-            + "\n".join(items) + f"</ol>{book_index.toc_links_html(indexes)}{_SOLUTIONS_LINK if solutions else ''}</nav>")
+            + _toc_items(chapters.parts(blocks, summaries)) + f"</ol>{book_index.toc_links_html(indexes)}{_SOLUTIONS_LINK if solutions else ''}</nav>")
 
 
 def game_count_text(count):
@@ -726,8 +743,8 @@ def gerar_html_final(
     indexes = book_index.build_indexes(info.index, summaries)
     blocks, solutions = exercise_solutions.number_solutions(blocks)
     content = (cover_html(info.cover) + title_page_html(info, len(summaries or []))
-               + build_toc_html(summaries, indexes, bool(solutions))
-               + "<hr>".join(blocks) + book_index.indexes_html(indexes, page_numbers, solutions))
+               + build_toc_html(summaries, indexes, bool(solutions), blocks)
+               + chapters.style_html(blocks) + chapters.join_blocks(blocks) + book_index.indexes_html(indexes, page_numbers, solutions))
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
         f'<!DOCTYPE html><html lang="pt-BR"{_running_title_attribute(css_text, info.title)}>'
