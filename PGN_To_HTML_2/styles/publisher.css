@@ -29,6 +29,7 @@
     --book-column-gap: 8mm;
     --book-print-size: 10.5pt;
     --book-diagram-size: 300px;
+    --book-running-title: ""; /* o titulo do livro vem na tag <html> (html_export.py) */
 }
 
 .headers {
@@ -60,6 +61,11 @@ p.mainline {
 
 p.comment {
     text-indent: 1em;
+}
+
+/* Resultado (1-0) na margem esquerda, como nos livros; o alinhamento a direita vem no HTML. */
+p.mainline[style*="text-align:right"] {
+    text-align: left !important;
 }
 
 /* Comentario no meio dos lances e nas variantes: letra normal; so os lances da partida em negrito. */
@@ -123,4 +129,20 @@ hr {
     .toc {
         break-after: page;
     }
+}
+
+/* Cabecalho e numero de pagina: cada modelo poe os seus; a folha de rosto fica sem nenhum. */
+@page {
+    font-family: var(--book-font-body);
+    font-size: 10pt;
+    color: #111111;
+}
+
+@page :first {
+    @top-left { content: none; border: 0; }
+    @top-center { content: none; }
+    @top-right { content: none; }
+    @bottom-left { content: none; border: 0; }
+    @bottom-center { content: none; }
+    @bottom-right { content: none; }
 }

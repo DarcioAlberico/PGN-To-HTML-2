@@ -33,3 +33,16 @@ p.variant {
     padding: 10px 0;
     border-width: 1px 0 0;
 }
+
+/* Titulo em versaletes italicos no centro e numero na margem de fora, no alto. */
+@page {
+    @top-center { content: var(--book-running-title); font-style: italic; font-variant: small-caps; }
+}
+
+@page :left {
+    @top-left { content: counter(page); font-style: italic; font-weight: bold; }
+}
+
+@page :right {
+    @top-right { content: counter(page); font-style: italic; font-weight: bold; }
+}

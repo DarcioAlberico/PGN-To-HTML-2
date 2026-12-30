@@ -352,6 +352,32 @@ class PrintedBookTests(unittest.TestCase):
         starts = self._line_starts("publisher-quality")
         self.assertTrue(any(x < half for x in starts) and any(x > half for x in starts), starts)
 
+    def test_publisher_pages_have_title_and_number_except_the_title_page(self):
+        import fitz
+        import html_export
+        from models import BookInfo
+
+        title = 'Defesa "Dragão" \\ <1>'
+        with tempfile.TemporaryDirectory() as directory:
+            result = app.convert_pgn("1. e4 e5 *", output_dir=directory)
+            pdf_path = os.path.join(directory, "livro.pdf")
+            for preset, title_shown in (("publisher-quality", True), ("publisher-thinkers", False),
+                                        ("publisher-solis", True), ("classic", False)):
+                with self.subTest(preset=preset):
+                    app.write_pdf_file(pdf_path, result, css_text=html_export.build_css(preset=preset),
+                                       info=BookInfo(title=title))
+                    with fitz.open(pdf_path) as pdf:
+                        margins = [" ".join(" ".join(block[4] for block in page.get_text("blocks")
+                                                     if block[3] < 51 or block[1] > page.rect.height - 51).split())
+                                   for page in pdf]
+                    self.assertEqual(margins[0], "")
+                    self.assertEqual("2" in margins[1].split(), preset != "classic")
+                    self.assertEqual(title in margins[1], title_shown)
+
+    def test_running_title_only_in_themes_that_use_it(self):
+        self.assertIn('<html lang="pt-BR"><head>', app.gerar_html_final([], css_preset="modern"))
+        self.assertIn("--book-running-title", app.gerar_html_final([], css_preset="solis").split("<head>")[0])
+
     def test_everyman_theme_prints_in_one_column(self):
         self.assertTrue(all(x < 595 / 2 for x in self._line_starts("publisher-everyman")))
 

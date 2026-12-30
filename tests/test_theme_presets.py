@@ -45,6 +45,14 @@ class ThemePresetTests(unittest.TestCase):
                 self.assertIn("--book-columns", css_vars.root_variables(html_export.build_css(preset=key)))
         self.assertEqual(theme_presets.preset_files("modern", "boxed"), ("modern.css",))
 
+    def test_regra_de_pagina_nao_mistura_letra_e_caixas(self):
+        # O epubcheck recusa (CSS-008) declaracao e @top-left na mesma regra @page.
+        for key, _ in theme_presets.THEMES:
+            for selector, body in css_vars._top_level_rules(html_export.build_css(preset=key)):
+                if selector.startswith("@page") and "{" in body:
+                    with self.subTest(key=key, selector=selector):
+                        self.assertTrue(body.strip().startswith("@"), body)
+
     def test_nome_da_editora_vale_como_tema(self):
         for name, key in (("quality-chess", "publisher-quality"), ("Everyman", "publisher-everyman"),
                           ("solis", "publisher-solis"), ("new-in-chess", "publisher-nic")):

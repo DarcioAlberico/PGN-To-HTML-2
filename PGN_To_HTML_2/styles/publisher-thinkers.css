@@ -31,3 +31,8 @@ p.comment {
     text-align: left;
     font-size: 1em;
 }
+
+/* So o numero, embaixo, no centro. */
+@page {
+    @bottom-center { content: counter(page); }
+}

@@ -49,3 +49,38 @@ p.mainline {
 .exercise h3 {
     text-align: center;
 }
+
+/* Titulo e numero em Verdana italico, na margem de fora, com um fio em cima e outro embaixo. */
+@page {
+    font: italic 8.5pt Verdana, Geneva, sans-serif;
+}
+
+/* Em regra separada da letra: o epubcheck recusa as duas coisas juntas. */
+@page {
+    @top-left {
+        content: var(--book-running-title);
+        width: 100%;
+        margin-bottom: 3mm;
+        padding-bottom: 1mm;
+        border-bottom: 1px solid #111111;
+        vertical-align: bottom;
+    }
+    @bottom-left {
+        content: counter(page);
+        width: 100%;
+        margin-top: 3mm;
+        padding-top: 1mm;
+        border-top: 1px solid #111111;
+        vertical-align: top;
+    }
+}
+
+@page :left {
+    @top-left { text-align: left; }
+    @bottom-left { text-align: left; }
+}
+
+@page :right {
+    @top-left { text-align: right; }
+    @bottom-left { text-align: right; }
+}

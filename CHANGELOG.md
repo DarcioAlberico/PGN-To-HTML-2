@@ -3,6 +3,7 @@
 ## Atual
 
 - Sete modelos de layout no estilo das editoras de xadrez: Quality Chess, Quality Chess (treino), Everyman Chess, New In Chess, Gambit, Thinkers Publishing e Solis (24 temas, 72 combinações). Quatro coisas mudam em relação aos outros temas: o PDF sai em duas colunas nos modelos que pedem, o comentário é texto corrido, só os lances da partida ficam em negrito e o diagrama vai em tons de cinza. A folha A4 da prévia mostra as colunas.
+- PDF dos modelos de editora com número de página e, menos no Thinkers, o título do livro no alto de cada página, na posição de cada editora (par e ímpar); a folha de rosto fica sem nenhum dos dois. O resultado da partida vai na margem esquerda.
 - **Revisão ub-mode de 2026-12-30** (detalhes em [docs/engenharia/13-revisao-ub-mode.md](docs/engenharia/13-revisao-ub-mode.md)):
   - Leitura: acentos certos ao lado de aspas ("CAFÉ”") não são mais "consertados"; arquivo em UTF-16 abre; lances com letras de peça de outro idioma (`Cf3`, `Dh5`) e chave `{` sem fechar viram partida com erro, com o texto original, em vez de lances que ninguém jogou.
   - Livro: nada some em silêncio. Partida só com FEN entra; exercício e diagrama pedidos antes do primeiro lance usam a posição inicial; dentro de variante, aviso. Avaliação do motor no lance certo em partida com FEN. Texto que não é PGN sai escapado.

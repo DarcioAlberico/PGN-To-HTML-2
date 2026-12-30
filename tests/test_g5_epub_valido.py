@@ -86,7 +86,7 @@ class EpubTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("PGN_EPUBCHECK"), "defina PGN_EPUBCHECK=<caminho do epubcheck.jar>")
 class EpubcheckTests(unittest.TestCase):
-    """Corpus inteiro em sete combinacoes: diagramas imagem e nas tres fontes, exercicios,
+    """Corpus inteiro em nove combinacoes: diagramas imagem e nas tres fontes, exercicios,
     Noturno com "Adaptar ao modo escuro do leitor", com capa. Zero erros e zero advertencias."""
 
     CASES = (("classic", "classic", False, "book", False), ("merida", "classic", False, "book", False),
@@ -94,7 +94,9 @@ class EpubcheckTests(unittest.TestCase):
              ("merida", "magazine", False, "book", True),
              # As outras fontes de diagrama, cada uma com o proprio arquivo embutido.
              ("font:chesstepoztlan.ttf", "classic", False, "book", False),
-             ("font:chessjiutepec.ttf", "modern", False, "book", False))
+             ("font:chessjiutepec.ttf", "modern", False, "book", False),
+             # Modelos de editora: cabecalho e numero de pagina em @page.
+             ("classic", "publisher-solis", True, "both", False), ("merida", "publisher-gambit", False, "book", False))
 
     def test_corpus_sem_erros(self):
         text = corpus_text()
