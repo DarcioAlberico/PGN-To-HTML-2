@@ -26,8 +26,10 @@ from functools import lru_cache
 import chess.svg
 
 try:
+    from . import plain_text
     from .text_find import fold as _fold
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
+    import plain_text
     from text_find import fold as _fold
 
 WIDTH, HEIGHT = 1200, 1697  # proporcao do A4 (1:raiz de 2): a capa ocupa a folha inteira
@@ -172,9 +174,10 @@ def _coerce(value, default):
         return bool(value)
     if isinstance(default, float):
         try:
-            return float(value)
-        except (TypeError, ValueError):
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
             return default
+        return number if math.isfinite(number) else default
     return value if isinstance(value, str) else default
 
 
@@ -300,7 +303,10 @@ def _image_data_uri(path, mtime, box_w, box_h, focus):
     from PIL import Image, ImageOps
 
     with Image.open(path) as image:
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        image = ImageOps.exif_transpose(image)
+        if image.mode.startswith("I"):  # cinza de 16 bits: convert("RGB") cortaria tudo em branco
+            image = image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        image = image.convert("RGB")
         fitted = ImageOps.fit(image, (box_w, box_h), method=Image.Resampling.LANCZOS, centering=focus)
     buffer = io.BytesIO()
     fitted.save(buffer, format="JPEG", quality=88, optimize=True)
@@ -312,9 +318,11 @@ def image_data_uri(path, box_w, box_h, focus=(0.5, 0.5)):
 
     focus: ponto (x, y) da imagem, de 0 a 1, que o recorte mantem (como object-position)."""
     focus = tuple(round(min(max(float(value), 0.0), 1.0), 2) for value in focus)
+    from PIL import Image
+
     try:
         return _image_data_uri(os.path.abspath(path), os.path.getmtime(path), int(box_w), int(box_h), focus)
-    except (OSError, ValueError):
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):  # SyntaxError: PNG corrompido
         return ""
 
 
@@ -322,11 +330,13 @@ def check_image(path):
     """Mensagem de erro se o arquivo nao e uma imagem legivel; "" se esta tudo bem."""
     if not os.path.isfile(path):
         return "Arquivo de imagem não encontrado."
-    try:
-        from PIL import Image
+    from PIL import Image
 
+    try:
         with Image.open(path) as image:
-            image.verify()
+            image.load()  # verify() aceita JPEG cortado ao meio
+    except Image.DecompressionBombError:
+        return "A imagem é grande demais. Reduza-a antes de usar na capa."
     except Exception:  # Pillow levanta varios tipos para arquivo invalido
         return "Não foi possível abrir a imagem (use PNG, JPEG, WEBP, BMP ou GIF)."
     return ""
@@ -336,7 +346,7 @@ def check_image(path):
 
 
 def _clean(text):
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text or "")
+    return plain_text.clean(text).strip()
 
 
 # Medidor de texto: (texto, familias CSS, tamanho em px, peso, italico) -> largura em px.
@@ -390,19 +400,25 @@ def fit_text(text, width, size, factor, max_lines, min_size=28, measure=None):
         if len(lines) <= max_lines and all(measure(line, size) <= width for line in lines):
             return size, lines
         if size <= min_size:
-            return size, _truncated(lines[:max_lines], width, size, measure)
+            return size, _truncated(lines, max_lines, width, size, measure)
         size = max(min_size, size * 0.92)
 
 
-def _truncated(lines, width, size, measure):
-    """No tamanho minimo, a ultima linha que ainda passa da largura perde letras e ganha
-    reticencias ate caber (sobra ao menos uma letra)."""
-    if not lines or measure(lines[-1], size) <= width:
-        return lines
-    last = lines[-1]
-    while len(last) > 1 and measure(last + "…", size) > width:
-        last = last[:-1]
-    return lines[:-1] + [last + "…"]
+def _truncated(lines, max_lines, width, size, measure):
+    """No tamanho minimo: a linha larga demais perde letras e ganha reticencias (sobra ao menos uma
+    letra), e a ultima tambem as ganha quando houve linhas que nao couberam."""
+    kept = [_cut_line(line, width, size, measure) for line in lines[:max_lines]]
+    if len(lines) > max_lines and not kept[-1].endswith("…"):
+        kept[-1] = _cut_line(kept[-1], width, size, measure, always=True)
+    return kept
+
+
+def _cut_line(line, width, size, measure, always=False):
+    if not always and measure(line, size) <= width:
+        return line
+    while len(line) > 1 and measure(line + "…", size) > width:
+        line = line[:-1]
+    return line.rstrip(" ,;:") + "…"
 
 
 def resolve_palette(template, settings):

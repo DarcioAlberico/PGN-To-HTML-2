@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Opções do livro (6.6, M39): título, autor e rodapé em todos os formatos; limite do comentário em linha."""
+from pypdf import PdfWriter
 import os
 import re
 import subprocess
@@ -67,8 +68,9 @@ class BookInfoTests(unittest.TestCase):
         def renderer(html_path, pdf_path):
             with open(html_path, encoding="utf-8") as page:
                 seen["html"] = page.read()
-            with open(pdf_path, "wb") as out:
-                out.write(b"%PDF-1.4\n")
+            writer = PdfWriter()
+            writer.add_blank_page(100, 100)
+            writer.write(pdf_path)
 
         with tempfile.TemporaryDirectory() as directory:
             app.write_pdf_file(os.path.join(directory, "livro.pdf"), result_in(directory), renderer=renderer, info=INFO)
@@ -84,8 +86,9 @@ class PdfDateTests(unittest.TestCase):
         def renderer(html_path, pdf_path):
             with open(html_path, encoding="utf-8") as page:
                 seen["html"] = page.read()
-            with open(pdf_path, "wb") as out:
-                out.write(b"%PDF-1.4\n")
+            writer = PdfWriter()
+            writer.add_blank_page(100, 100)
+            writer.write(pdf_path)
 
         with tempfile.TemporaryDirectory() as directory:
             app.write_pdf_file(os.path.join(directory, "livro.pdf"), result_in(directory), renderer=renderer, **options)

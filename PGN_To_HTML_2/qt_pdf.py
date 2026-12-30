@@ -24,9 +24,16 @@ except ImportError:
 
 PAGE_MARGIN_MM = 18
 FONT_SETTLE_MS = 1000  # fontes web (Merida) e imagens depois do loadFinished
-TIMEOUT_S = 180
+TIMEOUT_S = 180  # livro pequeno; o grande ganha mais (time_limit)
+BYTES_PER_SECOND = 10_000  # HTML impresso por segundo num computador bem lento
 PRINT_FLAG = "--imprimir-pdf"
 FROZEN_PRINTER = "pgn-to-html-cli.exe"  # o programa sem console nao tem stderr para relatar erro
+
+
+def time_limit(html_path):
+    """Segundos para imprimir o livro: com o limite fixo, o de milhares de partidas nunca saia."""
+    size = os.path.getsize(html_path) if os.path.isfile(html_path) else 0  # ausente: o filho explica
+    return TIMEOUT_S + size // BYTES_PER_SECOND
 
 
 def available():
@@ -51,7 +58,8 @@ def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
         errors="replace",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # chamado da janela: sem console piscando
     )
-    deadline = time.monotonic() + TIMEOUT_S
+    limit = time_limit(html_path)
+    deadline = time.monotonic() + limit
     while True:
         try:
             _stdout, stderr = process.communicate(timeout=0.2)
@@ -63,7 +71,8 @@ def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
                 process.communicate()
                 if cancelled:
                     raise ExportCancelled() from None
-                raise
+                raise RuntimeError(f"A impressão do PDF demorou mais de {limit // 60} minutos e foi "
+                                   "interrompida. Exporte menos partidas de cada vez.") from None
     if process.returncode != 0:  # o arquivo ausente e conferido por write_pdf_file
         detail = stderr.strip().splitlines()
         raise RuntimeError("Não foi possível gerar o PDF com o Qt WebEngine"
@@ -113,7 +122,9 @@ def print_html_to_pdf(html_path, pdf_path):
     QApplication.instance() or QApplication(["pgn-to-html"])
     page = QWebEnginePage()
 
-    def wait(signal=None, ms=TIMEOUT_S * 1000):
+    limit_ms = time_limit(html_path) * 1000
+
+    def wait(signal=None, ms=limit_ms):
         """Espera o sinal (ou o tempo) e devolve os argumentos recebidos; [] se nao veio."""
         received = []
         loop = QEventLoop()

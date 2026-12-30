@@ -23,7 +23,7 @@ def _top_level_rules(css_text):
     for index, char in enumerate(css_text):
         if char == "{":
             if depth == 0:
-                selector = css_text[selector_start:index].strip()
+                selector = css_text[selector_start:index].rpartition(";")[2].strip()  # depois de um @import
                 start = index + 1
             depth += 1
         elif char == "}":

@@ -16,6 +16,7 @@ try:
     from .models import BookInfo
     from .qt_pdf import PAGE_MARGIN_MM
     from .reproducible import freeze_zip_timestamps
+    from .safe_write import ensure_folder, replacing
     from .page import (
         AnalysisLinks,
         Comment,
@@ -41,6 +42,7 @@ except ImportError:
     from models import BookInfo
     from qt_pdf import PAGE_MARGIN_MM
     from reproducible import freeze_zip_timestamps
+    from safe_write import ensure_folder, replacing
     from page import (
         AnalysisLinks,
         Comment,
@@ -67,6 +69,7 @@ try:
     from docx.opc.constants import RELATIONSHIP_TYPE
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
+    from docx.oxml.shape import CT_Inline
     from docx.enum.section import WD_SECTION
     from docx.shared import Inches, Mm, Pt
 
@@ -95,6 +98,7 @@ class DocxWriter:
         self.temp_dir = temp_dir
         self.diagram_font = chess_diagrams.get_diagram_font_spec(diagram_style)
         self._png_index = 0
+        self._next_picture_id = document.part.next_id
         self._writers = {
             Heading: self._write_heading,
             Figure: self._write_figure,
@@ -156,9 +160,14 @@ class DocxWriter:
     def _picture(self, png_path, description=""):
         paragraph = self.document.add_paragraph()
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        shape = paragraph.add_run().add_picture(png_path, width=Inches(PICTURE_WIDTH_INCHES))
+        # run.add_picture procura um id livre no documento inteiro a cada imagem (mil diagramas: 40 s).
+        rel_id, image = self.document.part.get_or_add_image(png_path)
+        width, height = image.scaled_dimensions(Inches(PICTURE_WIDTH_INCHES), None)
+        inline = CT_Inline.new_pic_inline(self._next_picture_id, rel_id, image.filename, width, height)
+        self._next_picture_id += 1
+        paragraph.add_run()._r.add_drawing(inline)
         if description:  # texto alternativo do Word (wp:docPr/@descr), lido pelo leitor de tela
-            shape._inline.docPr.set("descr", description)
+            inline.docPr.set("descr", description)
 
     @staticmethod
     def _set_run_font(run, font_name, size_pt):
@@ -435,9 +444,10 @@ def _write_table_of_contents(document, summaries):
 
 def _new_document(info):
     document = Document()
-    document.core_properties.title = info.title
-    document.core_properties.author = info.author
-    document.core_properties.subject = info.subtitle
+    # As propriedades do Word param em 255 caracteres; a folha de rosto traz o texto inteiro.
+    document.core_properties.title = info.title[:255]
+    document.core_properties.author = info.author[:255]
+    document.core_properties.subject = info.subtitle[:255]
     # A4 e margens do PDF (o modelo do python-docx vem em Carta, com margens de 25 e 32 mm).
     section = document.sections[0]
     section.page_width, section.page_height = Mm(210), Mm(297)
@@ -486,14 +496,18 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
 
     info = info or BookInfo()
     document = _new_document(info)
-    with tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
+    ensure_folder(docx_path)
+    with replacing(docx_path) as draft, tempfile.TemporaryDirectory(prefix="pgn_docx_") as temp_dir:
         _write_cover(document, info.cover)
         _write_title_page(document, info, len(conversion_result.summaries))
         if conversion_result.summaries:
             _write_table_of_contents(document, conversion_result.summaries)
         _write_games(document, conversion_result, temp_dir)
         _write_footer(document, footer_lines(info, timestamp))
-        document.save(docx_path)
-    _embed_diagram_font(docx_path, conversion_result)
-    if not timestamp:
-        freeze_zip_timestamps(docx_path)
+        content = io.BytesIO()  # como no EPUB: no erro o python-docx deixaria o arquivo aberto
+        document.save(content)
+        with open(draft, "wb") as file_obj:
+            file_obj.write(content.getvalue())
+        _embed_diagram_font(draft, conversion_result)
+        if not timestamp:
+            freeze_zip_timestamps(draft)

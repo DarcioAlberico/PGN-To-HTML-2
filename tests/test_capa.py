@@ -58,7 +58,7 @@ class CatalogTests(unittest.TestCase):
     def test_knight_tour_on_the_cover_is_made_of_knight_moves(self):
         tour = cover.KNIGHT_TOUR
         self.assertEqual(len(set(tour)), len(tour))  # sem repetir casa
-        for (c1, r1), (c2, r2) in zip(tour, tour[1:]):
+        for (c1, r1), (c2, r2) in zip(tour, tour[1:], strict=False):
             with self.subTest(de=(c1, r1), para=(c2, r2)):
                 self.assertEqual(sorted((abs(c1 - c2), abs(r1 - r2))), [1, 2])
 
@@ -198,20 +198,20 @@ class SvgTests(unittest.TestCase):
 
     def test_ellipsis_keeps_at_least_one_letter(self):
         measure = lambda line, size: len(line) * 60  # noqa: E731  (nem uma letra cabe em 50)
-        self.assertEqual(cover._truncated(["Abc"], 50, 28, measure), ["A…"])
+        self.assertEqual(cover._truncated(["Abc"], 1, 50, 28, measure), ["A…"])
 
     def test_only_the_last_line_is_cut(self):
         measure = lambda line, size: len(line) * 10  # noqa: E731
-        self.assertEqual(cover._truncated(["curta", "longa demais aqui"], 100, 28, measure),
+        self.assertEqual(cover._truncated(["curta", "longa demais aqui"], 2, 100, 28, measure),
                          ["curta", "longa dem…"])
 
     def test_lines_that_fit_at_the_minimum_are_not_cut(self):
         measure = lambda line, size: len(line) * 10  # noqa: E731
-        self.assertEqual(cover._truncated(["curta", "outra"], 100, 28, measure), ["curta", "outra"])
-        self.assertEqual(cover._truncated([], 100, 28, measure), [])
-        # Mais linhas do que cabem: ficam as primeiras, sem reticencias se a ultima cabe.
+        self.assertEqual(cover._truncated(["curta", "outra"], 2, 100, 28, measure), ["curta", "outra"])
+        self.assertEqual(cover._truncated([], 2, 100, 28, measure), [])
+        # Mais linhas do que cabem: ficam as primeiras, e as reticencias dizem que falta texto.
         size, lines = cover.fit_text("aaaa bbbb cccc dddd", 40, 60, 0.56, 2, min_size=28, measure=measure)
-        self.assertEqual((size, lines), (28, ["aaaa", "bbbb"]))
+        self.assertEqual((size, lines), (28, ["aaaa", "bbb…"]))
 
     def test_user_image_is_embedded_cropped_to_the_box(self):
         import base64
