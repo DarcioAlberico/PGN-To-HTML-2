@@ -118,9 +118,14 @@ class GamesDialog(QDialog):
 
     def set_visible_checked(self, checked):
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-        for row, _index in self._rows():
-            if not self.table.isRowHidden(row):
-                self.table.item(row, 0).setCheckState(state)
+        self.table.blockSignals(True)  # contar uma vez no fim, nao a cada linha marcada
+        try:
+            for row, _index in self._rows():
+                if not self.table.isRowHidden(row):
+                    self.table.item(row, 0).setCheckState(state)
+        finally:
+            self.table.blockSignals(False)
+        self.table.viewport().update()
         self.update_count()
 
     def selected_indexes(self):

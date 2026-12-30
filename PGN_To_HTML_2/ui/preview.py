@@ -11,10 +11,15 @@ from PySide6.QtGui import QColor, QTextCursor, QTextFormat
 from PySide6.QtWidgets import QApplication, QTextEdit
 
 try:
-    from .. import preview_html, ui_actions
+    from .. import preview_html, text_find, ui_actions
+    from ..safe_write import write_text
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import preview_html
+    import text_find
     import ui_actions
+    from safe_write import write_text
+
+SET_HTML_MAX_CHARS = 400_000  # ate 3 bytes por caractere na URL, com folga
 
 
 class PreviewMixin:
@@ -53,6 +58,7 @@ class PreviewMixin:
         self.pending_scroll_anchor = anchor
         line_number = self.find_html_line_for_anchor(anchor)
         if line_number is not None:
+            self.pending_scroll_line = line_number  # as proximas atualizacoes continuam nesta partida
             block = self.txt_html.document().findBlockByNumber(line_number - 1)
             if block.isValid():
                 cursor = QTextCursor(block)
@@ -119,7 +125,8 @@ class PreviewMixin:
             self.viewer_status.setText("Prévia pendente…")
 
     def get_html_insert_offset(self):
-        return self.txt_html.textCursor().position()
+        """Posicao do cursor no texto Python (o Qt conta em UTF-16: um emoji vale 2)."""
+        return text_find.from_utf16(self.txt_html.toPlainText(), self.txt_html.textCursor().position())
 
     def get_current_html_line_number(self):
         return self.txt_html.textCursor().blockNumber() + 1
@@ -179,11 +186,21 @@ class PreviewMixin:
             self.viewer_last_mode = viewer_mode
             base_url = QUrl.fromLocalFile(os.path.join(os.path.abspath(self.session_dir), ""))
             self.on_viewer_zoom_changed(self.viewer_zoom_combo.currentIndex())
-            self.html_view.setHtml(viewer_html, base_url)
+            self._load_viewer_html(viewer_html, base_url)
         except Exception as exc:
             self.viewer_status.setText(f"Não foi possível mostrar a prévia: {exc}")
         finally:
             self.force_full_viewer_load = False
+
+    def _load_viewer_html(self, viewer_html, base_url):
+        """setHtml passa a pagina numa URL, que o Chromium limita a 2 MB ja codificados: com uns 45
+        diagramas a previa falhava. Pagina grande vai para um arquivo da pasta da sessao."""
+        if len(viewer_html) <= SET_HTML_MAX_CHARS:
+            self.html_view.setHtml(viewer_html, base_url)
+            return
+        path = os.path.join(self.session_dir, "previa.html")
+        write_text(path, viewer_html)
+        self.html_view.load(QUrl.fromLocalFile(path))
 
     def on_html_viewer_load_finished(self, ok):
         proxy = self.html_view.focusProxy()  # widget interno do Chromium, criado na primeira carga
@@ -205,6 +222,7 @@ class PreviewMixin:
             self.scroll_viewer_to_source_line(self.pending_scroll_line)
         if self.pending_scroll_anchor is not None:
             self.scroll_viewer_to_anchor(self.pending_scroll_anchor)
+            self.pending_scroll_anchor = None  # uma vez so: depois disso vale a linha do cursor
 
     def on_viewer_context_line(self, line_number):
         self._preview_context_line = line_number

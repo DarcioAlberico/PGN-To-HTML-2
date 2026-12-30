@@ -12,15 +12,29 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 try:
-    from .. import book_suggest, settings_schema
+    from .. import book_suggest, settings_schema, text_find
+    from ..safe_write import write_text
     from ..ui_messages import Problem, error_message, unavailable_message
 except ImportError:  # rodando como script: PGN_To_HTML_2 no sys.path
     import book_suggest
     import settings_schema
+    import text_find
+    from safe_write import write_text
     from ui_messages import Problem, error_message, unavailable_message
 
 
+def file_signature(path):
+    """Data e tamanho do arquivo, para saber se outro programa o mudou; None se nao existe."""
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return status.st_mtime_ns, status.st_size
+
+
 class FilesMixin:
+    _pgn_signature = None
+
     def copy_current_support_files(self, output_dir):
         if self.conversion_result is None:
             return
@@ -50,11 +64,7 @@ class FilesMixin:
         os.makedirs(output_dir, exist_ok=True)
         self.copy_current_support_files(output_dir)
 
-        with open(html_path, "w", encoding="utf-8") as file_obj:
-            file_obj.write(html_text)
-
-        with open(os.path.join(output_dir, "style.css"), "w", encoding="utf-8") as file_obj:
-            file_obj.write(self.get_current_css_text())
+        write_text(html_path, html_text)  # o CSS vai dentro do proprio HTML
 
     def get_manual_diagram_dir(self):
         diagram_dir = os.path.join(self.manual_diagram_root, "Diagrams")
@@ -71,7 +81,7 @@ class FilesMixin:
         cursor = self.txt_html.textCursor()
         if cursor.hasSelection():  # A27: nunca substituir a linha selecionada
             cursor.setPosition(cursor.selectionEnd())
-        insert_pos = cursor.position()
+        insert_pos = text_find.from_utf16(html_text, cursor.position())
         try:
             fen = self.backend.infer_fen_from_html_cursor(pgn_text, html_text, insert_pos)
             diagram_dir = self.get_manual_diagram_dir()
@@ -108,8 +118,12 @@ class FilesMixin:
 
     def abrir(self):
         arq, _ = QFileDialog.getOpenFileName(self.window, "Abrir PGN", self.last_dir, "PGN (*.pgn *.txt)")
-        if arq:
+        if arq and self.confirm_replace_pgn():
             self.open_pgn_path(arq)
+
+    def open_recent(self, path):
+        if self.confirm_replace_pgn():
+            self.open_pgn_path(path)
 
     def open_pgn_path(self, arq):
         self.remember_file_dir(arq)
@@ -118,6 +132,7 @@ class FilesMixin:
             self.set_pgn_text(text)
             self.txt_pgn.document().setModified(False)
             self.current_pgn_path = arq
+            self._pgn_signature = file_signature(arq)
             self.selected_game_indexes = None  # selecao era do arquivo anterior (R1-12)
             self.update_games_chip()
             self.recent_files = settings_schema.add_recent(self.recent_files, arq)
@@ -211,10 +226,8 @@ class FilesMixin:
 
     def open_example(self):
         """Abrir exemplo (3.5): a Partida da Opera, sem arquivo associado (nao se salva por cima do pacote)."""
-        if self.pgn_edited() and not self.ask(
-            "Substituir o PGN editado?", "Abrir o exemplo descarta as edições do PGN atual.",
-            "Abrir exemplo", "Manter o PGN",
-        ):
+        if not self.confirm_replace_pgn(text="Abrir o exemplo descarta as edições do PGN atual.",
+                                        accept="Abrir exemplo"):
             return
         with open(self.EXAMPLE_PATH, encoding="utf-8") as file_obj:
             self.set_pgn_text(file_obj.read())
@@ -280,6 +293,14 @@ class FilesMixin:
         if not self.current_pgn_path:
             self.salvar_pgn_como()
             return
+        now = file_signature(self.current_pgn_path)
+        if now is not None and now != self._pgn_signature and not self.ask(
+            "Gravar por cima do arquivo alterado?",
+            f"{os.path.basename(self.current_pgn_path)} foi alterado por outro programa depois de aberto aqui. "
+            "Salvar agora descarta essas alterações.",
+            "Gravar por cima", "Não salvar",
+        ):
+            return
         self.write_pgn(self.current_pgn_path)
 
     def salvar_pgn_como(self):
@@ -290,12 +311,14 @@ class FilesMixin:
 
     def write_pgn(self, path):
         try:
-            with open(path, "w", encoding="utf-8", newline="\n") as file_obj:
-                file_obj.write(self.txt_pgn.toPlainText())
+            # toRawText: toPlainText troca o espaco rigido (U+00A0) por espaco comum.
+            text = self.txt_pgn.document().toRawText().replace("\u2029", "\n").replace("\u2028", "\n")
+            write_text(path, text, newline="\n")
         except OSError as exc:
             self.show_error(error_message("save_pgn", os.path.basename(path), exc))
             return
         self.current_pgn_path = path
+        self._pgn_signature = file_signature(path)
         self.remember_file_dir(path)
         self.recent_files = settings_schema.add_recent(self.recent_files, path)
         self.txt_pgn.document().setModified(False)
@@ -309,10 +332,7 @@ class FilesMixin:
         if not pgn:
             self.status_lbl.setText("Só arquivos .pgn ou .txt.")
             return
-        if self.pgn_edited() and not self.ask(
-            "Substituir o PGN editado?", "Abrir outro arquivo descarta as edições do PGN atual.",
-            "Abrir mesmo assim", "Manter o PGN",
-        ):
+        if not self.confirm_replace_pgn():
             return
         if len(pgn) == 1:
             self.open_pgn_path(pgn[0])

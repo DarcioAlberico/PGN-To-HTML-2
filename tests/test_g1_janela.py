@@ -209,7 +209,7 @@ class NaoPerderTrabalhoTests(unittest.TestCase):
             self.app.salvar_pdf()
             self.finish()
         self.assertTrue(self.shown)
-        self.assertIn("as edições do HTML não entram nele", self.shown[-1].text)
+        self.assertIn("as edições do HTML não entram nele", self.app.status_lbl.text())
 
 
 @unittest.skipIf(pgn_qt_window is None, "PySide6 indisponivel")

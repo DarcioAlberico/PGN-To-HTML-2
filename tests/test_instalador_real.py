@@ -90,7 +90,7 @@ class RealInstallerTests(unittest.TestCase):
         try:
             iscc = build_installer.find_iscc()
         except FileNotFoundError as exc:
-            raise unittest.SkipTest(str(exc))
+            raise unittest.SkipTest(str(exc)) from exc
         if registry_values(UNINSTALL_KEY) is not None or registry_values(rf"Software\Classes\{PROG_ID}") is not None:
             raise unittest.SkipTest("sobrou instalacao de teste anterior: desinstale-a antes")
         folder = tempfile.TemporaryDirectory()

@@ -94,6 +94,7 @@ def reset_window(window):
     window.apply_wrap_editors([])  # quebra de linhas por editor (UI-RF-09)
     if hasattr(window, "settings_timer"):
         window.settings_timer.stop()  # gravacao adiada de um teste anterior nao escreve neste
+    window.css_apply_timer.stop()  # CSS digitado num teste anterior nao entra no HTML deste
     window.find_bar.hide()  # titulo e autor sugeridos ao abrir um PGN
     window.book_footer_edit.setText("")
     window.inline_limit_spin.setValue(pgn_qt_window.INLINE_COMMENT_MAX)

@@ -67,7 +67,8 @@ class GamesMixin:
         if not accepted:
             return
 
-        self.set_game_selection(chosen_indexes, total=len(summaries))
+        # O mesmo criterio de check_game_count: com outro, qualquer edicao parecia mudar o numero.
+        self.set_game_selection(chosen_indexes, total=count_games(texto))
         total = len(summaries)
         chosen = len(self.selected_game_indexes)
         if chosen == total:
@@ -80,5 +81,7 @@ class GamesMixin:
 
     def limpar_cache_diagramas(self):
         diagram_dir = os.path.join(self.session_dir, "Diagrams")
-        removed = self.backend.chess_diagrams.clear_diagram_cache(diagram_dir)
+        assets = self.conversion_result.diagram_assets if self.conversion_result is not None else ()
+        in_use = {os.path.basename(path) for asset in assets for path in (asset.svg_path, asset.png_path)}
+        removed = self.backend.chess_diagrams.clear_diagram_cache(diagram_dir, keep=in_use)
         self.notice(f"Diagramas temporários limpos: {plural(removed, 'arquivo', 'arquivos')}.")
