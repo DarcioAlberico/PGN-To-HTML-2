@@ -82,7 +82,7 @@ def gradient_tile(size, margin, radius):
     ramp = Image.new("RGBA", (1, size))
     for y in range(size):
         t = y / (size - 1)
-        ramp.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip(BLUE_TOP, BLUE_BOTTOM)) + (255,))
+        ramp.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip(BLUE_TOP, BLUE_BOTTOM, strict=False)) + (255,))
     ramp = ramp.resize((size, size))
     mask = Image.new("L", (size, size), 0)
     ImageDraw.Draw(mask).rounded_rectangle((margin, margin, size - margin, size - margin), radius, fill=255)
@@ -101,7 +101,7 @@ def curve(start, control, end, steps=24):
     points = []
     for i in range(steps + 1):
         t = i / steps
-        points.append(tuple((1 - t) ** 2 * s + 2 * (1 - t) * t * c + t ** 2 * e for s, c, e in zip(start, control, end)))
+        points.append(tuple((1 - t) ** 2 * s + 2 * (1 - t) * t * c + t ** 2 * e for s, c, e in zip(start, control, end, strict=False)))
     return points
 
 

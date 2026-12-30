@@ -103,7 +103,7 @@ def measure_heartbeat():
     while time.perf_counter() < end:
         window.qt_app.processEvents()
     timer.stop()
-    gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+    gaps = [b - a for a, b in zip(ticks, ticks[1:], strict=False)]
     return {"pulsacao_300_partidas_max_ms": round(1000 * max(gaps)), "pulsacoes": len(ticks),
             "realce_completo": highlighted}
 
