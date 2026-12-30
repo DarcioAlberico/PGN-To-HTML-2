@@ -671,6 +671,20 @@ def title_page_html(info, game_count):
     return f'<header class="book-title"><h1>{_escape_html(info.title)}</h1>{body}</header>'
 
 
+RUNNING_TITLE = "--book-running-title"
+
+
+def _running_title_attribute(css_text, title):
+    """Titulo do livro para o alto das paginas impressas, so nos temas que o usam (publisher.css).
+
+    Vai na tag <html>, que o @page herda, e nao no CSS: o editor de CSS da janela nao muda com o titulo."""
+    if RUNNING_TITLE not in css_text:
+        return ""
+    text = " ".join((title or "").split()).replace("\\", "\\5c ").replace('"', "\\22 ")
+    declaration = _escape_html(f'{RUNNING_TITLE}: "{text}"')
+    return f' style="{declaration}"'
+
+
 def gerar_html_final(
     blocks,
     diagram_style=chess_diagrams.CLASSIC_DIAGRAM_STYLE,
@@ -693,7 +707,8 @@ def gerar_html_final(
     content = cover_html(info.cover) + title_page_html(info, len(summaries or [])) + toc_html + "<hr>".join(blocks)
     author = f'<meta name="author" content="{_escape_html(info.author)}">' if info.author else ""
     return (
-        '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
+        f'<!DOCTYPE html><html lang="pt-BR"{_running_title_attribute(css_text, info.title)}>'
+        '<head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{_escape_html(info.title)}</title>{author}<style>{css_text}</style></head>'
         f'<body>{content}{_footer_html(info, timestamp)}</body></html>'

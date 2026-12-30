@@ -45,3 +45,16 @@ p.comment {
 .exercise {
     border-width: 0 0 0 3px;
 }
+
+/* Titulo no alto e numero embaixo, na margem de fora. */
+@page {
+    @top-center { content: var(--book-running-title); font-family: var(--book-font-ui); font-size: 9pt; }
+}
+
+@page :left {
+    @bottom-left { content: counter(page); }
+}
+
+@page :right {
+    @bottom-right { content: counter(page); }
+}

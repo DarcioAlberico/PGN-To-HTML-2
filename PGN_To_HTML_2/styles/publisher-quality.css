@@ -5,3 +5,16 @@
     --book-print-size: 11.5pt;
     --book-leading: 1.3;
 }
+
+/* Titulo no centro e numero na margem de fora, no alto. */
+@page {
+    @top-center { content: var(--book-running-title); }
+}
+
+@page :left {
+    @top-left { content: counter(page); }
+}
+
+@page :right {
+    @top-right { content: counter(page); }
+}

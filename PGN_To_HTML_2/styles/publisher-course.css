@@ -11,11 +11,9 @@
 }
 
 .headers .game-title {
-    padding: 1px 8px;
-    background: #111111;
+    padding: 4px 8px 1px;
+    background: #111111 linear-gradient(#111111 1px, #ffffff 1px, #ffffff 2px, #111111 2px);
     color: #ffffff;
-    border-top: 3px double #ffffff;
-    box-shadow: 0 -2px 0 #111111;
 }
 
 .headers .info {
@@ -48,4 +46,10 @@
 
 .exercise-solution {
     font-style: italic;
+}
+
+/* Titulo no alto e numero embaixo, no centro. */
+@page {
+    @top-center { content: var(--book-running-title); }
+    @bottom-center { content: counter(page); }
 }

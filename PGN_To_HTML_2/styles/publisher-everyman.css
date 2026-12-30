@@ -42,3 +42,9 @@ p.comment {
 .exercise-question {
     font-style: italic;
 }
+
+/* Titulo em italico no alto e numero embaixo, no centro. */
+@page {
+    @top-center { content: var(--book-running-title); font-style: italic; }
+    @bottom-center { content: counter(page); }
+}
