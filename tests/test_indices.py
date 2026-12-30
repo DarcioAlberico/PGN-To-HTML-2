@@ -26,8 +26,9 @@ except ImportError:
     pgn_qt_window = None
 
 
-def summary(index, white="", black="", eco="", opening=""):
-    return GameSummary(index=index, white=white, black=black, eco=eco, opening=opening, anchor=f"game-{index}")
+def summary(index, white="", black="", eco="", opening="", result="1-0", date=""):
+    return GameSummary(index=index, white=white, black=black, eco=eco, opening=opening, result=result, date=date,
+                       anchor=f"game-{index}")
 
 
 def shown(entries):
@@ -43,7 +44,7 @@ def game(white, black, eco="?", opening="", comment=""):
 BOOK = "\n".join((
     game("Tal, Mikhail", "Álvarez, José", "B90"),
     game("Botvinnik, Mikhail", "Tal,Mikhail", "C18"),
-    game("?", "Ábalos <b>", "B90", "Siciliana, Najdorf"),
+    game("NN", "Ábalos <b>", "B90", "Siciliana, Najdorf"),
 ))
 EXERCISES = game("Tal, Mikhail", "Smyslov, Vassily", "C18", comment="#exercise Jogam as pretas.")
 
@@ -81,12 +82,30 @@ class JogadoresTests(unittest.TestCase):
         self.assertEqual(shown(entries), [("Alekhine", [5]), ("Álvarez", [1]), ("Bird", [2, 5]), ("Zukertort", [1, 2])])
 
     def test_grafias_da_mesma_pessoa(self):
-        entries = book_index.player_entries([summary(1, "Tal, Mikhail"), summary(2, "Tal,Mikhail", "TAL,  MIKHAIL"),
-                                             summary(3, "Tal, M")])
+        entries = book_index.player_entries([summary(1, "Tal, Mikhail", "NN"), summary(2, "Tal,Mikhail", "TAL,  MIKHAIL"),
+                                             summary(3, "N.N.", "Tal, M")])
         self.assertEqual(shown(entries), [("Tal, M", [3]), ("Tal, Mikhail", [1, 2])])  # iniciais: nao adivinha
 
-    def test_sem_nome_fica_fora(self):
-        self.assertEqual(book_index.player_entries([summary(1), summary(2, "", " ")]), ())
+    def test_reticencias_depois_da_inicial(self):
+        entries = book_index.player_entries([summary(1, "Huzman, A...", "NN"), summary(2, "Huzman, A.", "NN")])
+        self.assertEqual(shown(entries), [("Huzman, A.", [1, 2])])
+
+    def test_so_partida_entre_dois_jogadores(self):
+        """Casos de livros reais: capitulos e exercicios trazem o titulo na tag White."""
+        for white, black, result, date, played in (
+            ("Rogers", "Velimirovic", "", "1988.??.??", True),
+            ("Averbakh", "Thal", "0-1", "", True),
+            ("AliKa2810", "Chessexplained", "0-1", "2020.04.20", True),
+            ("", "", "1-0", "1990", False),
+            ("Selezniev, Alexey", "", "1/2-1/2", "1920", False),  # estudo: so o autor
+            ("Chapter 10 (2)", "Game 16", "", "", False),
+            ("Mate em 2", "Brancas jogam", "", "1994.??.??", False),
+            ("Diagram 3", "Chapter 2", "1-0", "", False),
+            ("Slav for White", "Introduction", "", "", False),
+        ):
+            with self.subTest(white=white):
+                entries = book_index.player_entries([summary(1, white, black, result=result, date=date)])
+                self.assertEqual(len(entries), 2 if played else 0)
 
 
 class AberturasTests(unittest.TestCase):
@@ -111,7 +130,7 @@ class AberturasTests(unittest.TestCase):
 
 
 class ConstrucaoTests(unittest.TestCase):
-    GAMES = [summary(1, "Tal", "Bird", "B90"), summary(2, "Tal", "", "C18")]
+    GAMES = [summary(1, "Tal", "Bird", "B90"), summary(2, "Tal", "Bird", "C18")]
 
     def ids(self, kind, games=None):
         return [index.id for index in book_index.build_indexes(kind, self.GAMES if games is None else games)]
@@ -124,7 +143,7 @@ class ConstrucaoTests(unittest.TestCase):
         self.assertEqual(self.ids("both", []), [])
 
     def test_indice_vazio_nao_aparece(self):
-        self.assertEqual(self.ids("both", [summary(1, "Tal")]), ["index-players"])
+        self.assertEqual(self.ids("both", [summary(1, "Tal", "Bird")]), ["index-players"])
 
     def test_valor_desconhecido_e_recusado(self):
         with self.assertRaises(ValueError):
