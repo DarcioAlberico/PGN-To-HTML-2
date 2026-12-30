@@ -136,6 +136,7 @@ STALE_LABELS = (
     ("diagram_style", "diagramas"),
     ("content", "conteúdo"),
     ("book_index", "índices"),
+    ("page_size", "formato da página"),
     ("inline_comment_max", "comentário curto"),
     ("engine", "análise com motor"),
 )

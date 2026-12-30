@@ -3,11 +3,12 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 try:
-    from . import book_index, chess_diagrams, plain_text
+    from . import book_index, chess_diagrams, page_size, plain_text
     from .page import section_html
 except ImportError:
     import book_index
     import chess_diagrams
+    import page_size
     import plain_text
     from page import section_html
 
@@ -36,6 +37,7 @@ class BookInfo:
     publisher: str = ""
     cover: Optional[BookCover] = None  # capa do editor de capas (cover.py)
     index: str = book_index.NONE  # indices no fim do livro (book_index.KINDS)
+    page_size: str = page_size.A4  # formato da pagina no PDF, no DOCX e no HTML impresso (page_size.PAGE_SIZES)
 
     def __post_init__(self):
         """Limpa os textos aqui, uma vez: valem para todos os formatos. Titulo vazio volta ao padrao."""
@@ -44,6 +46,7 @@ class BookInfo:
         if not self.title:
             object.__setattr__(self, "title", BookInfo.title)
         object.__setattr__(self, "index", book_index.normalize_kind(self.index))
+        page_size.normalize(self.page_size)
 
 
 @dataclass

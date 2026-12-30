@@ -18,11 +18,12 @@ import sys
 import time
 
 try:
+    from . import page_size as page_sizes
     from .models import ExportCancelled
 except ImportError:
+    import page_size as page_sizes
     from models import ExportCancelled
 
-PAGE_MARGIN_MM = 18
 FONT_SETTLE_MS = 1000  # fontes web (Merida) e imagens depois do loadFinished
 TIMEOUT_S = 180  # livro pequeno; o grande ganha mais (time_limit)
 BYTES_PER_SECOND = 10_000  # HTML impresso por segundo num computador bem lento
@@ -43,14 +44,14 @@ def available():
         return False
 
 
-def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
+def render_pdf_with_qt(html_path, pdf_path, cancel_event=None, page_size=page_sizes.A4):
     """Gera pdf_path a partir de html_path num processo filho; erro vira RuntimeError.
 
     Com cancel_event ligado (Interface Grafica 3.7), o filho e encerrado e sai
     ExportCancelled. O filho so grava o PDF no fim: o arquivo anterior fica.
     """
     process = subprocess.Popen(
-        child_command(html_path, pdf_path),
+        child_command(html_path, pdf_path, page_size),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -79,11 +80,12 @@ def render_pdf_with_qt(html_path, pdf_path, cancel_event=None):
                            + (f": {detail[-1]}" if detail else "."))
 
 
-def child_command(html_path, pdf_path):
+def child_command(html_path, pdf_path, page_size=page_sizes.A4):
+    args = [html_path, pdf_path] + ([page_size] if page_size != page_sizes.A4 else [])
     if getattr(sys, "frozen", False):
         printer = os.path.join(os.path.dirname(sys.executable), FROZEN_PRINTER)
-        return [printer, PRINT_FLAG, html_path, pdf_path]
-    return [sys.executable, os.path.abspath(__file__), html_path, pdf_path]
+        return [printer, PRINT_FLAG, *args]
+    return [sys.executable, os.path.abspath(__file__), *args]
 
 
 def dispatch(argv, program):
@@ -111,10 +113,10 @@ def _print_child(args):
     return 0
 
 
-def print_html_to_pdf(html_path, pdf_path):
+def print_html_to_pdf(html_path, pdf_path, page_size=page_sizes.A4):
     """Imprime no processo atual, na thread principal."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QEventLoop, QMarginsF, QTimer, QUrl
+    from PySide6.QtCore import QEventLoop, QMarginsF, QSizeF, QTimer, QUrl
     from PySide6.QtGui import QPageLayout, QPageSize
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWidgets import QApplication
@@ -138,8 +140,11 @@ def print_html_to_pdf(html_path, pdf_path):
     if wait(page.loadFinished) != [True]:
         raise RuntimeError(f"O Qt WebEngine não conseguiu abrir a página do livro: {html_path}")
     wait(ms=FONT_SETTLE_MS)
-    margins = QMarginsF(PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM)
-    layout = QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, margins, QPageLayout.Millimeter)
+    size = page_sizes.PAGE_SIZES[page_size]
+    margins = QMarginsF(size.margin_mm, size.margin_mm, size.margin_mm, size.margin_mm)
+    paper = QPageSize(QPageSize.A4) if page_size == page_sizes.A4 else QPageSize(
+        QSizeF(size.width_mm, size.height_mm), QPageSize.Millimeter, size.label, QPageSize.ExactMatch)
+    layout = QPageLayout(paper, QPageLayout.Portrait, margins, QPageLayout.Millimeter)
     page.printToPdf(os.path.abspath(pdf_path), layout)
     if wait(page.pdfPrintingFinished)[1:] != [True]:
         raise RuntimeError("O Qt WebEngine não terminou a impressão do PDF.")

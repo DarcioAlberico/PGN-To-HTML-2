@@ -83,7 +83,7 @@ class DocxPageTests(unittest.TestCase):
     def test_margins_are_the_same_as_the_pdf(self):
         from docx.shared import Length
 
-        import qt_pdf
+        import page_size
 
         with tempfile.TemporaryDirectory() as directory:
             result = app.convert_pgn('[Event "M"]\n\n1. e4 e5 *', output_dir=directory)
@@ -92,4 +92,4 @@ class DocxPageTests(unittest.TestCase):
             section = app.Document(path).sections[0]
         margins = [round(Length(getattr(section, f"{side}_margin")).mm, 1)
                    for side in ("top", "bottom", "left", "right")]
-        self.assertEqual(margins, [qt_pdf.PAGE_MARGIN_MM] * 4)
+        self.assertEqual(margins, [page_size.PAGE_SIZES["a4"].margin_mm] * 4)

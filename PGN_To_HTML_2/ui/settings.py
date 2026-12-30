@@ -127,7 +127,7 @@ class SettingsMixin:
         """Dica nas opcoes que so valem na proxima geracao (UI-RF-11); o tema muda na hora."""
         for widget in (self.book_title_edit, self.book_author_edit, self.book_footer_edit, self.inline_limit_spin,
                        self.diagram_style_combo, self.diagram_side_combo, self.exercise_mode_combo,
-                       self.book_index_combo, self.engine_enabled_checkbox,
+                       self.book_index_combo, self.page_size_combo, self.engine_enabled_checkbox,
                        self.engine_path_edit, self.engine_depth_spin):
             tip = widget.toolTip().strip()
             widget.setToolTip((tip.rstrip(".") + ". " if tip else "") + "Vale na próxima geração.")
@@ -215,6 +215,7 @@ class SettingsMixin:
             publisher=self.book_publisher,
             cover=self.current_book_cover() if with_cover else None,
             index=self.book_index_combo.currentData(),
+            page_size=self.page_size_combo.currentData(),
         )
 
     def load_user_settings(self):
@@ -254,6 +255,7 @@ class SettingsMixin:
             "diagram_side": self.get_selected_diagram_side(),
             "content": self.get_selected_exercise_mode(),
             "book_index": info.index,
+            "page_size": info.page_size,
             "preview_mode": self.viewer_mode_combo.currentData(),
             "preview_zoom": self.viewer_zoom_combo.currentData(),
             "preview_auto": self.auto_viewer_checkbox.isChecked(),
@@ -285,6 +287,7 @@ class SettingsMixin:
             (self.diagram_side_combo, settings["diagram_side"]),
             (self.exercise_mode_combo, settings["content"]),
             (self.book_index_combo, settings["book_index"]),
+            (self.page_size_combo, settings["page_size"]),
             (self.viewer_mode_combo, settings["preview_mode"]),
             (self.viewer_zoom_combo, settings["preview_zoom"]),
         ):

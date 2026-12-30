@@ -59,6 +59,9 @@ complexo; o DOCX não usa tema nem CSS. Texto corrido pede contraste de 4,5:1 ou
 book.index ("players", "openings" ou "both") põe índices de jogadores e de aberturas no fim do livro: útil a partir
 de umas dez partidas.
 
+book.page_size: "17x24" dá a página de livro de xadrez impresso (17 x 24 cm) no PDF e no DOCX, com a letra e a margem
+ajustadas; combina com os temas publisher-*. "a4" é o padrão. A capa completa para gráfica (full) continua em A4.
+
 Dentro do PGN, {#diagram Legenda} num comentário põe um diagrama e {#exercise Pergunta} cria um exercício.
 """
 

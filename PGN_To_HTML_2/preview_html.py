@@ -11,6 +11,11 @@ import os
 import re
 from pathlib import Path
 
+try:
+    from . import page_size
+except ImportError:
+    import page_size
+
 # M25: acima disto a previa carrega so a secao do cursor.
 LARGE_CHARS = 45000
 LARGE_LINES = 900
@@ -100,13 +105,24 @@ _COLUMNS_CSS = (
 )
 
 
+# Livro em outro formato que nao o A4: a folha simulada tem o tamanho, a margem e a letra dele.
+_PAGE_VARIABLE = "--book-page-width"
+_PAGE_CSS = (
+    f"body{{box-sizing:border-box;max-width:var({_PAGE_VARIABLE});min-height:var(--book-page-height);"
+    f"padding:var(--book-page-margin);{page_size.FONT_CSS}}}{page_size.DIAGRAM_CSS}"
+)
+
+
 def _mode_css(mode, html_text, desk):
     css = _MODE_CSS.get(mode, "").replace("@DESK@", desk)
-    return css + _COLUMNS_CSS if mode == "a4" and _COLUMNS_VARIABLE in html_text else css
+    if mode == "a4":
+        css += _COLUMNS_CSS if _COLUMNS_VARIABLE in html_text else ""
+        css += _PAGE_CSS if _PAGE_VARIABLE in html_text else ""
+    return css
 
 
 def inject_helper_style(html_text, mode="normal", desk="#9AA5B1", outline="#B7791F"):
-    """Destaque da linha sincronizada e moldura do modo simulado (Folha A4, Tela estreita).
+    """Destaque da linha sincronizada e moldura do modo simulado (Folha impressa, Tela estreita).
     desk e outline: tokens preview.desk e preview.sync.outline do modo de cor (G4); o livro
     em si nao escurece."""
     if HELPER_STYLE_ID in html_text:

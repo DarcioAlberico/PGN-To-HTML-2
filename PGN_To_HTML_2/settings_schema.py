@@ -10,8 +10,9 @@ import base64
 import binascii
 
 try:
-    from . import theme_presets
+    from . import page_size, theme_presets
 except ImportError:
+    import page_size
     import theme_presets
 
 VERSION = 2
@@ -66,6 +67,7 @@ FIELDS = {
     "diagram_side": ("white", _one_of("white", "side_to_move")),  # Lado do tabuleiro
     "content": ("book", _one_of("book", "exercises", "both")),
     "book_index": ("none", _one_of("none", "players", "openings", "both")),  # Indices no fim (book_index.KINDS)
+    "page_size": (page_size.A4, _one_of(*page_size.PAGE_SIZES)),  # Formato da pagina
     "preview_mode": ("normal", _one_of("normal", "a4", "ereader")),
     "preview_zoom": (1.0, _one_of(0.75, 1.0, 1.25, 1.5, 2.0)),
     "preview_auto": (True, _is_bool),
