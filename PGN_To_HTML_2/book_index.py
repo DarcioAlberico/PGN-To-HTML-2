@@ -56,8 +56,8 @@ def normalize_kind(kind):
 # ---------------------------------------------------------------- entradas
 
 def _player_name(name):
-    """Espacos e virgula por igual: "Carlsen,Magnus" e "Carlsen,  Magnus" sao a mesma pessoa."""
-    return " ".join(re.sub(r"\s*,\s*", ", ", name).split())
+    """Espacos, virgula e reticencias por igual: "Tal,M." e "Tal,  M..." viram "Tal, M."."""
+    return re.sub(r"\.{2,}$", ".", " ".join(re.sub(r"\s*,\s*", ", ", name).split()))
 
 
 def _entries(games_by_key, names):
@@ -66,11 +66,28 @@ def _entries(games_by_key, names):
     return tuple(sorted(entries, key=lambda entry: (fold(entry.name), entry.name)))
 
 
+_RESULTS = {"1-0", "0-1", "1/2-1/2", "1/2"}
+_ANONYMOUS = {"nn", "n.n.", "n.n", "n. n."}
+
+
+def _is_played_game(summary):
+    """Partida entre dois jogadores, e nao capitulo ou exercicio com o titulo na tag White.
+
+    Livros em PGN trazem "Chapter 1", "Mate em 2" ou "1...d6" no lugar dos nomes. Partida tem os dois
+    nomes e ao menos dois destes sinais: resultado, ano, nomes sem algarismo (apelido de site tem)."""
+    if not (summary.white and summary.black):
+        return False
+    signs = (summary.result in _RESULTS, re.search(r"\d{4}", summary.date),
+             not re.search(r"\d", summary.white + summary.black))
+    return sum(map(bool, signs)) >= 2
+
+
 def player_entries(summaries):
     """Jogador -> partidas. Maiusculas nao contam; vale a primeira grafia do livro."""
     games, names = defaultdict(list), {}
-    for summary in summaries:
-        players = [name for name in (_player_name(summary.white), _player_name(summary.black)) if name]
+    for summary in filter(_is_played_game, summaries):
+        players = [name for name in (_player_name(summary.white), _player_name(summary.black))
+                   if name.casefold() not in _ANONYMOUS]
         for name in players:
             names.setdefault(name.casefold(), name)
         for key in dict.fromkeys(name.casefold() for name in players):  # contra si mesmo: uma vez
