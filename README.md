@@ -137,6 +137,19 @@ Opções do livro (valem em `converter`, `projeto novo` e `previa`):
 
 Sem `--title` e `--author`, o título e o autor vêm do nome do arquivo (`Autor - Título.pgn`) ou do anotador das partidas, como na janela.
 
+#### Capítulos
+
+`--chapters-by titles` transforma em capítulos as entradas do PGN que só têm texto (Prefácio, Introdução, Capítulo 1), que sem isso saem como partidas vazias; `analisar` avisa quando o arquivo tem essas entradas. `white`, `event`, `year` e `opening` abrem um capítulo a cada mudança de nome, evento, ano ou família de abertura (ordene antes com `partidas --sort`). `--chapter "5:Finais de torre"` põe um capítulo antes da partida 5; com texto, use o projeto:
+
+```json
+{"content": {"chapters": [
+  {"title": "Prefácio", "text": "Primeiro parágrafo.\n\nSegundo parágrafo.", "before": 1},
+  {"title": "Conclusão", "text": "Sem before, fecha o livro."}
+]}}
+```
+
+Os capítulos começam em página nova e entram no sumário, no menu do EPUB, no Painel de Navegação do Word e nos marcadores do PDF.
+
 #### Diagramas e comentários sem mexer no PGN
 
 `--auto-diagrams N` põe até N diagramas por partida nos momentos decisivos, pelo que o anotador deixou no PGN: símbolos (`!!`, `??`), comentários longos, variantes e saltos da avaliação gravada. Lance bom mostra a posição antes dele; erro, a de depois. Conta os diagramas que a partida já tem; sem anotação nenhuma, mostra a posição final. `pgn-to-html diagramas livro.json --sheet diagramas.png` lista todos os diagramas do livro e os mostra numa imagem.
@@ -372,6 +385,7 @@ Pacote `PGN_To_HTML_2/`:
 | `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
 | `cli.py`, `cli_options.py` | Linha de comando: comandos e opções do livro |
 | `book_project.py`, `book_build.py` | Projeto do livro (esquema e validação) e o que o programa faz sem janela: livro, capa, prévia, análise |
+| `chapters.py`, `chapter_plan.py` | Capítulos: como saem no livro e de onde vêm (projeto ou PGN) |
 | `auto_diagrams.py` | Escolhe os momentos decisivos que ganham diagrama |
 | `pgn_edit.py`, `book_batch.py` | Ler, escolher e anotar partidas; um livro por PGN em vários processos |
 | `mcp_server.py`, `ai_guide.py` | Servidor MCP e guia para a IA |

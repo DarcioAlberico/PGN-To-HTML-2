@@ -65,6 +65,15 @@ book.page_size: "17x24" dá a página de livro de xadrez impresso (17 x 24 cm) n
 ajustadas; combina com os temas publisher-*. "a4" é o padrão. Vale também para a capa em PDF e para a capa
 completa (full), que fica no mesmo tamanho do miolo.
 
+# Capítulos
+
+content.chapters_by usa os capítulos que o PGN já indica. "titles": as entradas sem lances (Prefácio, Capítulo 1) viram
+capítulos com o texto delas, em vez de partidas vazias; use quando analisar_pgn traz suggested_chapters_by. "white",
+"event", "year" e "opening" abrem um capítulo a cada mudança: ordene as partidas antes (escolher_partidas).
+content.chapters escreve os seus: [{"title": "Finais de torre", "text": "Um parágrafo.\n\nOutro.", "before": 5}]. before é
+a partida que abre o capítulo; sem ele, o capítulo fecha o livro. Os capítulos entram no sumário e nos marcadores do PDF.
+O texto sai como se fosse do autor: só com o conteúdo que o usuário deu ou aprovou.
+
 # Diagramas, comentários e exercícios nos lances
 
 content.auto_diagrams = N põe até N diagramas por partida onde o anotador marcou os momentos decisivos: comece por aí

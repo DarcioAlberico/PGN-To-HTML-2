@@ -2,6 +2,9 @@
 
 ## Não lançado
 
+- **Capítulos** (`--chapters-by`, `--chapter` e `content.chapters`): títulos em página nova, com texto, escritos no projeto ou tirados do PGN. Entradas só de texto, como Prefácio, deixam de sair como partidas vazias.
+- **PDF com marcadores**: o leitor mostra capítulos, partidas e índices ao lado do livro. No DOCX, eles aparecem no Painel de Navegação do Word.
+- O sumário do HTML e do PDF usa o número da partida também quando só parte delas entra no livro.
 - **Diagramas automáticos** (`--auto-diagrams N` e `content.auto_diagrams`): até N por partida, nos momentos que o anotador marcou.
 - `diagramas`: lista os diagramas do livro e os mostra numa imagem. A IA tem o mesmo em `ver_diagramas`, e `ler_partida` traz até oito partidas por chamada.
 - `previa --game N` mostra as páginas de uma partida; `converter --watch` gera de novo a cada mudança nos arquivos.

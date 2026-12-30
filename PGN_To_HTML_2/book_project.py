@@ -26,6 +26,8 @@ except ImportError:
     from safe_write import ensure_folder, write_text
 
 VERSION = 1
+# De onde vem os capitulos que o PGN ja indica (chapter_plan).
+CHAPTERS_BY = ("none", "titles", "white", "event", "year", "opening")
 OUTPUT_FORMATS = (".html", ".htm", ".epub", ".docx", ".pdf")
 
 
@@ -62,6 +64,15 @@ NOTE_SCHEMA = {**_object(
     flip=_flag("Diagrama com as pretas embaixo"),
     exercise=_text("Pergunta: a posição vira exercício (veja content.mode)"),
 ), "required": ["game"]}
+
+CHAPTER_SCHEMA = {**_object(
+    "Capítulo: título em página nova, com texto opcional, antes de uma partida.",
+    title=_text("Título"),
+    subtitle=_text("Linha abaixo do título"),
+    text=_text("Texto do capítulo (prefácio, introdução); uma linha em branco separa os parágrafos"),
+    before=_number("Número, no PGN, da partida que abre o capítulo; sem isto, o capítulo fecha o livro",
+                   1, 10_000_000, "integer"),
+), "required": ["title"]}
 
 COVER_SCHEMA = _object(
     "Capa. Use um modelo do catálogo (template) ou um desenho próprio (svg). Exige title e author em book.",
@@ -126,6 +137,11 @@ SCHEMA = _object(
         inline_limit=_number("Comentário de até N caracteres fica no parágrafo de lances (0: nunca)", 0, 1000, "integer"),
         auto_diagrams=_number("Até N diagramas por partida nos momentos decisivos (símbolos, comentários, variantes e "
                               "avaliações do PGN), contando os que ela já tem", 0, 10, "integer"),
+        chapters={"type": "array", "items": CHAPTER_SCHEMA,
+                  "description": "Capítulos do livro. Ao mudar, mande a lista inteira"},
+        chapters_by=_text("Capítulos que o PGN já indica: titles (as entradas sem lances, como Prefácio e Capítulo 1, "
+                          "viram capítulos com o texto delas), white (cada nome seguido em White), event, year ou "
+                          "opening (cada evento, ano ou família de abertura seguidos)", enum=list(CHAPTERS_BY)),
         notes={"type": "array", "items": NOTE_SCHEMA,
                "description": "Comentários, diagramas e exercícios somados às partidas. Ao mudar, mande a lista inteira"},
     ),

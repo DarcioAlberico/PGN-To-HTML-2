@@ -29,6 +29,15 @@ class Heading:
 
 
 @dataclass(frozen=True)
+class ChapterPage:
+    """Abertura de capitulo (chapters.py)."""
+
+    title: str
+    subtitle: str = ""
+    paragraphs: tuple = ()
+
+
+@dataclass(frozen=True)
 class Figure:
     """Diagrama: HTML pronto e o que o DOCX precisa (PNG ou texto em fonte)."""
 
@@ -240,6 +249,12 @@ def _heading_html(heading):
             f'{lines}</header>')
 
 
+def _chapter_html(chapter):
+    subtitle = f'<p class="chapter-subtitle">{_escape_html(chapter.subtitle)}</p>' if chapter.subtitle else ""
+    return (f"<h2>{_escape_html(chapter.title)}</h2>{subtitle}"
+            + "".join(f'<p class="chapter-text">{_escape_html(text)}</p>' for text in chapter.paragraphs))
+
+
 def _move_token_html(token):
     if isinstance(token, InlineComment):
         return f'<span class="cmt">{_escape_html(token.text)}</span>'
@@ -252,6 +267,7 @@ def _moves_html(moves):
 
 _HTML = {
     Heading: _heading_html,
+    ChapterPage: _chapter_html,
     Figure: lambda e: e.html,
     AnalysisLinks: lambda e: _generate_analysis_links(e.fen),
     Notice: lambda e: _render_notice(e.text, tone=e.tone),

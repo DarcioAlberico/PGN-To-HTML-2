@@ -69,6 +69,12 @@ def add_content_options(parser):
                             "repita para vários")
     group.add_argument("--auto-diagrams", type=int, metavar="N",
                        help="até N diagramas por partida nos momentos decisivos, pelo que o anotador marcou")
+    group.add_argument("--chapters-by", choices=book_project.CHAPTERS_BY,
+                       help="capítulos que o PGN já indica: titles (entradas sem lances, como Prefácio e Capítulo 1), "
+                            "white, event, year ou opening (um capítulo a cada mudança)")
+    group.add_argument("--chapter", dest="chapters", action="append", default=[], metavar="PARTIDA:TÍTULO",
+                       help="capítulo antes de uma partida: \"5:Finais de torre\"; repita para vários "
+                            "(com texto: content.chapters no projeto)")
     group.add_argument("--exercise-mode", choices=["book", "exercises", "both"],
                        help="livro (padrão), só os exercícios ou os dois")
     group.add_argument("--index", choices=book_index.KINDS,
@@ -99,6 +105,16 @@ def _diagram_notes(items):
             raise ProjectError([f"--diagram: escreva PARTIDA:LANCE (exemplo: 1:17...), não {item!r}."])
         notes.append({"game": int(game), "move": move.strip(), "diagram": True})
     return notes
+
+
+def _chapters(items):
+    chapters = []
+    for item in items:
+        game, _separator, title = item.partition(":")
+        if not game.strip().isdigit() or not title.strip():
+            raise ProjectError([f"--chapter: escreva PARTIDA:TÍTULO (exemplo: 5:Finais de torre), não {item!r}."])
+        chapters.append({"title": title.strip(), "before": int(game)})
+    return chapters
 
 
 def _cover_value(name, text):
@@ -149,6 +165,7 @@ def changes_from(args):
         book=_given(**{name: get(name) for name in ("title", "subtitle", "author", "publisher", "footer", "index",
                                                   "page_size")}),
         content=_given(games=get("games"), search=get("search"), mode=get("exercise_mode"),
+                       chapters_by=get("chapters_by"), chapters=_chapters(get("chapters") or []),
                        notes=_diagram_notes(get("diagrams") or [])),
         layout=_given(theme=theme, comments=comments, diagram_style=get("style"), flip=get("flip"),
                       dark_adapt=get("dark_adapt"), css_file=_path(get("css")),
@@ -180,8 +197,8 @@ def project_from(source, args):
     else:
         base = _suggested(source) if source else {}
     changes = changes_from(args)
-    if "notes" in changes.get("content", {}):  # --diagram soma aos que o projeto ja tem
-        changes["content"]["notes"] = base.get("content", {}).get("notes", []) + changes["content"]["notes"]
+    for name in {"notes", "chapters"} & set(changes.get("content", {})):  # --diagram e --chapter somam aos do projeto
+        changes["content"][name] = base.get("content", {}).get(name, []) + changes["content"][name]
     project = book_project.merge(base, changes)
     if getattr(args, "cover", None) and not getattr(args, "cover_svg", None):
         project["cover"].pop("svg", None)  # pedir um modelo troca a capa desenhada do projeto

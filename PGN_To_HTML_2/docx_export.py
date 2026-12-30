@@ -11,7 +11,7 @@ import re
 import tempfile
 
 try:
-    from . import book_index, chess_diagrams, docx_fonts
+    from . import book_index, chapters, chess_diagrams, docx_fonts
     from .html_export import footer_lines, title_page_lines, toc_meta_parts
     from .models import BookInfo
     from .page_size import PAGE_SIZES
@@ -19,6 +19,7 @@ try:
     from .safe_write import ensure_folder, replacing
     from .page import (
         AnalysisLinks,
+        ChapterPage,
         Comment,
         Exercise,
         Figure,
@@ -38,6 +39,7 @@ try:
     from .figurines import figurine_parts
 except ImportError:
     import book_index
+    import chapters
     import chess_diagrams
     import docx_fonts
     from html_export import footer_lines, title_page_lines, toc_meta_parts
@@ -47,6 +49,7 @@ except ImportError:
     from safe_write import ensure_folder, replacing
     from page import (
         AnalysisLinks,
+        ChapterPage,
         Comment,
         Exercise,
         Figure,
@@ -94,6 +97,14 @@ def _flat(text):
     return re.sub(r"\s+", " ", text or "").lstrip()
 
 
+def _set_outline_level(paragraph, level):
+    """Nivel no Painel de Navegacao do Word, sem os estilos Titulo 1 e 2 (azuis, em outra fonte)."""
+    properties = paragraph._p.get_or_add_pPr()
+    outline = OxmlElement("w:outlineLvl")
+    outline.set(qn("w:val"), str(level))
+    properties.insert_element_before(outline, "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange")
+
+
 class DocxWriter:
     """Escreve elementos num python-docx Document."""
 
@@ -105,6 +116,7 @@ class DocxWriter:
         self._next_picture_id = document.part.next_id
         self._writers = {
             Heading: self._write_heading,
+            ChapterPage: self._write_chapter,
             Figure: self._write_figure,
             AnalysisLinks: self._write_analysislinks,
             Notice: self._write_notice,
@@ -214,10 +226,20 @@ class DocxWriter:
         self._writers[type(element)](element)
 
     def _write_heading(self, heading):
-        self._text("header_title", heading.title, bold=True)
+        _set_outline_level(self._text("header_title", heading.title, bold=True), 1)
         for line in (heading.info, heading.extra):
             if line:
                 self._text("header_info", line)
+
+    def _write_chapter(self, chapter):
+        title = self._text("header_title", chapter.title, bold=True)
+        title.paragraph_format.page_break_before = True
+        title.runs[0].font.size = Pt(20)
+        _set_outline_level(title, 0)
+        if chapter.subtitle:
+            self._text("header_info", chapter.subtitle, italic=True)
+        for text in chapter.paragraphs:
+            self._text("body", text).alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
     def _write_figure(self, figure):
         description = chess_diagrams.diagram_long_label(figure.fen, figure.caption, figure.move, figure.flipped)
@@ -447,18 +469,20 @@ def _write_title_page(document, info, game_count):
     document.add_page_break()
 
 
-def _write_table_of_contents(document, summaries, indexes=()):
+def _write_table_of_contents(document, summaries, indexes=(), blocks=()):
     title = document.add_paragraph()
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title_run = title.add_run("Sumário")
     title_run.bold = True
     title_run.font.size = Pt(14)
-    for summary in summaries:
-        parts = [f"{summary.index}. {summary.title}"]
-        meta = " • ".join(toc_meta_parts(summary))
-        if meta:
-            parts.append(meta)
-        document.add_paragraph().add_run(" | ".join(parts))
+    for part in chapters.parts(blocks, summaries):
+        if part.title:
+            chapter = document.add_paragraph()
+            chapter.paragraph_format.space_before = Pt(8)
+            chapter.add_run(part.title).bold = True
+        for summary in part.games:
+            meta = " • ".join(toc_meta_parts(summary))
+            document.add_paragraph().add_run(f"{summary.index}. {summary.title}" + (f" | {meta}" if meta else ""))
     for index in indexes:
         _add_hyperlink(document.add_paragraph(), f"#{index.id}", index.title)
     document.add_paragraph()
@@ -567,7 +591,7 @@ def write_docx_file(docx_path, conversion_result, timestamp=True, info=None):
         _write_cover(document, info.cover)
         _write_title_page(document, info, len(conversion_result.summaries))
         if conversion_result.summaries:
-            _write_table_of_contents(document, conversion_result.summaries, indexes)
+            _write_table_of_contents(document, conversion_result.summaries, indexes, conversion_result.blocks)
         _write_games(document, conversion_result, temp_dir, with_bookmarks=bool(indexes))
         if indexes:
             _write_indexes(document, indexes, len(conversion_result.blocks))

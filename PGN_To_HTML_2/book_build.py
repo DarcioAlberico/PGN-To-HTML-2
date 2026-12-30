@@ -15,7 +15,8 @@ import chess.pgn
 import chess.svg
 
 try:
-    from . import auto_diagrams, book_project, book_suggest, chess_diagrams, converter, cover, cover_spread, cover_svg, css_vars
+    from . import auto_diagrams, book_project, book_suggest, chapter_plan, chapters, chess_diagrams, converter, cover
+    from . import cover_spread, cover_svg, css_vars
     from . import games_filter, html_export, pgn_edit, theme_presets
     from .book_project import ProjectError, closest
     from .game_html import INLINE_COMMENT_MAX
@@ -26,6 +27,8 @@ except ImportError:
     import auto_diagrams
     import book_project
     import book_suggest
+    import chapter_plan
+    import chapters
     import chess_diagrams
     import converter
     import cover
@@ -337,6 +340,7 @@ def _book_text(project, text):
 def list_diagrams(project):
     """Diagramas que o livro vai ter: {"game", "white", "black", "move", "fen", "flip"}; move "0" e o inicio."""
     text, selected = _book_text(project, _source_text(project)[0])
+    selected = chapter_plan.plan(project.get("content", {}), text, selected)[1]
     to_move = project.get("layout", {}).get("flip", False)
     found = []
     for entry in converter.parse_book(text).entries:
@@ -468,10 +472,15 @@ def build_book(project, progress=None):
     if any(_extension(path) == ".docx" for path in outputs) and _styled(layout):
         notes.append("O DOCX não usa tema, variáveis nem CSS: sai com a formatação própria dele.")
     text, selected = _book_text(project, text)
+    planned, selected, chapter_notes = chapter_plan.plan(project.get("content", {}), text, selected)
+    notes += chapter_notes
     info = _finished_info(project, notes)
     with tempfile.TemporaryDirectory(prefix="pgn_livro_") as folder:
         result = converter.convert_pgn(text, output_dir=folder, selected_game_indexes=selected,
                                        progress_callback=progress, **options)
+        chapters.insert(result, planned)
+        if planned and not selected and selected is not None:
+            result.warnings.clear()  # so capitulos: "nenhuma partida selecionada" nao e problema aqui
         for path in outputs:
             if progress:
                 progress(f"Gravando {path}...")
@@ -479,6 +488,7 @@ def build_book(project, progress=None):
     return {
         "files": [_file_entry(path) for path in outputs],
         "blocks": len(result.blocks),
+        "chapters": sum(map(chapters.is_chapter, result.blocks)),
         "games": len(result.summaries),
         "invalid_games": result.invalid_games,
         "diagrams": sum(block.count('<figure class="diagram') for block in result.blocks),
@@ -512,7 +522,9 @@ def preview_pages(project, pages="1-3", width=900, game=None):
     wanted = book_project.parse_numbers(pages, "pages")
     content, partial = project.get("content", {}), False
     if game:
-        project = {**project, "content": {**content, "games": str(game), "search": ""}}
+        project = {**project, "content": {
+            **content, "games": str(game), "search": "",
+            "chapters": [item for item in content.get("chapters", []) if item.get("before") == game]}}
     elif not (content.get("games") or content.get("search")):
         count = len(converter.scan_pgn_headers(_source_text(project)[0]))
         partial = count > PREVIEW_GAMES
@@ -545,6 +557,7 @@ def inspect_pgn(path, search="", limit=50):
     return {
         "file": os.path.abspath(path),
         "suggested_title": title or "", "suggested_author": author or "",
+        "suggested_chapters_by": chapter_plan.TITLES if chapter_plan.has_titles(text) else "",
         "total_games": len(games),
         "games": [game_entry(game) for game in games[:limit]],
         "total_issues": len(issues),
@@ -683,8 +696,9 @@ def check_project(project):
     """Confere o projeto abrindo os arquivos dele, sem gravar nada: PGN, partidas, capa, CSS e motor."""
     text, warning = _source_text(project)
     _convert_options(project)
-    selected = _selected_games(project.get("content", {}), text)
-    notes = [warning] if warning else []
+    content = project.get("content", {})
+    _chapters, selected, notes = chapter_plan.plan(content, text, _selected_games(content, text))
+    notes += [warning] if warning else []
     if project.get("layout", {}).get("variables"):
         notes += css_notes(book_css(project))
     else:
