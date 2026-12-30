@@ -49,10 +49,10 @@ def media_blocks(css_text, query):
 
 
 class NightThemeTests(unittest.TestCase):
-    def test_night_is_a_theme_and_combinations_are_51(self):
+    def test_night_is_a_theme_and_every_combination_has_its_key(self):
         self.assertIn(("night", "Noturno"), theme_presets.THEMES)
         keys = {theme_presets.join_preset(t, c) for t, _ in theme_presets.THEMES for c, _ in theme_presets.COMMENT_STYLES}
-        self.assertEqual(len(keys), 51)
+        self.assertEqual(len(keys), len(theme_presets.THEMES) * len(theme_presets.COMMENT_STYLES))
         self.assertEqual(html_export.normalize_css_preset("noturno"), "night")
 
     def test_every_text_reaches_seven_to_one(self):

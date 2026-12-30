@@ -257,8 +257,15 @@ class ContrastTests(unittest.TestCase):
     def test_every_preset_meets_wcag_aa_contrast(self):
         # RNF-09: texto do livro, botoes de analise, exercicio e rodape, em todos os temas.
         import json
+        import shutil
         import subprocess
         import sys
+        from concurrent.futures import ThreadPoolExecutor
+
+        def probe(folder):
+            done = subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "contraste",
+                                   folder, "-"], check=True, capture_output=True, text=True, timeout=300)
+            return json.loads(done.stdout.strip().splitlines()[-1])
 
         with tempfile.TemporaryDirectory() as directory:
             text = "".join(
@@ -270,14 +277,20 @@ class ContrastTests(unittest.TestCase):
 
             # Todas as combinacoes tema x comentarios (eram as 20 antigas: o Noturno e os temas de
             # 2026-12-04 ficavam de fora).
-            presets = [theme_presets.join_preset(theme, comments) for theme, _ in theme_presets.THEMES
-                       for comments, _ in theme_presets.COMMENT_STYLES]
-            for preset in presets:
-                with open(os.path.join(directory, preset + ".html"), "w", encoding="utf-8") as out:
-                    out.write(app.gerar_html_final(result.blocks, css_preset=preset, summaries=result.summaries))
-            probe = subprocess.run([sys.executable, os.path.join(TESTS_DIR, "pagina_chromium.py"), "contraste",
-                                    directory, "-"], check=True, capture_output=True, text=True, timeout=300)
-        failing = {page: items for page, items in json.loads(probe.stdout.strip().splitlines()[-1]).items() if items}
+            # Uma pasta e um Chromium por estilo de comentario: as paginas abrem em paralelo.
+            folders = []
+            for comments, _ in theme_presets.COMMENT_STYLES:
+                folder = os.path.join(directory, comments)
+                shutil.copytree(os.path.join(directory, "Diagrams"), os.path.join(folder, "Diagrams"))
+                folders.append(folder)
+                for theme, _ in theme_presets.THEMES:
+                    preset = theme_presets.join_preset(theme, comments)
+                    with open(os.path.join(folder, preset + ".html"), "w", encoding="utf-8") as out:
+                        out.write(app.gerar_html_final(result.blocks, css_preset=preset, summaries=result.summaries))
+            with ThreadPoolExecutor(len(folders)) as pool:
+                pages = {page: items for found in pool.map(probe, folders) for page, items in found.items()}
+        self.assertEqual(len(pages), len(theme_presets.THEMES) * len(theme_presets.COMMENT_STYLES))
+        failing = {page: items for page, items in pages.items() if items}
         self.assertEqual(failing, {})
 
 
@@ -319,6 +332,29 @@ def _has_pymupdf():
 
 @unittest.skipUnless(_has_web_engine() and _has_pymupdf(), "Qt WebEngine ou PyMuPDF indisponivel")
 class PrintedBookTests(unittest.TestCase):
+    def _line_starts(self, preset):
+        """Margens esquerdas (em pontos) das linhas da partida no PDF do tema."""
+        import fitz
+        import html_export
+
+        with tempfile.TemporaryDirectory() as directory:
+            comment = "O plano das brancas continua o mesmo de antes. " * 60
+            result = app.convert_pgn(f'[White "A"]\n[Black "B"]\n\n1. e4 {{{comment}}} e5 *', output_dir=directory)
+            pdf_path = os.path.join(directory, "livro.pdf")
+            app.write_pdf_file(pdf_path, result, css_text=html_export.build_css(preset=preset))
+            with fitz.open(pdf_path) as pdf:
+                return {round(line["bbox"][0]) for page in pdf for block in page.get_text("dict")["blocks"]
+                        for line in block.get("lines", ())
+                        if "plano" in "".join(span["text"] for span in line["spans"])}
+
+    def test_publisher_theme_prints_in_two_columns(self):
+        half = 595 / 2  # A4 em pontos
+        starts = self._line_starts("publisher-quality")
+        self.assertTrue(any(x < half for x in starts) and any(x > half for x in starts), starts)
+
+    def test_everyman_theme_prints_in_one_column(self):
+        self.assertTrue(all(x < 595 / 2 for x in self._line_starts("publisher-everyman")))
+
     def test_exercise_is_not_split_across_pages(self):
         # Exportacao PDF padrao do programa (write_pdf_file sem renderer): o
         # Chromium do Qt WebEngine, sem Playwright. Nesta ordem, o exercicio

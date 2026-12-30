@@ -1,0 +1,126 @@
+/* Base dos modelos de editora (publisher-*.css): papel branco, comentario como texto corrido,
+   diagrama em tons de cinza e, na impressao, a partida em colunas (--book-columns). Na tela o
+   livro fica numa coluna so: em colunas, seria preciso rolar ate o fim e voltar ao topo. */
+:root {
+    --book-bg: #ffffff;
+    --book-ink: #111111;
+    --book-muted: #3d3d3d;
+    --book-caption: #222222;
+    --book-rule: #111111;
+    --book-toc-rule: #111111;
+    --book-accent: #111111;
+    --book-leading: 1.45;
+    --book-comment-bg: transparent;
+    --book-comment-border-width: 0;
+    --book-comment-indent: 0;
+    --book-comment-pad: 0;
+    --book-comment-space: 0;
+    --book-comment-style: normal;
+    --book-variant-bg: transparent;
+    --book-variant-border-width: 0;
+    --book-variant-indent: 1em;
+    --book-variant-pad: 0;
+    --book-variant-space: 0;
+    --book-variant-style: normal;
+    --book-exercise-bg: transparent;
+    --book-exercise-border: #8a8a8a;
+    --book-diagram-border: #111111;
+    --book-columns: 2;
+    --book-column-gap: 8mm;
+    --book-print-size: 10.5pt;
+    --book-diagram-size: 300px;
+}
+
+.headers {
+    margin: 2em 0 1em;
+    padding: 0;
+    border-bottom: 0;
+    font-variant: normal;
+    letter-spacing: 0;
+    font-size: 1em;
+    font-weight: bold;
+    line-height: 1.35;
+}
+
+.headers .info {
+    margin: 0;
+    font-size: 1em;
+    font-weight: normal;
+}
+
+.book-title h1,
+.book-title .book-publisher {
+    font-variant: normal;
+    letter-spacing: 0;
+}
+
+p.mainline {
+    margin: 0;
+}
+
+p.comment {
+    text-indent: 1em;
+}
+
+/* Comentario no meio dos lances e nas variantes: letra normal; so os lances da partida em negrito. */
+.cmt {
+    font-style: normal;
+    font-weight: normal;
+    color: var(--book-ink);
+}
+
+.diagram {
+    margin: 1em 0 1.2em;
+}
+
+/* A fonte de diagrama ja desenha a moldura do tabuleiro. */
+.diagram.diagram--merida .chess-merida-diagram {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+}
+
+.diagram img {
+    width: var(--book-diagram-size);
+    margin-top: 0;
+    box-shadow: none;
+    filter: grayscale(1);
+}
+
+.exercise {
+    margin: 1.6em 0;
+    padding: 12px 14px;
+}
+
+hr {
+    border-top: 0;
+    margin: 2.4em 0;
+}
+
+@media print {
+    body {
+        margin: 0;
+        padding: 0;
+        max-width: none;
+        font-size: var(--book-print-size);
+    }
+
+    .game {
+        columns: var(--book-columns);
+        column-gap: var(--book-column-gap);
+    }
+
+    .headers {
+        margin-top: 0;
+        break-inside: avoid;
+        break-after: avoid;
+    }
+
+    .diagram {
+        break-inside: avoid;
+    }
+
+    .toc {
+        break-after: page;
+    }
+}

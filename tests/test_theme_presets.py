@@ -31,9 +31,25 @@ class ThemePresetTests(unittest.TestCase):
         self.assertEqual(theme_presets.join_preset("modern", "plain"), "modern-plain")
         self.assertEqual(theme_presets.join_preset("classic", "boxed"), "classic")
 
-    def test_onze_temas_e_tres_estilos(self):
-        self.assertEqual(len(theme_presets.THEMES), 17)  # 10 temas, o Noturno (5.9) e 6 de 2026-12-04
+    def test_temas_e_tres_estilos(self):
+        self.assertEqual(len(theme_presets.THEMES), 24)  # 10 temas, o Noturno (5.9), 6 de 2026-12-04 e 7 de editoras
         self.assertEqual([key for key, _ in theme_presets.COMMENT_STYLES], ["boxed", "flat", "plain"])
+
+    def test_modelos_de_editora_somam_a_base_comum(self):
+        publishers = [key for key, _ in theme_presets.THEMES if key.startswith(theme_presets.PUBLISHER_PREFIX)]
+        self.assertEqual(len(publishers), 7)
+        for key in publishers:
+            with self.subTest(key=key):
+                self.assertEqual(theme_presets.preset_files(key, "flat"),
+                                 ("publisher.css", key + ".css", "comments-flat.css"))
+                self.assertIn("--book-columns", css_vars.root_variables(html_export.build_css(preset=key)))
+        self.assertEqual(theme_presets.preset_files("modern", "boxed"), ("modern.css",))
+
+    def test_nome_da_editora_vale_como_tema(self):
+        for name, key in (("quality-chess", "publisher-quality"), ("Everyman", "publisher-everyman"),
+                          ("solis", "publisher-solis"), ("new-in-chess", "publisher-nic")):
+            with self.subTest(name=name):
+                self.assertEqual(html_export.normalize_css_preset(name), key)
 
     def test_chave_desconhecida_e_erro(self):
         with self.assertRaises(ValueError):

@@ -1,0 +1,33 @@
+/* Estilo Thinkers Publishing: Times numa coluna, paragrafos separados por espaco, diagrama grande
+   no centro com a legenda em italico na margem esquerda e variantes recuadas. */
+:root {
+    --book-font-body: "Times New Roman", Times, serif;
+    --book-columns: auto;
+    --book-print-size: 12pt;
+    --book-comment-space: 0.6em;
+    --book-variant-space: 0.6em;
+    --book-variant-indent: 1.8em;
+    --book-diagram-size: 340px;
+}
+
+.headers {
+    font-size: 1.25em;
+}
+
+.headers .info {
+    font-size: 0.8em;
+    font-style: italic;
+}
+
+p.mainline {
+    margin: 0.8em 0;
+}
+
+p.comment {
+    text-indent: 0;
+}
+
+.diagram-caption {
+    text-align: left;
+    font-size: 1em;
+}

@@ -1,0 +1,47 @@
+/* Estilo New In Chess: duas colunas, texto com serifa, titulos em Franklin Gothic e a partida num
+   quadro cinza de cantos arredondados. */
+:root {
+    --book-font-body: "Joanna Nova", Cambria, Georgia, serif;
+    --book-font-ui: "Franklin Gothic Medium", "Arial Narrow", Arial, sans-serif;
+    --book-print-size: 10pt;
+    --book-exercise-border: #6b6b6b;
+}
+
+.headers {
+    padding: 6px 10px;
+    border: 1px solid #9a9a9a;
+    border-radius: 7px;
+    background: #ececec;
+    color: #111111;
+    text-align: center;
+}
+
+.headers .game-title,
+.book-title h1,
+.toc h2,
+.exercise h2,
+.exercise h3 {
+    font-family: var(--book-font-ui);
+    font-weight: normal;
+}
+
+.headers .game-title {
+    font-size: 1.12em;
+}
+
+.headers .info {
+    color: #333333;
+    font-size: 0.9em;
+}
+
+p.mainline {
+    margin: 0.45em 0;
+}
+
+p.comment {
+    text-indent: 0;
+}
+
+.exercise {
+    border-width: 0 0 0 3px;
+}

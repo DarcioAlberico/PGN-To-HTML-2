@@ -3,7 +3,7 @@
 
 Antes eram 20 entradas numa lista so (10 temas, mais 5 "comentarios limpos" e
 5 "sem fundo"). Aqui sao dois eixos independentes: 10 temas e 3 estilos de
-comentario. Desde 2026-12-04, 17 temas: 51 combinacoes. A chave de texto continua a mesma das 20 antigas
+comentario. Desde 2026-12-30, 24 temas (7 no estilo de editoras de xadrez): 72 combinacoes. A chave de texto continua a mesma das 20 antigas
 (preferencias salvas e linha de comando seguem valendo).
 
 Puro, sem Qt e sem leitura de arquivo: html_export carrega os CSS.
@@ -28,7 +28,18 @@ THEMES = (
     ("large-print", "Letra grande"),
     ("compact", "Compacto"),
     ("night", "Noturno"),
+    ("publisher-quality", "Estilo Quality Chess"),
+    ("publisher-course", "Estilo Quality Chess (treino)"),
+    ("publisher-everyman", "Estilo Everyman Chess"),
+    ("publisher-nic", "Estilo New In Chess"),
+    ("publisher-gambit", "Estilo Gambit"),
+    ("publisher-thinkers", "Estilo Thinkers Publishing"),
+    ("publisher-solis", "Estilo Solis"),
 )
+
+# Os modelos de editora somam o proprio CSS a este (colunas na impressao, diagrama em cinza).
+PUBLISHER_PREFIX = "publisher-"
+_PUBLISHER_BASE = "publisher.css"
 
 # boxed: o CSS base (recuo, fundo e filete). flat: sem recuo nem filete, com
 # fundo (comments-flat.css). plain: com recuo, sem fundo nem filete (comments-plain.css).
@@ -61,7 +72,8 @@ def join_preset(theme, comments):
 
 def preset_files(theme, comments):
     """Arquivos de styles/ que o tema soma ao CSS base, na ordem."""
-    return tuple(name for name in (_THEME_FILES[theme], _COMMENT_FILES[comments]) if name)
+    base = _PUBLISHER_BASE if theme.startswith(PUBLISHER_PREFIX) else None
+    return tuple(name for name in (base, _THEME_FILES[theme], _COMMENT_FILES[comments]) if name)
 
 
 def is_preset(key):

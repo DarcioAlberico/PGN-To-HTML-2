@@ -1,0 +1,51 @@
+/* Estilo Quality Chess, livros de treino: nomes em branco numa tarja preta, torneio centralizado
+   embaixo e a legenda em negrito acima do diagrama. */
+:root {
+    --book-font-body: "Adobe Garamond Pro", "EB Garamond", Garamond, "Palatino Linotype", serif;
+    --book-print-size: 11.5pt;
+    --book-leading: 1.3;
+}
+
+.headers {
+    text-align: center;
+}
+
+.headers .game-title {
+    padding: 1px 8px;
+    background: #111111;
+    color: #ffffff;
+    border-top: 3px double #ffffff;
+    box-shadow: 0 -2px 0 #111111;
+}
+
+.headers .info {
+    margin-top: 2px;
+    font-size: 0.88em;
+}
+
+.diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.diagram-caption {
+    order: -1;
+    margin: 0 0 4px;
+    font-style: normal;
+    font-weight: bold;
+}
+
+.exercise {
+    border-width: 1px 0;
+}
+
+.exercise h2,
+.exercise h3 {
+    text-align: center;
+    font-size: 1.05em;
+}
+
+.exercise-solution {
+    font-style: italic;
+}

@@ -69,6 +69,12 @@ class HelperStyleTests(unittest.TestCase):
         self.assertIn("max-width:620px", ph.inject_helper_style("<head></head>", "ereader"))
         self.assertTrue(ph.inject_helper_style("<head></HEAD>", "a4").endswith("</style></head>"))
 
+    def test_folha_a4_mostra_as_colunas_dos_modelos_de_editora(self):
+        book = "<head><style>:root{--book-columns: 2;}</style></head>"
+        self.assertIn("columns:var(--book-columns)", ph.inject_helper_style(book, "a4"))
+        self.assertNotIn("columns:var", ph.inject_helper_style(book, "normal"))
+        self.assertNotIn("columns:var", ph.inject_helper_style("<head></head>", "a4"))
+
     def test_nao_repete_e_sem_head_vai_no_inicio(self):
         once = ph.inject_helper_style("<p>x</p>")
         self.assertTrue(once.startswith(f'<style id="{ph.HELPER_STYLE_ID}">'))
