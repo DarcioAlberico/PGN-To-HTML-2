@@ -133,12 +133,17 @@ def svg_to_image(svg_text, width=WIDTH):
 
 
 def svg_to_png_bytes(svg_text, width=WIDTH):
+    return image_to_png_bytes(svg_to_image(svg_text, width))
+
+
+def image_to_png_bytes(image):
+    """PNG de uma QImage."""
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    if not svg_to_image(svg_text, width).save(buffer, "PNG"):
+    if not image.save(buffer, "PNG"):
         raise RuntimeError("Não foi possível gerar o PNG da capa.")
     buffer.close()
     return bytes(data.data())
@@ -216,7 +221,11 @@ def build_book_cover(settings, info, png_width=EBOOK_WIDTH_PX):
     errors = cover_errors(text.title, text.author)
     if errors:
         raise ValueError(" ".join(errors.values()))
-    svg = render_cover_svg(settings, text)
+    return book_cover_from_svg(render_cover_svg(settings, text), text, png_width)
+
+
+def book_cover_from_svg(svg, text, png_width=EBOOK_WIDTH_PX):
+    """BookCover de um SVG pronto: o do catalogo ou o desenhado pelo usuario (cover_svg)."""
     # O PNG de impressao (300 dpi, ~0,4 s) nao e feito aqui, na thread da janela: o DOCX o gera ao
     # exportar, na thread de fundo (docx_export._print_png).
     return BookCover(svg=svg, png=svg_to_png_bytes(svg, png_width), alt=alt_text(text),
@@ -368,15 +377,18 @@ def dominant_color(svg_text, sample_width=48):
     return counts.most_common(1)[0][0]
 
 
-def build_spread(settings, text, guides=False):
-    """cover_spread.Spread com a cor da contracapa resolvida (em automatico, pela cor da frente)."""
+def build_spread(settings, text, guides=False, front_svg=""):
+    """cover_spread.Spread com a cor da contracapa resolvida (em automatico, pela cor da frente).
+
+    front_svg: a frente desenhada pelo usuario (cover_svg); vazio = a do modelo."""
     try:
         from . import cover_spread
     except ImportError:
         import cover_spread
 
-    dominant = "" if settings.back_color else dominant_color(render_cover_svg(settings, text))
-    return cover_spread.render_spread_svg(settings, text, guides, cover_spread.back_choice(settings, dominant))
+    dominant = "" if settings.back_color else dominant_color(front_svg or render_cover_svg(settings, text))
+    return cover_spread.render_spread_svg(settings, text, guides, cover_spread.back_choice(settings, dominant),
+                                          front_svg)
 
 
 def write_spread_pdf(spread, path, title=""):

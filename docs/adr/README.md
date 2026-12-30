@@ -11,3 +11,4 @@ Cada registro diz o contexto, a decisão e as consequências, inclusive as ruins
 | [0005](0005-png-pelo-qtsvg.md) | PNG do diagrama clássico pelo QtSvg, sem Cairo | F8 | Aceita |
 | [0006](0006-executavel-com-dois-programas.md) | Executável PyInstaller com dois programas na mesma pasta | F8 | Aceita |
 | [0007](0007-marcadores-de-diagrama.md) | `[%diag]` como sinônimo de `#diagram` | Pendências | Aceita |
+| [0008](0008-projeto-e-servidor-mcp.md) | Projeto do livro em JSON e servidor MCP próprio para a IA | CLI | Aceita |

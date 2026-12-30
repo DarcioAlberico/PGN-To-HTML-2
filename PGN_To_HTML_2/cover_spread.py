@@ -212,8 +212,8 @@ def spread_spine_mm(settings):
     return spine_width_mm(settings.pages or DEFAULT_PAGES, settings.paper)
 
 
-def _front_inner(settings, text):
-    svg = render_cover_svg(settings, text)
+def _front_inner(settings, text, front_svg=""):
+    svg = front_svg or render_cover_svg(settings, text)
     inner = re.search(r"<svg\b[^>]*>(.*)</svg>\s*$", svg, re.S).group(1)
     return re.sub(r"<title>.*?</title>", "", inner, count=1, flags=re.S)
 
@@ -330,7 +330,7 @@ def _guide_lines(bleed, spine_x, spine, total_w, total_h):
     return lines
 
 
-def render_spread_svg(settings, text, guides=False, back_color="bg"):
+def render_spread_svg(settings, text, guides=False, back_color="bg", front_svg=""):
     """Spread com contracapa, lombada e capa, com sangria. guides: linhas de corte e dobra (previa).
     back_color: "bg" ou "accent", a cor da contracapa (back_choice)."""
     template = get_template(settings.template_id) or list_templates()[0]
@@ -363,7 +363,7 @@ def render_spread_svg(settings, text, guides=False, back_color="bg"):
     # (o que passa da borda direita fica fora da pagina). Encostada na lombada.
     scale = total_h / HEIGHT
     parts.append(f'<g transform="translate({spine_x + spine:.1f},0) scale({scale:.5f})">'
-                 f"{_front_inner(settings, text)}</g>")
+                 f"{_front_inner(settings, text, front_svg)}</g>")
 
     # A lombada por ultimo: cobre a ponta das linhas de textura das duas faces.
     parts.append(f'<rect x="{spine_x:.1f}" y="0" width="{spine:.1f}" height="{total_h:.1f}" fill="{spine_fill}"/>')

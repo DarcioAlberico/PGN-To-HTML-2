@@ -763,7 +763,7 @@ def _footer_html(info, timestamp):
     return "<footer>" + "".join(f"<p>{_escape_html(line)}</p>" for line in lines) + "</footer>" if lines else ""
 
 
-def write_html_bundle(html_path, conversion_result, timestamp=True, info=None):
+def write_html_bundle(html_path, conversion_result, timestamp=True, info=None, css_text=None):
     """HTML do livro com o CSS dentro, como na janela; ao lado, so Fonts/ e Diagrams/.
 
     Um style.css comum quebrava o livro anterior da mesma pasta e apagava o do usuario."""
@@ -774,6 +774,7 @@ def write_html_bundle(html_path, conversion_result, timestamp=True, info=None):
             conversion_result.blocks,
             timestamp=timestamp,
             info=info,
+            css_text=css_text,
             diagram_style=conversion_result.diagram_style,
             font_href=chess_diagrams.get_diagram_font_href(conversion_result.diagram_style),
             summaries=conversion_result.summaries,

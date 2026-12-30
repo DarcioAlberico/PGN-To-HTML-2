@@ -104,18 +104,59 @@ O formato vem da extensão do arquivo de saída: `.html`, `.epub`, `.docx` ou `.
 
 ```powershell
 pgn-to-html partidas.pgn -o livro.html --title "Meu livro" --style fonte
-pgn-to-html partidas.pgn -o livro.epub --exercise-mode both --no-timestamp
+pgn-to-html partidas.pgn -o livro.pdf -o livro.epub --theme publisher-quality --var accent=#7A1F1F
 ```
 
-- `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`.
-- `--index players|openings|both`: índices de jogadores, de aberturas ou os dois no fim do livro.
-- `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam). Sem ela, brancas sempre embaixo.
-- `--title`, `--author`, `--footer`: título e autor (metadados de todos os formatos) e um texto no fim do livro, antes da data de geração.
-- `--inline-limit N`: comentário de até N caracteres fica no parágrafo de lances (padrão 120; `0`: sempre em parágrafo próprio).
+Essa é a forma curta do comando `converter`. Todos os comandos (`pgn-to-html COMANDO --help` mostra as opções):
+
+| Comando | O que faz |
+|---|---|
+| `converter` | Gera o livro a partir de um PGN ou de um projeto `.json`; `-o` repetido grava vários formatos de uma vez |
+| `projeto novo`, `validar`, `esquema` | Cria, confere e descreve o [arquivo de projeto](#projeto-do-livro) |
+| `capa` | Só a capa, em PNG, SVG ou PDF; `--full` faz contracapa, lombada e capa; `--print`, o PDF/X-1a para gráfica |
+| `capas` | Procura modelos de capa por estilo, paleta, tipografia, categoria ou texto; `--sheet` monta uma imagem com as capas lado a lado |
+| `previa` | Páginas do livro em PNG, para conferir a diagramação sem gerar o livro inteiro |
+| `analisar`, `validar` | Partidas, título e autor sugeridos e problemas de um PGN |
+| `diagrama` | Diagrama avulso, de um FEN ou de um lance de uma partida |
+| `opcoes`, `css` | Tudo o que se pode escolher (temas, variáveis, paletas...) e o CSS final do livro |
+| `guia`, `mcp` | [Uso por uma IA](#uso-por-uma-ia) |
+
+Opções do livro (valem em `converter`, `projeto novo` e `previa`):
+
+- **Diagramação:** `--theme TEMA`, `--comments boxed|flat|plain`, `--var NOME=VALOR` (variável do tema: `accent=#7A1F1F`, `size=110%`), `--css ARQUIVO` (regras somadas no fim), `--dark-adapt`. O DOCX não usa tema nem CSS, e o programa avisa.
+- **Diagramas:** `--style`: `classic` (padrão), `fonte` (a fonte de diagrama padrão, Cuernavaca; `merida`, o nome antigo, também vale) ou `font:<arquivo>`. `--flip`: tabuleiro do lado de quem joga (pretas embaixo quando as pretas jogam).
+- **Conteúdo:** `--games 1-3,7`, `--search "tal 1960"`, `--exercise-mode book|exercises|both`, `--index players|openings|both` (índices de jogadores e de aberturas no fim do livro), `--inline-limit N` (comentário de até N caracteres fica no parágrafo de lances; padrão 120; `0`: sempre em parágrafo próprio), `--engine EXECUTÁVEL` com `--depth N` (análise com Stockfish ou outro motor UCI).
+- **Dados e capa:** `--title`, `--subtitle`, `--author`, `--publisher`, `--footer`; `--cover MODELO`, `--cover-image IMAGEM`, `--cover-svg ARQUIVO`, `--cover-set CAMPO=VALOR` (veja [Capa](#capa)); `--list-covers` lista todos os modelos.
 - `--no-timestamp`: sem data de geração. A mesma entrada gera os mesmos bytes, o que serve para versionar livros.
-- `--subtitle`, `--publisher`, `--cover MODELO`, `--cover-image IMAGEM`: capa (veja [Capa](#capa)); `--list-covers` lista os modelos.
-- Os avisos (lance ilegal, texto fora de partida, codificação) vão para o stderr.
-- Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
+- Os avisos (lance ilegal, texto fora de partida, codificação, contraste baixo) vão para o stderr. Código de saída: `0` sem avisos; `2` com avisos (o livro é gravado mesmo assim); `1` em erro.
+- `--json` (depois do comando): o resultado, ou o erro, sai em stdout como um objeto JSON.
+
+#### Projeto do livro
+
+Um `.json` com tudo o que define o livro: PGN, dados, partidas, diagramação, capa e saídas. Gera o mesmo livro quantas vezes for preciso, e dá para versionar.
+
+```powershell
+pgn-to-html projeto novo partidas.pgn -o livro.json --author "Ana Souza" --theme publisher-nic --cover cavalo.marinho
+pgn-to-html previa livro.json -o previa --pages 1-4
+pgn-to-html converter livro.json
+```
+
+As opções dadas junto com um projeto valem por cima dele, sem mudar o arquivo. Campo desconhecido ou valor inválido é erro, com o nome do campo e a sugestão mais parecida.
+
+### Uso por uma IA
+
+O programa funciona como ferramenta de uma IA (Claude Code, Claude Desktop ou outro cliente MCP): ela lê o PGN, desenha a capa, escolhe e ajusta a diagramação, **vê as imagens do resultado** e corrige antes de gerar o livro. Não precisa de chave de API no programa.
+
+```powershell
+claude mcp add pgn-to-html -- pgn-to-html mcp --root C:\Livros
+```
+
+Com o executável, sem Python, o comando é o caminho do `pgn-to-html-cli.exe` seguido de `mcp --root C:\Livros`. Depois é só pedir: "faça um livro com `linares.pgn`, capa escura com a posição final da primeira partida".
+
+- **Ferramentas:** `guia`, `opcoes`, `analisar_pgn`, `salvar_projeto`, `comparar_capas`, `capa`, `previa`, `gerar_livro` e `diagrama`. O livro fica num projeto `.json` comum, que você também abre pela linha de comando.
+- **Capa:** a IA usa um dos modelos do catálogo ou desenha uma do zero em SVG, com atalhos para peças, tabuleiros e texto que se ajusta à caixa. O programa confere o contraste e avisa o que saiu da folha.
+- **Limites:** a IA só lê e grava dentro das pastas de `--root` (padrão: a pasta atual), não troca um livro já gravado sem dizer que quer trocar e só usa motor de análise se você ligar com `--engine`.
+- **Sem MCP:** uma IA com acesso ao terminal usa os mesmos comandos com `--json`; `pgn-to-html guia` ensina o caminho.
 
 Sem instalar, `python PGN_To_HTML_2\cli.py ...` e `python PGN_To_HTML_2\PGN_para_Livro_PERFEITO8.py` também funcionam.
 
@@ -184,8 +225,11 @@ Na linha de comando:
 ```powershell
 pgn-to-html partidas.pgn -o livro.epub --title "Finais" --author "Ana Souza" --publisher "Editora Xeque" --cover medalhao.noite.classica
 pgn-to-html partidas.pgn -o livro.pdf --title "Finais" --author "Ana Souza" --cover-image foto.jpg
-pgn-to-html --list-covers
+pgn-to-html capas --category pecas -n 9 --sheet capas.png
+pgn-to-html capa -o capa.pdf --title "Finais" --author "Ana Souza" --cover diagrama.noite --cover-set position="8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"
 ```
+
+`--cover` aceita também só o estilo ou `estilo.paleta`. `--cover-set` ajusta o resto: cores, fonte e tamanho do título, alinhamento, textura, posição do diagrama, sinopse, ISBN, páginas e papel. `--cover-svg` usa uma capa desenhada por você (folha de 1200 × 1697); os atalhos `<text-box>`, `<chess-piece>` e `<chess-board>` estão em `pgn-to-html guia`.
 
 ## Exportação PDF
 
@@ -294,7 +338,10 @@ Pacote `PGN_To_HTML_2/`:
 | `html_export.py`, `epub_export.py`, `docx_export.py`, `pdf_export.py` | Um exportador por formato, todos a partir do mesmo resultado |
 | `qt_pdf.py` | Impressão em PDF com o Qt WebEngine, num processo filho |
 | `chess_diagrams.py` | Diagramas (SVG e PNG pelo QtSvg, fontes de xadrez), fontes em `Fonts/` |
-| `cli.py` | Linha de comando |
+| `cli.py`, `cli_options.py` | Linha de comando: comandos e opções do livro |
+| `book_project.py`, `book_build.py` | Projeto do livro (esquema e validação) e o que o programa faz sem janela: livro, capa, prévia, análise |
+| `mcp_server.py`, `ai_guide.py` | Servidor MCP e guia para a IA |
+| `cover_svg.py`, `page_images.py` | Capa desenhada em SVG; páginas do PDF e folha de capas em imagem |
 | `cover_base.py`, `cover.py`, `cover_styles.py`, `cover_textures.py` | Capa: medidas, cores, paletas e tipografias; catálogo de modelos e SVG; estilos novos; texturas de fundo |
 | `cover_raster.py`, `cover_dialog.py`, `cover_history.py`, `cover_print.py` | Capa: PNG/PDF pelo QtSvg; editor de capas; desfazer e refazer; PDF/X-1a pelo DesignCraft (opcional) |
 | `pgn_qt_window.py`, `worker.py`, `ui_messages.py` | Janela Qt, tarefas em segundo plano (uma por vez) e mensagens de resultado |
