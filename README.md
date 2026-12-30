@@ -6,6 +6,8 @@ Converte arquivos PGN em livros de xadrez: HTML, EPUB, DOCX e PDF. Lê as partid
 
 ### Instalador para Windows (sem Python)
 
+**[Baixar o instalador](https://github.com/DarcioAlberico/PGN-To-HTML-2/releases/latest)** (versão mais recente, Windows de 64 bits)
+
 `PGN-To-HTML-<versão>-instalador.exe` (cerca de 120 MB) instala o programa só para você, sem pedir administrador (a primeira tela deixa escolher "todos os usuários"), cria o atalho no menu Iniciar e, se você marcar, na área de trabalho. Marcado por padrão: o programa entra em **Abrir com** dos arquivos `.pgn`, sem virar o programa padrão (o ChessBase, por exemplo, continua abrindo os PGN com dois cliques). Abrir um PGN por ali, ou arrastá-lo sobre o atalho, já abre o arquivo na janela. Desinstala por **Configurações ▸ Aplicativos**, sem deixar nada; as preferências do programa ficam, para uma próxima instalação. Uma versão nova instala por cima da anterior.
 
 O programa tem ícone próprio (um cavalo sobre um livro aberto), que aparece na janela, na barra de tarefas, nos atalhos e no instalador. Os `.pgn` ganham um ícone de documento quando o programa vira o padrão deles.
