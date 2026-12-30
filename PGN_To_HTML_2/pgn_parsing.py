@@ -35,7 +35,19 @@ EXERCISE_COMMENT_PATTERN = re.compile(
 )
 # Comandos que programas de xadrez gravam dentro do comentário. São dados para
 # máquina, não texto para o leitor.
-ENGINE_COMMAND_PATTERN = re.compile(r"\[%\s*(?:clk|emt|eval|csl|cal|mdl)\b[^\]]*\]", re.IGNORECASE)
+# evp: grafico de avaliacao da partida (ChessBase); c_...: setas e casas do Chess.com.
+ENGINE_COMMAND_PATTERN = re.compile(
+    r"\[%\s*(?:clk|emt|eval|evp|csl|cal|mdl|timestamp|c_[a-z]+)\b[^\]]*\]", re.IGNORECASE)
+# Pergunta de treino do ChessBase: [%tqu "En","Pergunta?","dica","...","e2e4","",10]. O leitor quer a
+# pergunta; dicas, lances e pontos sao do programa. O idioma, duas letras, nem sempre vem.
+TRAINING_PATTERN = re.compile(r"\[%\s*tqu\b(?P<fields>[^\]]*)\]", re.IGNORECASE)
+_TRAINING_QUESTION = re.compile(r'\s*(?:"[A-Za-z]{2}"\s*,\s*)?"(?P<question>[^"]*)"')
+# Figurinos que o ChessBase grava como caracteres de uso privado (U+E024 a U+E028): sem a fonte dele,
+# um quadrado vazio. So antes de uma casa: outros programas dao outro uso aos mesmos codigos.
+_CHESSBASE_PIECE = re.compile("[\ue024-\ue028](?=[a-hx1-8])")
+# Quebra de paragrafo dentro de um comentario: linha em branco ou " --- ", como sai de alguns conversores.
+_PARAGRAPH_BREAK = re.compile(r"[^\S\n]*\n[^\S\n]*\n\s*|(?:^|\s+)-{3,}(?:\s+|$)")
+PARAGRAPH = "\u2029"
 
 
 def comment_requests_diagram(comment):
@@ -53,8 +65,8 @@ def _strip_marker(pattern, comment):
         # Sem marcador, o texto e do anotador: nada de cortar pontuacao.
         return comment.strip()
     cleaned = pattern.sub("", comment)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    return cleaned.strip(" \t\r\n,;:-")
+    cleaned = re.sub(r"\s{2,}", _one_space, cleaned)
+    return cleaned.strip(" \t\r\n,;:-" + PARAGRAPH)
 
 
 def strip_diagram_marker(comment):
@@ -83,8 +95,24 @@ def strip_exercise_marker(comment):
 
 
 def strip_engine_commands(comment):
-    cleaned = ENGINE_COMMAND_PATTERN.sub("", comment or "")
-    return re.sub(r"\s{2,}", " ", cleaned).strip()
+    """Texto do comentario sem os dados para maquina; PARAGRAPH separa os paragrafos."""
+    cleaned = TRAINING_PATTERN.sub(_training_question, ENGINE_COMMAND_PATTERN.sub("", comment or ""))
+    cleaned = _CHESSBASE_PIECE.sub(lambda match: "KQRBN"[ord(match[0]) - 0xE024], cleaned)
+    cleaned = _PARAGRAPH_BREAK.sub(PARAGRAPH, cleaned)
+    return re.sub(r"\s{2,}", _one_space, cleaned).strip()
+
+
+def _one_space(match):
+    return PARAGRAPH if PARAGRAPH in match[0] else " "
+
+
+def _training_question(match):
+    question = _TRAINING_QUESTION.match(match["fields"])
+    return f" {question['question']} " if question else " "
+
+
+def paragraphs(comment):
+    return [part.strip() for part in comment.split(PARAGRAPH) if part.strip()]
 
 
 def clean_control_markers(comment):

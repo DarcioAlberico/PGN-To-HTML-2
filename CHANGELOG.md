@@ -13,6 +13,9 @@
 - **Soluções dos exercícios no PDF.** Saíam fechadas: o leitor via a palavra "Solução" e nunca a resposta. Agora cada exercício traz o número da solução, e a lista vai no fim do livro, com links. Vale também para a impressão do HTML; na tela a solução continua abrindo com um clique.
 - No papel, o cabeçalho da partida não se separa mais dela no fim da página, nem a legenda do diagrama.
 - Capas com peça ou tabuleiro esmaecido (Cavalo, Faixa central, Tabuleiro ao fundo, Torre e Passeio do cavalo) saem em vetor no PDF, sem o fio em volta da peça. Com textura no fundo, continuam como imagem.
+- **PGN do ChessBase sem restos de programa no texto** (medido em 403 livros reais): o gráfico de avaliação `[%evp …]` não aparece mais; da pergunta de treino `[%tqu …]` fica só a pergunta; os figurinos que saíam como quadrado vazio viram a letra da peça; e o lance nulo não é impresso (`1. --` depois de um prefácio; "27. h5! seguido de 28. Ng4" em vez de "27... -- 28. Ng4").
+- A pontuação que abre o comentário fica junto do lance: "3. Bb5, para enfrentar" em vez de "3. Bb5 , para enfrentar", e nenhum parágrafo começa por ponto ou vírgula solta (182 dos 403 livros tinham isso).
+- Comentário longo com ` --- ` ou linha em branco sai em parágrafos separados.
 - PDF pelo Playwright (a reserva, sem Qt WebEngine) com as mesmas margens do PDF do Qt.
 
 ## 2.1.0 (2026-12-30)
