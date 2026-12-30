@@ -1,0 +1,146 @@
+# -*- coding: utf-8 -*-
+"""Opcoes do livro na linha de comando -> projeto (book_project)."""
+import os
+
+try:
+    from . import book_project, html_export, theme_presets
+    from .book_project import COVER_SCHEMA, ProjectError, closest
+except ImportError:
+    import book_project
+    import html_export
+    import theme_presets
+    from book_project import COVER_SCHEMA, ProjectError, closest
+
+_HAS_OWN_OPTION = ("template", "image", "svg")
+COVER_FIELDS = [name for name in COVER_SCHEMA["properties"] if name not in _HAS_OWN_OPTION]
+
+
+def add_info_options(parser):
+    group = parser.add_argument_group("dados do livro")
+    group.add_argument("--title", help="título do livro")
+    group.add_argument("--subtitle", help="subtítulo (capa e metadados)")
+    group.add_argument("--author", help="autor (metadados de todos os formatos)")
+    group.add_argument("--publisher", help="editora (capa e metadados)")
+    group.add_argument("--footer", help="texto no fim do livro, antes da data de geração")
+
+
+def add_cover_options(parser):
+    group = parser.add_argument_group("capa (exige título e autor)")
+    group.add_argument("--cover", metavar="MODELO", help="modelo do catálogo: estilo, estilo.paleta ou "
+                       "estilo.paleta.tipografia (veja o comando capas)")
+    group.add_argument("--cover-image", metavar="IMAGEM",
+                       help="imagem da capa (PNG, JPEG...); sem --cover, usa o modelo de foto em página inteira")
+    group.add_argument("--cover-svg", metavar="ARQUIVO", help="capa desenhada em SVG (veja o comando guia)")
+    group.add_argument("--cover-set", metavar="CAMPO=VALOR", action="append", default=[],
+                       help="ajuste da capa, quantas vezes quiser: " + ", ".join(COVER_FIELDS))
+
+
+def add_layout_options(parser):
+    group = parser.add_argument_group("diagramação")
+    group.add_argument("--theme", metavar="TEMA", help="tema do livro (lista: pgn-to-html opcoes temas)")
+    group.add_argument("--comments", choices=[key for key, _label in theme_presets.COMMENT_STYLES],
+                       help="estilo dos comentários: em caixa, faixa sem recuo ou recuo sem fundo")
+    group.add_argument("--var", metavar="NOME=VALOR", action="append", default=[],
+                       help="variável do tema, quantas vezes quiser: accent=#7A1F1F, size=110%% (lista: opcoes variaveis)")
+    group.add_argument("--css", metavar="ARQUIVO", help="CSS somado no fim do tema")
+    group.add_argument("--dark-adapt", action="store_true", help="o HTML escurece quando o leitor usa modo escuro")
+    group.add_argument("--style", help="diagramas: classic (imagem), fonte (a fonte de diagrama padrão; merida "
+                       "também vale) ou font:<arquivo>")
+    group.add_argument("--flip", action="store_true",
+                       help="tabuleiro do lado de quem joga: pretas embaixo quando as pretas jogam "
+                            "([%%diag flip] no comentário inverte um diagrama só, com ou sem esta opção)")
+
+
+def add_content_options(parser):
+    group = parser.add_argument_group("conteúdo")
+    group.add_argument("--games", metavar="N-M,N", help="só estas partidas, por número: 1-3,7")
+    group.add_argument("--search", metavar="TEXTO", help="só as partidas com estas palavras (jogador, evento, ECO, resultado)")
+    group.add_argument("--exercise-mode", choices=["book", "exercises", "both"],
+                       help="livro (padrão), só os exercícios ou os dois")
+    group.add_argument("--inline-limit", type=int, metavar="N",
+                       help="comentário de até N caracteres fica no parágrafo de lances (padrão 120; 0: nunca)")
+    group.add_argument("--engine", metavar="EXECUTÁVEL", help="analisa os lances com um motor UCI (Stockfish)")
+    group.add_argument("--depth", type=int, metavar="N", help="profundidade da análise (padrão 12)")
+    group.add_argument("--no-timestamp", action="store_true", help="sem data de geração: saída reproduzível")
+
+
+def _assignments(items, option):
+    pairs = {}
+    for item in items:
+        name, separator, value = item.partition("=")
+        if not separator or not name.strip():
+            raise ProjectError([f"{option}: escreva NOME=VALOR, não {item!r}."])
+        pairs[name.strip()] = value.strip()
+    return pairs
+
+
+def _cover_value(name, text):
+    """Texto da linha de comando no tipo que o campo da capa pede."""
+    if name not in COVER_FIELDS:
+        raise ProjectError([f"--cover-set: campo desconhecido: {name}.{closest(name, COVER_FIELDS)}"])
+    kind = COVER_SCHEMA["properties"][name]["type"]
+    if kind == "boolean":
+        return {"true": True, "sim": True, "1": True, "false": False, "não": False, "nao": False, "0": False}.get(
+            text.lower(), text)
+    try:
+        return {"number": float, "integer": int}.get(kind, str)(text)
+    except ValueError:
+        return text  # a validacao do projeto explica o tipo esperado
+
+
+def _theme(name, comments):
+    """(tema, comentarios) de um nome da lista ou de um apelido ('revista', 'magazine-plain')."""
+    try:
+        theme, own_comments = theme_presets.split_preset(html_export.normalize_css_preset(name))
+    except ValueError:
+        keys = [key for key, _label in theme_presets.THEMES]
+        raise ProjectError([f"--theme: tema desconhecido: {name}.{closest(name, keys)}"]) from None
+    return theme, comments or (own_comments if own_comments != "boxed" else None)
+
+
+def _path(value):
+    return os.path.abspath(value) if value else None
+
+
+def _given(**values):
+    """So o que foi pedido: opcao ausente nao apaga o que esta no projeto."""
+    return {name: value for name, value in values.items() if value not in (None, False, {}, [])}
+
+
+def changes_from(args):
+    """Projeto parcial com as opcoes dadas. args pode vir de um comando que so tem parte delas."""
+    def get(name):
+        return getattr(args, name, None)
+
+    theme, comments = _theme(get("theme"), get("comments")) if get("theme") else (None, get("comments"))
+    inline, depth = get("inline_limit"), get("depth")
+    cover = {name: _cover_value(name, value)
+             for name, value in _assignments(get("cover_set") or [], "--cover-set").items()}
+    cover.update(_given(template=get("cover"), image=_path(get("cover_image")), svg=_path(get("cover_svg"))))
+    changes = _given(
+        output=[_path(path) for path in get("books") or []],
+        book=_given(**{name: get(name) for name in ("title", "subtitle", "author", "publisher", "footer")}),
+        content=_given(games=get("games"), search=get("search"), mode=get("exercise_mode")),
+        layout=_given(theme=theme, comments=comments, diagram_style=get("style"), flip=get("flip"),
+                      dark_adapt=get("dark_adapt"), css_file=_path(get("css")),
+                      variables=_assignments(get("var") or [], "--var")),
+        cover=cover,
+        engine=_given(path=get("engine"), depth=depth),
+    )
+    if inline is not None:
+        changes.setdefault("content", {})["inline_limit"] = inline
+    if get("no_timestamp"):
+        changes["timestamp"] = False
+    return changes
+
+
+def project_from(source, args):
+    """Projeto completo: o arquivo dado (.json, um projeto; qualquer outro, um PGN) mais as opcoes."""
+    if source and source.lower().endswith(".json"):
+        base = book_project.load(source)
+    else:
+        base = {"pgn": os.path.abspath(source)} if source else {}
+    project = book_project.merge(base, changes_from(args))
+    if getattr(args, "cover", None) and not getattr(args, "cover_svg", None):
+        project["cover"].pop("svg", None)  # pedir um modelo troca a capa desenhada do projeto
+    return book_project.validate(project)
